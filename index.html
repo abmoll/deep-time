@@ -2620,15 +2620,22 @@
       const INV = new Set(
         "First stone tools|Acheulean hand axes|Controlled fire|Shell beads|First farming|Maize domesticated|Horses and the plow|Cuneiform writing|First pottery|The wheel|Iron Age|Printing press|Newton's Principia|Industrial Revolution|First powered flight|Sputnik 1|Moon landing|World Wide Web|Galileo's telescope|Smallpox vaccine|Origin of Species|Theory of relativity|Penicillin|DNA double helix|Human Genome Project|Watt's steam engine|Telegraph|ChatGPT|Cave art|Dogs domesticated".split("|"),
       );
+      const tint = (h, k) => {
+        const n = parseInt(h.slice(1, 7), 16),
+          m = (c) => Math.round(c + (255 - c) * k);
+        return "rgb(" + m(n >> 16) + "," + m((n >> 8) & 255) + "," + m(n & 255) + ")";
+      };
       function drawDot(e, i, p, y) {
         const eraCol = (eras.find((r) => r[0] === e.era) || [0, 0, "#ffcf8a"])[2],
           r = 7;
-        x.fillStyle = sel === i ? "#ff5f7a" : eraCol;
+        const inv = INV.has(e.n),
+          col = sel === i ? "#ff5f7a" : eraCol;
+        x.fillStyle = col; // inventions: era-color fill with a lighter border
         x.shadowColor = eraCol;
         x.shadowBlur = 14;
         x.beginPath();
-        if (INV.has(e.n)) {
-          const d = r * 1.25;
+        if (inv) {
+          const d = r; // same height and width as the circles
           x.moveTo(p, y - d);
           x.lineTo(p + d, y);
           x.lineTo(p, y + d);
@@ -2637,6 +2644,12 @@
         } else x.arc(p, y, r, 0, 7);
         x.fill();
         x.shadowBlur = 0;
+        if (inv) {
+          x.strokeStyle = tint(col, 0.4);
+          x.lineWidth = 2.5;
+          x.stroke();
+          x.lineWidth = 1;
+        }
       }
       const pw = document.getElementById("pw"),
         vm = document.getElementById("vm"),
