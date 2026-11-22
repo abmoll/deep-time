@@ -2620,6 +2620,11 @@
       const INV = new Set(
         "First stone tools|Acheulean hand axes|Controlled fire|Shell beads|First farming|Maize domesticated|Horses and the plow|Cuneiform writing|First pottery|The wheel|Iron Age|Printing press|Newton's Principia|Industrial Revolution|First powered flight|Sputnik 1|Moon landing|World Wide Web|Galileo's telescope|Smallpox vaccine|Origin of Species|Theory of relativity|Penicillin|DNA double helix|Human Genome Project|Watt's steam engine|Telegraph|ChatGPT|Cave art|Dogs domesticated".split("|"),
       );
+      const shade = (h, k) => {
+        const n = parseInt(h.slice(1, 7), 16),
+          m = (c) => Math.round(c * (1 - k));
+        return "rgb(" + m(n >> 16) + "," + m((n >> 8) & 255) + "," + m(n & 255) + ")";
+      };
       const tint = (h, k) => {
         const n = parseInt(h.slice(1, 7), 16),
           m = (c) => Math.round(c + (255 - c) * k);
@@ -2630,7 +2635,7 @@
           r = 7;
         const inv = INV.has(e.n),
           col = sel === i ? "#ff5f7a" : eraCol;
-        x.fillStyle = col; // inventions: era-color fill with a lighter border
+        x.fillStyle = inv ? shade(col, 0.4) : col;
         x.shadowColor = eraCol;
         x.shadowBlur = 14;
         x.beginPath();
