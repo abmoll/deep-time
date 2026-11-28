@@ -1,14 +1,39 @@
-/* Fish model and vector drawing. No rules live here, so a later stage
-   can reuse the same pictures. */
+/* Fish model and vector drawing. Bodies are built facing right.
+   Left-facing fish are mirrored, then pitched slightly. They are never
+   rotated past upright, so the fin and the eye stay above the belly. */
 (function () {
   'use strict';
 
   var BigFish = window.BigFish = window.BigFish || {};
 
-  BigFish.stage = 1;
+  var MAX_TILT = 25 * Math.PI / 180;
 
-  var PREY = ['#2fcea0', '#49c2e0', '#7aa2ff', '#f29ac4', '#b6e36a'];
-  var PREDATORS = ['#ef5a3c', '#d63d6e', '#9b5de5', '#f07a2a', '#c4493a'];
+  var SPECIES = [
+    {
+      upper: '#ffe7a0', mid: '#f0b42e', lower: '#d48416', fin: '#e09418',
+      mark: 'rgba(255, 248, 220, 0.85)', pattern: 'scales', tail: 'round', depth: 0.4
+    },
+    {
+      upper: '#9ae4f8', mid: '#2aa8d8', lower: '#146e9c', fin: '#1d7eae',
+      mark: 'rgba(232, 248, 255, 0.9)', pattern: 'stripe', tail: 'fork', depth: 0.34
+    },
+    {
+      upper: '#ffc07a', mid: '#ff7424', lower: '#e24e10', fin: '#f06820',
+      mark: 'rgba(255, 246, 236, 0.92)', pattern: 'bands', tail: 'round', depth: 0.44
+    },
+    {
+      upper: '#ffe56e', mid: '#f0c000', lower: '#c89400', fin: '#e0b000',
+      mark: 'rgba(40, 36, 28, 0.55)', pattern: 'stripe', tail: 'fork', depth: 0.48
+    },
+    {
+      upper: '#ee8a86', mid: '#c4474c', lower: '#8a2430', fin: '#9a343c',
+      mark: 'rgba(255, 214, 206, 0.8)', pattern: 'spots', tail: 'round', depth: 0.5
+    },
+    {
+      upper: '#c6ee96', mid: '#3cb56e', lower: '#1d7a48', fin: '#2c8a52',
+      mark: 'rgba(242, 255, 228, 0.85)', pattern: 'stripes', tail: 'fan', depth: 0.36
+    }
+  ];
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -23,44 +48,24 @@
   }
 
   function createFish(spec) {
-    var index = spec.palette | 0;
+    var species = spec.species == null ? 0 : spec.species;
+    if (species < 0 || species >= SPECIES.length) species = 0;
     return {
       x: spec.x,
       y: spec.y,
-      baseY: spec.y,
       vx: spec.vx || 0,
       vy: 0,
       size: spec.size,
       angle: (spec.vx || 0) >= 0 ? 0 : Math.PI,
       phase: Math.random() * Math.PI * 2,
-      wobble: Math.random() * Math.PI * 2,
-      wobbleSpeed: 1.3 + Math.random() * 1.1,
-      wobbleAmp: spec.wobbleAmp == null ? 12 + Math.random() * 22 : spec.wobbleAmp,
-      preyColor: PREY[index % PREY.length],
-      predatorColor: PREDATORS[index % PREDATORS.length],
-      pulse: 0
+      cruise: spec.vx || 40,
+      species: species,
+      player: !!spec.player,
+      faceLeft: (spec.vx || 0) < 0,
+      pulse: 0,
+      shield: 0
     };
   }
-
-  function appearance(fish, role) {
-    if (role === 'player') {
-      return {
-        body: '#ffd15a',
-        deep: '#f0a202',
-        belly: 'rgba(255, 255, 255, 0.32)'
-      };
-    }
-    var hex = role === 'prey' ? fish.preyColor : fish.predatorColor;
-    return {
-      body: hex,
-      deep: shade(hex, 0.74),
-      belly: role === 'prey' ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.1)'
-    };
-  }
-
-  /* Keep the dorsal fin and eye above the body. Facing left is a mirror,
-     plus a modest pitch, never a rotation past vertical. */
-  var MAX_TILT = 0.75;
 
   function poseFor(fish) {
     var heading = fish.angle || 0;
@@ -80,99 +85,202 @@
     };
   }
 
-  function drawFish(ctx, fish, time, role) {
+  function traceBody(ctx, size, depth) {
+    ctx.beginPath();
+    ctx.moveTo(size * 1.02, 0);
+    ctx.bezierCurveTo(
+      size * 0.72, -size * depth * 0.95,
+      size * 0.05, -size * depth * 1.22,
+      -size * 0.78, -size * depth * 0.42
+    );
+    ctx.bezierCurveTo(
+      -size * 0.48, -size * depth * 0.08,
+      -size * 0.48, size * depth * 0.08,
+      -size * 0.78, size * depth * 0.42
+    );
+    ctx.bezierCurveTo(
+      size * 0.05, size * depth * 1.22,
+      size * 0.72, size * depth * 0.95,
+      size * 1.02, 0
+    );
+    ctx.closePath();
+  }
+
+  function traceTail(ctx, size, depth, tail, wag) {
+    var tip = wag * size * 0.55;
+    ctx.beginPath();
+    if (tail === 'fork') {
+      ctx.moveTo(-size * 0.62, -size * 0.02);
+      ctx.quadraticCurveTo(-size * 1.05, tip * 0.35, -size * 1.48, -size * 0.4 + tip);
+      ctx.quadraticCurveTo(-size * 1.08, tip * 0.15, -size * 0.92, tip * 0.05);
+      ctx.quadraticCurveTo(-size * 1.08, tip * 0.2, -size * 1.48, size * 0.4 + tip);
+      ctx.quadraticCurveTo(-size * 1.02, tip * 0.45, -size * 0.62, size * 0.02);
+    } else if (tail === 'fan') {
+      ctx.moveTo(-size * 0.58, -size * depth * 0.2);
+      ctx.quadraticCurveTo(-size * 1.15, -size * 0.15 + tip, -size * 1.4, -size * 0.28 + tip);
+      ctx.quadraticCurveTo(-size * 1.22, tip, -size * 1.4, size * 0.28 + tip);
+      ctx.quadraticCurveTo(-size * 1.15, size * 0.15 + tip, -size * 0.58, size * depth * 0.2);
+    } else {
+      ctx.moveTo(-size * 0.55, -size * 0.04);
+      ctx.quadraticCurveTo(-size * 1.15, -size * 0.42 + tip, -size * 1.28, tip * 0.2);
+      ctx.quadraticCurveTo(-size * 1.15, size * 0.42 + tip, -size * 0.55, size * 0.04);
+    }
+    ctx.closePath();
+  }
+
+  function paintPattern(ctx, fish, size, depth) {
+    var look = SPECIES[fish.species] || SPECIES[0];
+    ctx.save();
+    traceBody(ctx, size, depth);
+    ctx.clip();
+    if (look.pattern === 'scales' && size > 7) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = Math.max(0.6, size * 0.035);
+      var col;
+      var row;
+      for (col = 0; col < 4; col++) {
+        for (row = 0; row < 2; row++) {
+          ctx.beginPath();
+          ctx.arc(
+            -size * 0.28 + col * size * 0.24,
+            (row - 0.5) * size * depth * 0.7,
+            size * 0.1,
+            0.15,
+            Math.PI - 0.15
+          );
+          ctx.stroke();
+        }
+      }
+    } else if (look.pattern === 'bands') {
+      ctx.fillStyle = look.mark;
+      var band;
+      for (band = 0; band < 2; band++) {
+        ctx.beginPath();
+        ctx.ellipse(-size * 0.05 + band * size * 0.38, 0, size * 0.07, size * depth * 0.92, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (look.pattern === 'stripes') {
+      ctx.strokeStyle = look.mark;
+      ctx.lineWidth = Math.max(0.8, size * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.45, -size * depth * 0.15);
+      ctx.quadraticCurveTo(size * 0.1, -size * depth * 0.35, size * 0.7, -size * depth * 0.05);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.4, size * depth * 0.2);
+      ctx.quadraticCurveTo(size * 0.15, size * depth * 0.05, size * 0.65, size * depth * 0.22);
+      ctx.stroke();
+    } else if (look.pattern === 'spots') {
+      ctx.fillStyle = look.mark;
+      var spots = [[-0.2, -0.15], [0.15, 0.12], [0.4, -0.18], [-0.35, 0.16]];
+      var s;
+      for (s = 0; s < spots.length; s++) {
+        ctx.beginPath();
+        ctx.ellipse(size * spots[s][0], size * depth * spots[s][1], size * 0.07, size * 0.05, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.strokeStyle = look.mark;
+      ctx.globalAlpha = 0.7;
+      ctx.lineWidth = Math.max(0.8, size * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.5, -size * depth * 0.05);
+      ctx.quadraticCurveTo(size * 0.1, -size * depth * 0.28, size * 0.72, -size * depth * 0.02);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFish(ctx, fish, time) {
     var size = fish.size;
-    var look = appearance(fish, role);
-    var wag = Math.sin(time * 8 + fish.phase) * size * 0.18;
-    var scale = 1 + (fish.pulse || 0) * 0.16;
+    var look = SPECIES[fish.species] || SPECIES[0];
+    var depth = look.depth;
+    var tempo = 7 + Math.min(7, Math.abs(fish.vx) * 0.04);
+    var wag = Math.sin(time * tempo + fish.phase);
     var pose = poseFor(fish);
+    var alpha = 1;
+    if (fish.shield > 0) {
+      alpha = 0.55 + 0.45 * Math.abs(Math.sin(time * 14));
+    }
 
     ctx.save();
     ctx.translate(fish.x, fish.y);
     if (pose.faceLeft) ctx.scale(-1, 1);
     ctx.rotate(pose.pitch);
-    ctx.scale(scale, scale);
+    if (fish.pulse > 0) {
+      var pop = 1 + fish.pulse * 0.14;
+      ctx.scale(pop, pop);
+    }
+    ctx.globalAlpha = alpha;
 
-    if (role === 'player') {
-      ctx.fillStyle = 'rgba(255, 214, 110, 0.28)';
+    if (fish.player) {
+      ctx.fillStyle = 'rgba(255, 214, 120, 0.28)';
       ctx.beginPath();
-      ctx.ellipse(0, 0, size * 1.45, size * 0.95, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, size * 1.7, size * 0.95, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.fillStyle = 'rgba(0, 20, 30, 0.16)';
-    ctx.beginPath();
-    ctx.ellipse(size * 0.05, size * 0.42, size * 0.95, size * 0.28, 0, 0, Math.PI * 2);
+    ctx.fillStyle = look.fin;
+    traceTail(ctx, size, depth, look.tail, wag);
     ctx.fill();
 
-    ctx.fillStyle = look.deep;
-    ctx.beginPath();
-    ctx.moveTo(-size * 0.42, 0);
-    ctx.lineTo(-size * 1.38, -size * 0.62 + wag);
-    ctx.lineTo(-size * 1.02, wag * 0.15);
-    ctx.lineTo(-size * 1.38, size * 0.62 + wag);
-    ctx.closePath();
-    ctx.fill();
-
-    var body = ctx.createLinearGradient(0, -size, 0, size);
-    body.addColorStop(0, shade(look.body, 1.12));
-    body.addColorStop(0.42, look.body);
-    body.addColorStop(1, shade(look.body, 0.78));
+    var body = ctx.createLinearGradient(0, -size * depth * 1.2, 0, size * depth * 1.1);
+    body.addColorStop(0, look.upper);
+    body.addColorStop(0.42, look.mid);
+    body.addColorStop(1, look.lower);
     ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.ellipse(size * 0.05, 0, size, size * 0.64, 0, 0, Math.PI * 2);
+    traceBody(ctx, size, depth);
     ctx.fill();
-    ctx.lineWidth = Math.max(1, size * 0.045);
+    ctx.lineWidth = Math.max(0.6, size * 0.035);
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
     ctx.stroke();
 
-    ctx.fillStyle = look.belly;
+    paintPattern(ctx, fish, size, depth);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.beginPath();
-    ctx.ellipse(size * 0.08, size * 0.16, size * 0.62, size * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(size * 0.08, size * depth * 0.38, size * 0.42, size * depth * 0.32, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = look.deep;
+    ctx.fillStyle = look.fin;
     ctx.beginPath();
-    ctx.moveTo(-size * 0.05, -size * 0.42);
-    ctx.quadraticCurveTo(size * 0.2, -size * 1.02, size * 0.48, -size * 0.28);
-    ctx.quadraticCurveTo(size * 0.12, -size * 0.42, -size * 0.05, -size * 0.42);
+    ctx.moveTo(-size * 0.12, -size * depth * 0.78);
+    ctx.quadraticCurveTo(size * 0.08, -size * depth * 1.7, size * 0.46, -size * depth * 0.5);
+    ctx.quadraticCurveTo(size * 0.12, -size * depth * 0.72, -size * 0.12, -size * depth * 0.78);
     ctx.fill();
 
+    ctx.save();
+    ctx.translate(size * 0.08, size * depth * 0.15);
+    ctx.rotate(-0.5 + wag * 0.25);
     ctx.beginPath();
-    ctx.ellipse(-size * 0.02, size * 0.32, size * 0.26, size * 0.13, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, size * 0.22, size * 0.09, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
-    ctx.lineWidth = Math.max(1, size * 0.04);
-    ctx.beginPath();
-    ctx.arc(size * 0.18, 0, size * 0.28, -1.15, 1.15);
-    ctx.stroke();
-
-    var eye = Math.max(1.7, size * 0.16);
+    var eye = Math.max(1.15, size * 0.15);
     ctx.fillStyle = '#fffef8';
     ctx.beginPath();
-    ctx.arc(size * 0.48, -size * 0.1, eye, 0, Math.PI * 2);
+    ctx.arc(size * 0.52, -size * depth * 0.28, eye, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#1b2430';
     ctx.beginPath();
-    ctx.arc(size * 0.54, -size * 0.1, eye * 0.52, 0, Math.PI * 2);
+    ctx.arc(size * 0.58, -size * depth * 0.28, eye * 0.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.beginPath();
-    ctx.arc(size * 0.5, -size * 0.15, Math.max(0.6, eye * 0.22), 0, Math.PI * 2);
+    ctx.arc(size * 0.5, -size * depth * 0.38, Math.max(0.45, eye * 0.22), 0, Math.PI * 2);
     ctx.fill();
 
-    if (role === 'hunter') {
-      ctx.strokeStyle = 'rgba(40, 8, 8, 0.55)';
-      ctx.lineWidth = Math.max(1, size * 0.055);
-      ctx.beginPath();
-      ctx.arc(size * 0.86, size * 0.08, size * 0.2, 0.15, 1.35);
-      ctx.stroke();
-    }
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+    ctx.lineWidth = Math.max(0.5, size * 0.03);
+    ctx.beginPath();
+    ctx.arc(size * 0.22, 0, size * 0.22, -1.1, 1.1);
+    ctx.stroke();
 
     ctx.restore();
   }
 
+  BigFish.SPECIES = SPECIES;
   BigFish.clamp = clamp;
   BigFish.shade = shade;
   BigFish.createFish = createFish;

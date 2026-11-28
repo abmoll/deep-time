@@ -1,8 +1,8 @@
 # Big Fish
 
-A portrait fish game for iPhone Safari. You are the gold fish. Tilt the phone to swim, and eat anyone smaller than you. Bigger fish are only scenery in this stage.
+A small fish game for a phone browser, in portrait or landscape. You are the gold fish. Drag to swim, eat anyone smaller than you, and stay away from the ones that are bigger.
 
-Stage 1 is a static page: `index.html`, one stylesheet, and a few plain scripts. There is no build step and no game server. GitHub Pages, or any other static host, is enough.
+The page is static: `index.html`, one stylesheet, and a few plain scripts. There is no build step and no game server. GitHub Pages, or any other static host, is enough.
 
 ## Run it
 
@@ -14,36 +14,31 @@ python3 -m http.server 8741
 
 Open http://127.0.0.1:8741
 
-Opening `index.html` directly also works on a desktop browser. Arrow keys and click-drag are the controls there.
-
-On an iPhone, motion sensors are only available in a secure context. Use HTTPS (GitHub Pages) or Safari pointed at this machine's `localhost`. A plain `http://` address on the local network will not show the tilt prompt.
+Opening `index.html` directly also works on a desktop browser. Click and drag there.
 
 ## Play
 
-1. Tap **Tap to start**. On iOS 13 and later, Safari asks to use motion and orientation. The prompt has to come from that tap.
-2. Allow it, then tilt. Left and right follow the phone. Tip the top away from you to rise, and back toward you to dive. A few degrees of dead zone and a short smoothing filter keep the fish from shivering. The pose you are holding when play starts is "stop." That mapping lives in `js/input.js` (`_updateTilt`) if a real phone feels backwards.
-3. Swim into a smaller fish to eat it. You grow a little and the score goes up. A smaller fish starts just to your left, so the first bite can happen if you hold still. Bright fish are smaller than you. Warm-colored fish are larger, and they do not hurt you yet.
-4. If you deny the sensor prompt, or the browser has no gyroscope, drag on the water or use the arrow keys. WASD works too.
+1. Tap **Tap to start**. You cannot be eaten for about two seconds.
+2. Press on the water and hold. The fish accelerates toward your finger, up to a top speed, and glides to a stop when you let go. A mouse drag does the same thing.
+3. Swim into a smaller fish to eat it. You grow a little and the score goes up. Smaller fish edge away when you get close.
+4. Bigger fish notice you from a distance and chase, a bit slower than you can swim. If one touches you after the grace period, the run is over. **Tap to restart** begins again at the starting size.
 
-The fish stays inside the screen, including the area clear of the notch and the home indicator. The page does not scroll, zoom, or bounce while you play.
+The fish stays inside the screen, including the area clear of the notch and the home indicator. The page fills the viewport, does not scroll, and does not zoom or bounce.
 
-## What stage 1 covers
+## What this round covers
 
-- Full-screen canvas and an ocean background, meant to be held in portrait
-- Vector fish (body, tail, fin, eye) that face the way they are swimming
-- Tilt steering through `DeviceOrientationEvent`, with the iOS permission call, smoothing, and a dead zone
-- Keyboard and touch-drag fallback when tilt is denied or missing
-- Eating smaller fish, a small growth step, a score, and a HUD
-
-## Not in this stage
-
-Larger fish do not chase or bite. There is no game over. Later stages can replace `js/input.js` or the rules in `js/game.js` without rewriting the drawing in `js/fish.js`.
+- Full-viewport canvas in portrait and landscape, sized with the device pixel ratio
+- Smaller fish, so most of the screen is open water
+- A few drawn species: tapered bodies, tails, fins, an eye, shading, and a wagging tail
+- Left-facing fish are mirrored, with only a slight pitch, so none swim upside down
+- Drag steering only
+- Bigger fish chase and can end the game; smaller fish flee a little
 
 ## Files
 
-- `index.html` — page, viewport lock, start overlay, HUD
-- `css/style.css` — full-screen layout
+- `index.html` — page, viewport lock, start and game-over overlays, HUD
+- `css/style.css` — full-viewport layout
 - `js/fish.js` — fish data and vector drawing
-- `js/input.js` — tilt, keys, and drag
-- `js/game.js` — spawning, movement, eating, rendering
+- `js/input.js` — pointer drag
+- `js/game.js` — spawning, chase, eating, game over
 - `js/main.js` — wires the page to the game

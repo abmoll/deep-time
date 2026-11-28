@@ -1,16 +1,16 @@
-/* Page glue: permission prompt, HUD, and the scroll lock. The simulation
-   itself lives in game.js. */
+/* Page glue: start, restart, HUD, and the scroll lock. */
 (function () {
   'use strict';
 
   var canvas = document.getElementById('sea');
   var overlay = document.getElementById('overlay');
+  var gameover = document.getElementById('gameover');
   var startBtn = document.getElementById('start');
+  var restartBtn = document.getElementById('restart');
   var hud = document.getElementById('hud');
   var scoreEl = document.getElementById('score');
   var sizeEl = document.getElementById('size');
-  var hintEl = document.getElementById('control-hint');
-  var portraitNote = document.getElementById('portrait-note');
+  var finalScoreEl = document.getElementById('final-score');
   var probe = document.getElementById('safe-probe');
 
   var input = new BigFish.Input();
@@ -38,7 +38,7 @@
     var viewport = window.visualViewport;
     var width = viewport ? viewport.width : window.innerWidth;
     var height = viewport ? viewport.height : window.innerHeight;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
     var bufferW = Math.max(1, Math.round(width * dpr));
     var bufferH = Math.max(1, Math.round(height * dpr));
     if (canvas.width !== bufferW || canvas.height !== bufferH) {
@@ -48,10 +48,6 @@
     canvas.style.width = width + 'px';
     canvas.style.height = height + 'px';
     game.resize(width, height, dpr, insets());
-
-    var coarse = window.matchMedia('(pointer: coarse)').matches;
-    var landscape = width > height;
-    portraitNote.hidden = !(coarse && landscape);
   }
 
   function renderHud() {
@@ -61,8 +57,9 @@
   }
 
   game.onChange = renderHud;
-  input.onMode = function (mode) {
-    hintEl.textContent = mode === 'tilt' ? 'Tilt to steer' : 'Drag or arrow keys';
+  game.onOver = function () {
+    finalScoreEl.textContent = String(game.score);
+    gameover.hidden = false;
   };
 
   function lockPage() {
@@ -85,60 +82,26 @@
     window.addEventListener('contextmenu', block);
   }
 
-  function tiltNeedsPrompt() {
-    return typeof DeviceOrientationEvent !== 'undefined'
-      && typeof DeviceOrientationEvent.requestPermission === 'function';
-  }
-
-  function looksLikeIOS() {
-    var ua = navigator.userAgent || '';
-    if (/iPhone|iPad|iPod/.test(ua)) return true;
-    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-  }
-
-  /* Called synchronously from the tap so iOS still treats it as a gesture. */
-  function requestTilt() {
-    if (typeof DeviceOrientationEvent === 'undefined') {
-      return Promise.resolve('unavailable');
-    }
-    if (!tiltNeedsPrompt()) return Promise.resolve('granted');
-    try {
-      return DeviceOrientationEvent.requestPermission().then(function (result) {
-        return result === 'granted' ? 'granted' : 'denied';
-      }, function () {
-        return 'denied';
-      });
-    } catch (err) {
-      return Promise.resolve('denied');
-    }
-  }
-
   var starting = false;
   function begin(event) {
     if (starting || game.started) return;
     starting = true;
     if (event && event.preventDefault) event.preventDefault();
     startBtn.disabled = true;
+    overlay.classList.add('hidden');
+    hud.hidden = false;
+    input.attach(canvas);
+    game.start();
+    fit();
+    renderHud();
+  }
 
-    var permission = requestTilt();
-    permission.then(function (result) {
-      overlay.classList.add('hidden');
-      hud.hidden = false;
-      input.attach(canvas);
-      game.start();
-      fit();
-      renderHud();
-
-      if (result === 'granted') {
-        hintEl.textContent = 'Tilt the phone, or drag / arrow keys';
-        input.enableTilt(tiltNeedsPrompt() && looksLikeIOS());
-        window.setTimeout(function () {
-          if (input.mode !== 'tilt') hintEl.textContent = 'Drag or arrow keys';
-        }, 1600);
-      } else {
-        hintEl.textContent = 'Drag or arrow keys';
-      }
-    });
+  function restart(event) {
+    if (event && event.preventDefault) event.preventDefault();
+    gameover.hidden = true;
+    game.restart();
+    fit();
+    renderHud();
   }
 
   window.addEventListener('resize', fit);
@@ -147,13 +110,11 @@
   });
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', fit);
+    window.visualViewport.addEventListener('scroll', fit);
   }
 
   overlay.addEventListener('click', begin);
-  document.addEventListener('keydown', function (event) {
-    if (game.started) return;
-    if (event.key === 'Enter' || event.key === ' ') begin(event);
-  });
+  restartBtn.addEventListener('click', restart);
 
   lockPage();
   fit();

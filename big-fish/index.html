@@ -24,20 +24,23 @@
       <span class="hud-label">Size</span>
       <span id="size">1.0×</span>
     </div>
-    <p id="control-hint"></p>
   </div>
 
-  <div id="overlay">
+  <div id="overlay" class="scrim">
     <div class="panel">
-      <p class="eyebrow">Stage 1</p>
       <h1>Big Fish</h1>
-      <p class="lead">Tilt your phone to swim. Eat any fish smaller than you.</p>
+      <p class="lead">Drag to swim.</p>
       <button id="start" type="button">Tap to start</button>
-      <p class="fine">Safari asks to use motion sensors. If you say no, or you are on a computer, drag on the water or use the arrow keys. Warm-colored fish are bigger than you. They only swim past, for now.</p>
     </div>
   </div>
 
-  <p id="portrait-note" hidden>Turn the phone upright for this stage.</p>
+  <div id="gameover" class="scrim" hidden>
+    <div class="panel">
+      <h2>Game over</h2>
+      <p class="lead">Score <span id="final-score">0</span></p>
+      <button id="restart" type="button">Tap to restart</button>
+    </div>
+  </div>
 
   <script src="js/fish.js"></script>
   <script src="js/input.js"></script>
