@@ -34,20 +34,42 @@
     return { top: top, right: right, bottom: bottom, left: left };
   }
 
-  function fit() {
+  function viewSize() {
+    var width = window.innerWidth || document.documentElement.clientWidth || 0;
+    var height = window.innerHeight || document.documentElement.clientHeight || 0;
     var viewport = window.visualViewport;
-    var width = viewport ? viewport.width : window.innerWidth;
-    var height = viewport ? viewport.height : window.innerHeight;
-    var dpr = Math.min(window.devicePixelRatio || 1, 3);
-    var bufferW = Math.max(1, Math.round(width * dpr));
-    var bufferH = Math.max(1, Math.round(height * dpr));
+    if (viewport && viewport.width > 1 && viewport.height > 1) {
+      width = viewport.width;
+      height = viewport.height;
+    }
+    return { width: width, height: height };
+  }
+
+  function fit() {
+    var size = viewSize();
+    var width = size.width;
+    var height = size.height;
+    if (!(width > 1) || !(height > 1)) return;
+    var dpr = window.devicePixelRatio || 1;
+    if (dpr < 1) dpr = 1;
+    if (dpr > 3) dpr = 3;
+    var bufferW = Math.round(width * dpr);
+    var bufferH = Math.round(height * dpr);
+    var maxDim = 4096;
+    var maxArea = 16777216;
+    var pixels = bufferW * bufferH;
+    if (bufferW > maxDim || bufferH > maxDim || pixels > maxArea) {
+      var scale = Math.min(maxDim / bufferW, maxDim / bufferH, Math.sqrt(maxArea / pixels));
+      bufferW = Math.max(1, Math.floor(bufferW * scale));
+      bufferH = Math.max(1, Math.floor(bufferH * scale));
+    }
     if (canvas.width !== bufferW || canvas.height !== bufferH) {
       canvas.width = bufferW;
       canvas.height = bufferH;
     }
     canvas.style.width = width + 'px';
     canvas.style.height = height + 'px';
-    game.resize(width, height, dpr, insets());
+    game.resize(width, height, bufferW / width, insets());
   }
 
   function renderHud() {
@@ -73,35 +95,42 @@
     document.addEventListener('wheel', function (event) {
       if (event.ctrlKey) event.preventDefault();
     }, { passive: false });
-    var lastTouchEnd = 0;
-    document.addEventListener('touchend', function (event) {
-      var now = Date.now();
-      if (now - lastTouchEnd < 320) event.preventDefault();
-      lastTouchEnd = now;
-    }, { passive: false });
     window.addEventListener('contextmenu', block);
   }
 
   var starting = false;
-  function begin(event) {
+  function begin() {
     if (starting || game.started) return;
     starting = true;
-    if (event && event.preventDefault) event.preventDefault();
     startBtn.disabled = true;
     overlay.classList.add('hidden');
     hud.hidden = false;
     input.attach(canvas);
-    game.start();
-    fit();
-    renderHud();
+    try {
+      game.start();
+      fit();
+      renderHud();
+    } catch (err) {
+      if (window.onerror) window.onerror(err && err.message ? err.message : String(err), '', 0, 0);
+    }
   }
 
-  function restart(event) {
-    if (event && event.preventDefault) event.preventDefault();
+  function restart() {
+    if (!game.over) return;
     gameover.hidden = true;
-    game.restart();
-    fit();
-    renderHud();
+    try {
+      game.restart();
+      fit();
+      renderHud();
+    } catch (err) {
+      if (window.onerror) window.onerror(err && err.message ? err.message : String(err), '', 0, 0);
+    }
+  }
+
+  function arm(el, fn) {
+    el.addEventListener('pointerup', fn);
+    el.addEventListener('touchend', fn);
+    el.addEventListener('click', fn);
   }
 
   window.addEventListener('resize', fit);
@@ -113,10 +142,15 @@
     window.visualViewport.addEventListener('scroll', fit);
   }
 
-  overlay.addEventListener('click', begin);
-  restartBtn.addEventListener('click', restart);
+  arm(overlay, begin);
+  arm(gameover, restart);
+  arm(restartBtn, restart);
 
   lockPage();
-  fit();
-  game.boot();
+  try {
+    fit();
+    game.boot();
+  } catch (err) {
+    if (window.onerror) window.onerror(err && err.message ? err.message : String(err), '', 0, 0);
+  }
 })();
