@@ -58,15 +58,39 @@
     };
   }
 
+  /* Keep the dorsal fin and eye above the body. Facing left is a mirror,
+     plus a modest pitch, never a rotation past vertical. */
+  var MAX_TILT = 0.75;
+
+  function poseFor(fish) {
+    var heading = fish.angle || 0;
+    var cos = Math.cos(heading);
+    var faceLeft;
+    if (cos < -0.08) faceLeft = true;
+    else if (cos > 0.08) faceLeft = false;
+    else faceLeft = fish.faceLeft === true;
+    fish.faceLeft = faceLeft;
+
+    var pitch = faceLeft
+      ? (heading > 0 ? Math.PI - heading : -Math.PI - heading)
+      : heading;
+    return {
+      faceLeft: faceLeft,
+      pitch: clamp(pitch, -MAX_TILT, MAX_TILT)
+    };
+  }
+
   function drawFish(ctx, fish, time, role) {
     var size = fish.size;
     var look = appearance(fish, role);
     var wag = Math.sin(time * 8 + fish.phase) * size * 0.18;
     var scale = 1 + (fish.pulse || 0) * 0.16;
+    var pose = poseFor(fish);
 
     ctx.save();
     ctx.translate(fish.x, fish.y);
-    ctx.rotate(fish.angle || 0);
+    if (pose.faceLeft) ctx.scale(-1, 1);
+    ctx.rotate(pose.pitch);
     ctx.scale(scale, scale);
 
     if (role === 'player') {
