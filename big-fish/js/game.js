@@ -163,6 +163,7 @@
       this.player.pulse = Math.max(0, this.player.pulse - dt * 2.6);
     }
     this.player.shield = this.started && !this.over ? this.invuln : 0;
+    this.input.tick(dt);
     this._updatePlayer(dt);
     this._updateSchool(dt);
     this._updateBubbles(dt);
@@ -173,18 +174,10 @@
     var targetX = 0;
     var targetY = 0;
     if (this.started && !this.over) {
-      var finger = this.input.point();
-      if (finger) {
-        var dx = finger.x - this.player.x;
-        var dy = finger.y - this.player.y;
-        var dist = Math.hypot(dx, dy);
-        if (dist > 6) {
-          var ramp = clamp((dist - 6) / 78, 0, 1);
-          var speed = this._topSpeed() * ramp;
-          targetX = dx / dist * speed;
-          targetY = dy / dist * speed;
-        }
-      }
+      var steer = this.input.steer();
+      var speed = this._topSpeed();
+      targetX = steer.x * speed;
+      targetY = steer.y * speed;
     }
     var blend = 1 - Math.exp(-dt / 0.16);
     this.player.vx += (targetX - this.player.vx) * blend;
@@ -488,7 +481,27 @@
     }
     this._drawFx(ctx);
     BigFish.drawFish(ctx, this.player, this.time);
+    this._drawStick(ctx);
     this._drawPopups(ctx);
+  };
+
+  Game.prototype._drawStick = function (ctx) {
+    var stick = this.input.visual();
+    if (!stick || stick.alpha <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, stick.alpha));
+    ctx.beginPath();
+    ctx.arc(stick.ox, stick.oy, stick.radius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(stick.x, stick.y, stick.knob, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fill();
+    ctx.restore();
   };
 
   Game.prototype._drawOcean = function (ctx) {

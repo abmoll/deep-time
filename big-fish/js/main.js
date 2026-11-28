@@ -10,8 +10,13 @@
   var hud = document.getElementById('hud');
   var scoreEl = document.getElementById('score');
   var sizeEl = document.getElementById('size');
+  var bestEl = document.getElementById('best');
+  var bestScoreEl = document.getElementById('best-score');
   var finalScoreEl = document.getElementById('final-score');
+  var finalBestEl = document.getElementById('final-best');
+  var newBestEl = document.getElementById('new-best');
   var probe = document.getElementById('safe-probe');
+  var BEST_KEY = 'bigfish.best';
 
   var input = new BigFish.Input();
   var game = new BigFish.Game(canvas, input);
@@ -72,15 +77,55 @@
     game.resize(width, height, bufferW / width, insets());
   }
 
+  function readBest() {
+    try {
+      var n = parseInt(localStorage.getItem(BEST_KEY), 10);
+      if (isNaN(n) || n < 0) return 0;
+      return n;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  function writeBest(n) {
+    try {
+      localStorage.setItem(BEST_KEY, String(n));
+    } catch (err) {}
+  }
+
+  var best = readBest();
+  var bestAtStart = best;
+
   function renderHud() {
     scoreEl.textContent = String(game.score);
     var mult = game.player.size / game.startSize;
     sizeEl.textContent = mult.toFixed(1) + '\u00d7';
   }
 
-  game.onChange = renderHud;
+  function renderBest(pulse) {
+    bestScoreEl.textContent = String(best);
+    if (!pulse) return;
+    bestEl.classList.remove('fresh');
+    void bestEl.offsetWidth;
+    bestEl.classList.add('fresh');
+  }
+
+  function noteScore() {
+    if (game.score > best) {
+      best = game.score;
+      writeBest(best);
+      renderBest(true);
+    }
+  }
+
+  game.onChange = function () {
+    renderHud();
+    noteScore();
+  };
   game.onOver = function () {
     finalScoreEl.textContent = String(game.score);
+    finalBestEl.textContent = String(best);
+    newBestEl.hidden = !(game.score > bestAtStart && game.score > 0);
     gameover.hidden = false;
   };
 
@@ -108,8 +153,10 @@
     input.attach(canvas);
     try {
       game.start();
+      bestAtStart = best;
       fit();
       renderHud();
+      renderBest(false);
     } catch (err) {
       if (window.onerror) window.onerror(err && err.message ? err.message : String(err), '', 0, 0);
     }
@@ -120,8 +167,11 @@
     gameover.hidden = true;
     try {
       game.restart();
+      bestAtStart = best;
+      newBestEl.hidden = true;
       fit();
       renderHud();
+      renderBest(false);
     } catch (err) {
       if (window.onerror) window.onerror(err && err.message ? err.message : String(err), '', 0, 0);
     }

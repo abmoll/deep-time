@@ -1,14 +1,50 @@
-/* Drag steering. While a finger or mouse button is down, the game swims
-   the player toward that point. There is no tilt and no keyboard control. */
+/* Floating joystick, plus arrow keys and WASD. The stick appears where the
+   thumb lands. There is no tilt control. */
 (function () {
   'use strict';
 
   var BigFish = window.BigFish = window.BigFish || {};
 
+  var BASE_RADIUS = 55;
+  var KNOB_RADIUS = 25;
+  var FADE_SEC = 0.28;
+
+  var KEYS = {
+    ArrowUp: 'up',
+    ArrowDown: 'down',
+    ArrowLeft: 'left',
+    ArrowRight: 'right',
+    w: 'up',
+    a: 'left',
+    s: 'down',
+    d: 'right',
+    W: 'up',
+    A: 'left',
+    S: 'down',
+    D: 'right'
+  };
+
+  function blankKeys() {
+    return { up: false, down: false, left: false, right: false };
+  }
+
+  function clampKnob(ox, oy, fx, fy) {
+    var dx = fx - ox;
+    var dy = fy - oy;
+    var len = Math.hypot(dx, dy);
+    if (len > BASE_RADIUS && len > 0) {
+      dx = dx / len * BASE_RADIUS;
+      dy = dy / len * BASE_RADIUS;
+    }
+    return { x: ox + dx, y: oy + dy, dx: dx, dy: dy };
+  }
+
   function Input() {
     this._canvas = null;
     this._pointer = null;
     this._source = null;
+    this._visual = null;
+    this._keys = blankKeys();
     this._bound = false;
   }
 
@@ -44,6 +80,12 @@
     window.addEventListener('touchcancel', function (event) {
       self._touchEnd(event);
     });
+    window.addEventListener('keydown', function (event) {
+      self._setKey(event, true);
+    });
+    window.addEventListener('keyup', function (event) {
+      self._setKey(event, false);
+    });
     window.addEventListener('blur', function () {
       self.release();
     });
@@ -52,11 +94,39 @@
   Input.prototype.release = function () {
     this._pointer = null;
     this._source = null;
+    this._keys = blankKeys();
   };
 
-  Input.prototype.point = function () {
-    if (!this._pointer) return null;
-    return { x: this._pointer.x, y: this._pointer.y };
+  Input.prototype.tick = function (dt) {
+    if (this._pointer || !this._visual) return;
+    this._visual.alpha -= dt / FADE_SEC;
+    if (this._visual.alpha <= 0) this._visual = null;
+  };
+
+  Input.prototype.visual = function () {
+    return this._visual;
+  };
+
+  /* Stick direction in -1..1, or the keys when the stick is up.
+     Magnitude is how far the knob sits past a 10% dead zone. */
+  Input.prototype.steer = function () {
+    if (this._pointer && this._visual) {
+      var dx = this._visual.x - this._visual.ox;
+      var dy = this._visual.y - this._visual.oy;
+      var dist = Math.hypot(dx, dy);
+      var dead = BASE_RADIUS * 0.1;
+      if (dist <= dead || dist === 0) return { x: 0, y: 0 };
+      var mag = Math.min(1, (dist - dead) / (BASE_RADIUS - dead));
+      return { x: dx / dist * mag, y: dy / dist * mag };
+    }
+    var x = (this._keys.right ? 1 : 0) - (this._keys.left ? 1 : 0);
+    var y = (this._keys.down ? 1 : 0) - (this._keys.up ? 1 : 0);
+    var len = Math.hypot(x, y);
+    if (len > 1) {
+      x /= len;
+      y /= len;
+    }
+    return { x: x, y: y };
   };
 
   Input.prototype._fromClient = function (clientX, clientY) {
@@ -76,17 +146,17 @@
     if (event.pointerType === 'mouse' && event.button != null && event.button !== 0) return;
     if (this._blocked(event.target)) return;
     if (this._pointer && event.pointerId !== this._pointer.id) return;
+    if (this._pointer) return;
     var point = this._fromClient(event.clientX, event.clientY);
     this._source = 'pointer';
-    this._pointer = { id: event.pointerId, x: point.x, y: point.y };
+    this._begin(event.pointerId, point.x, point.y);
   };
 
   Input.prototype._pointerMove = function (event) {
     if (this._source !== 'pointer' || !this._pointer) return;
     if (event.pointerId !== this._pointer.id) return;
     var point = this._fromClient(event.clientX, event.clientY);
-    this._pointer.x = point.x;
-    this._pointer.y = point.y;
+    this._moveFinger(point.x, point.y);
   };
 
   Input.prototype._pointerUp = function (event) {
@@ -101,9 +171,10 @@
     if (!event.changedTouches || !event.changedTouches.length) return;
     var touch = event.changedTouches[0];
     if (this._blocked(touch.target)) return;
+    if (this._pointer) return;
     var point = this._fromClient(touch.clientX, touch.clientY);
     this._source = 'touch';
-    this._pointer = { id: touch.identifier, x: point.x, y: point.y };
+    this._begin(touch.identifier, point.x, point.y);
     if (event.cancelable) event.preventDefault();
   };
 
@@ -114,8 +185,7 @@
       var touch = event.changedTouches[i];
       if (touch.identifier !== this._pointer.id) continue;
       var point = this._fromClient(touch.clientX, touch.clientY);
-      this._pointer.x = point.x;
-      this._pointer.y = point.y;
+      this._moveFinger(point.x, point.y);
       if (event.cancelable) event.preventDefault();
     }
   };
@@ -130,6 +200,36 @@
         return;
       }
     }
+  };
+
+  Input.prototype._begin = function (id, x, y) {
+    this._pointer = { id: id };
+    this._show(x, y, x, y);
+  };
+
+  Input.prototype._moveFinger = function (x, y) {
+    if (!this._visual) return;
+    this._show(this._visual.ox, this._visual.oy, x, y);
+  };
+
+  Input.prototype._show = function (ox, oy, fx, fy) {
+    var knob = clampKnob(ox, oy, fx, fy);
+    this._visual = {
+      ox: ox,
+      oy: oy,
+      x: knob.x,
+      y: knob.y,
+      alpha: 1,
+      radius: BASE_RADIUS,
+      knob: KNOB_RADIUS
+    };
+  };
+
+  Input.prototype._setKey = function (event, down) {
+    var name = KEYS[event.key];
+    if (!name) return;
+    event.preventDefault();
+    this._keys[name] = down;
   };
 
   BigFish.Input = Input;
