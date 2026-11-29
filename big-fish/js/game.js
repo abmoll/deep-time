@@ -43,7 +43,6 @@
     this.factsTold = {};
     this.levelIndex = 0;
     this.presenting = false;
-    this.cardLeft = 0;
     this._running = false;
     this._last = 0;
   }
@@ -106,7 +105,6 @@
   Game.prototype._showCard = function () {
     var level = this._level();
     this.presenting = true;
-    this.cardLeft = 8;
     this._cardShownAt = Date.now();
     this.seen = this.seen || {};
     if (level) {
@@ -121,7 +119,6 @@
     if (!this.presenting) return;
     if (Date.now() - (this._cardShownAt || 0) < 500) return;
     this.presenting = false;
-    this.cardLeft = 0;
     if (this.onCard) this.onCard('', false);
   };
 
@@ -223,11 +220,7 @@
   };
 
   Game.prototype.update = function (dt) {
-    if (this.presenting) {
-      this.cardLeft -= dt;
-      if (this.cardLeft <= 0) this.dismissCard();
-      return;
-    }
+    if (this.presenting) return;
     this.time += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
