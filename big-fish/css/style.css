@@ -273,6 +273,49 @@ body {
   opacity: 0.75;
 }
 
+.level-banner {
+  position: fixed;
+  z-index: 4;
+  top: calc(var(--hud-h, 28px) + 6px);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(6, 28, 40, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f7fbff;
+  text-align: center;
+  pointer-events: none;
+}
+
+.level-banner p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.level-banner .banner-extra {
+  color: #ffd15a;
+  font-size: 12px;
+}
+
+.level-banner.fade {
+  animation: banner-fade 2.4s ease forwards;
+}
+
+.level-banner[hidden] {
+  display: none;
+}
+
+@keyframes banner-fade {
+  0%,
+  65% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 .era-extra {
   color: #ffd15a;
 }

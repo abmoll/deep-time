@@ -32,8 +32,12 @@
   var quizOptions = document.getElementById('quiz-options');
   var quizFeedback = document.getElementById('quiz-feedback');
   var probe = document.getElementById('safe-probe');
+  var levelBanner = document.getElementById('level-banner');
+  var bannerLine = document.getElementById('banner-line');
+  var bannerExtra = document.getElementById('banner-extra');
   var BEST_KEY = 'bigfish.best';
   var QUIZ_KEY = 'bigfish.quizlife';
+  var ERA_KEY = 'bigfish.eraSeen';
 
   var input = new BigFish.Input();
   var game = new BigFish.Game(canvas, input);
@@ -175,6 +179,30 @@
   var quizCurrent = null;
   var quizAnswered = false;
   var restartAt = 0;
+
+  function localDate() {
+    var d = new Date();
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  function readEraSeen() {
+    try {
+      var raw = localStorage.getItem(ERA_KEY);
+      if (!raw) return {};
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return {};
+      return parsed;
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function writeEraSeen(book) {
+    try {
+      localStorage.setItem(ERA_KEY, JSON.stringify(book));
+    } catch (err) {}
+  }
 
   function consumeQuizLife() {
     try {
@@ -370,7 +398,33 @@
     renderTimeline(level);
   };
   game.onFact = showFact;
+  game.eraFresh = function (level) {
+    if (!level) return true;
+    var id = String(level.id);
+    var book = readEraSeen();
+    if (book[id] === localDate()) return false;
+    book[id] = localDate();
+    writeEraSeen(book);
+    return true;
+  };
+  game.onBanner = function (level) {
+    if (!level) return;
+    levelCard.hidden = true;
+    bannerLine.textContent = level.card || (level.title + ' · ' + level.when);
+    if (quizLifeNote) {
+      bannerExtra.hidden = false;
+      bannerExtra.textContent = 'You start with an extra life from the quiz.';
+    } else {
+      bannerExtra.hidden = true;
+      bannerExtra.textContent = '';
+    }
+    levelBanner.hidden = false;
+    levelBanner.classList.remove('fade');
+    void levelBanner.offsetWidth;
+    levelBanner.classList.add('fade');
+  };
   game.onCard = function (level, show) {
+    if (show) levelBanner.hidden = true;
     if (show && level) {
       eraTitle.textContent = level.title + ' · ' + level.when;
       fillEra(level);
@@ -443,8 +497,12 @@
       game.start();
       if (quizLifeNote) {
         game._setLives(game.lives + 1);
-        eraExtra.hidden = false;
-        eraExtra.textContent = 'You start with an extra life from the quiz.';
+        if (game.presenting) {
+          eraExtra.hidden = false;
+          eraExtra.textContent = 'You start with an extra life from the quiz.';
+        } else {
+          quizLifeNote = false;
+        }
       }
       fit();
       renderHud();
@@ -467,8 +525,12 @@
       game.restart();
       if (quizLifeNote) {
         game._setLives(game.lives + 1);
-        eraExtra.hidden = false;
-        eraExtra.textContent = 'You start with an extra life from the quiz.';
+        if (game.presenting) {
+          eraExtra.hidden = false;
+          eraExtra.textContent = 'You start with an extra life from the quiz.';
+        } else {
+          quizLifeNote = false;
+        }
       }
       newBestEl.hidden = true;
       fit();

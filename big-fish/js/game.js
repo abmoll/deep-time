@@ -104,13 +104,19 @@
 
   Game.prototype._showCard = function () {
     var level = this._level();
-    this.presenting = true;
-    this._cardShownAt = Date.now();
     this.seen = this.seen || {};
     if (level) {
       this.seen['era:' + level.id] = true;
       if (level.playerForm && level.playerForm !== 'fish') this.seen[level.playerForm] = true;
     }
+    if (this.eraFresh && !this.eraFresh(level)) {
+      this.presenting = false;
+      if (this.onLevel) this.onLevel(level);
+      if (this.onBanner) this.onBanner(level);
+      return;
+    }
+    this.presenting = true;
+    this._cardShownAt = Date.now();
     if (this.onCard) this.onCard(level, true);
     if (this.onLevel) this.onLevel(level);
   };
