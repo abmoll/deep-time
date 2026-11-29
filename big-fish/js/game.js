@@ -106,7 +106,7 @@
   Game.prototype._showCard = function () {
     var level = this._level();
     this.presenting = true;
-    this.cardLeft = 6;
+    this.cardLeft = 8;
     this._cardShownAt = Date.now();
     this.seen = this.seen || {};
     if (level) {

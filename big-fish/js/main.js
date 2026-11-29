@@ -18,8 +18,8 @@
   var levelLabel = document.getElementById('level-label');
   var levelCard = document.getElementById('level-card');
   var eraTitle = document.getElementById('era-title');
-  var eraEarth = document.getElementById('era-earth');
-  var eraChange = document.getElementById('era-change');
+  var eraYou = document.getElementById('era-you');
+  var eraRows = document.getElementById('era-rows');
   var eraExtra = document.getElementById('era-extra');
   var toastEl = document.getElementById('toast');
   var livesEl = document.getElementById('lives');
@@ -310,6 +310,26 @@
     livesEl.setAttribute('aria-label', n + (n === 1 ? ' life' : ' lives'));
   }
 
+  function fillEra(level) {
+    while (eraYou.firstChild) eraYou.removeChild(eraYou.firstChild);
+    while (eraRows.firstChild) eraRows.removeChild(eraRows.firstChild);
+    var who = document.createElement('b');
+    who.textContent = 'You are: ';
+    eraYou.appendChild(who);
+    eraYou.appendChild(document.createTextNode(level.you || ''));
+    var facts = level.facts || [];
+    var i;
+    for (i = 0; i < facts.length; i++) {
+      var row = document.createElement('p');
+      row.className = 'era-row';
+      var label = document.createElement('b');
+      label.textContent = facts[i].label + ': ';
+      row.appendChild(label);
+      row.appendChild(document.createTextNode(facts[i].text || ''));
+      eraRows.appendChild(row);
+    }
+  }
+
   function showToast(text) {
     toastEl.textContent = text;
     toastEl.hidden = false;
@@ -353,8 +373,7 @@
   game.onCard = function (level, show) {
     if (show && level) {
       eraTitle.textContent = level.title + ' · ' + level.when;
-      eraEarth.textContent = level.earth;
-      eraChange.textContent = level.change;
+      fillEra(level);
       if (quizLifeNote) {
         eraExtra.hidden = false;
         eraExtra.textContent = 'You start with an extra life from the quiz.';
@@ -390,7 +409,11 @@
     var block = function (event) {
       event.preventDefault();
     };
-    document.addEventListener('touchmove', block, { passive: false });
+    document.addEventListener('touchmove', function (event) {
+      var target = event.target;
+      if (target && target.closest && target.closest('#gameover, #level-card')) return;
+      event.preventDefault();
+    }, { passive: false });
     document.addEventListener('gesturestart', block, { passive: false });
     document.addEventListener('gesturechange', block, { passive: false });
     document.addEventListener('gestureend', block, { passive: false });
