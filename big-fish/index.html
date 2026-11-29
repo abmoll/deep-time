@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Big Fish</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='17' cy='16' rx='11' ry='7' fill='%23ffd15a'/%3E%3Cpolygon points='6,16 2,10 2,22' fill='%23f0a202'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=12">
+  <link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
   <div id="boot-error" hidden style="position:fixed;z-index:20;left:12px;right:12px;top:12px;padding:12px;background:#7a1020;color:#fff;font:600 14px/1.4 sans-serif;border-radius:10px;white-space:pre-wrap;"></div>
@@ -32,25 +32,35 @@
   <div id="safe-probe" aria-hidden="true"></div>
 
   <div id="hud" hidden>
-    <div class="hud-item">
-      <span class="hud-label hud-label-full">Score</span>
-      <span class="hud-label hud-label-short">S</span>
-      <span id="score">0</span>
+    <div class="hud-row">
+      <div class="hud-item">
+        <span class="hud-label hud-label-full">Score</span>
+        <span class="hud-label hud-label-short">S</span>
+        <span id="score">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label hud-label-full">Size</span>
+        <span id="size">1.0×</span>
+      </div>
+      <div id="lives" class="hud-item lives" aria-label="Lives"></div>
+      <div id="level-label" class="hud-item level-label">
+        <span class="era-full">L1 · 415 Mya</span>
+        <span class="era-mid">L1 · 415</span>
+        <span class="era-short">L1</span>
+      </div>
+      <div id="best" class="hud-item best-bubble">
+        <span class="hud-label hud-label-full">Best</span>
+        <span class="hud-label hud-label-short">B</span>
+        <span id="best-score">0</span>
+      </div>
     </div>
-    <div class="hud-item">
-      <span class="hud-label hud-label-full">Size</span>
-      <span id="size">1.0×</span>
-    </div>
-    <div id="lives" class="hud-item lives" aria-label="Lives"></div>
-    <div id="level-label" class="hud-item level-label">
-      <span class="era-full">L1 · 415 Mya</span>
-      <span class="era-mid">L1 · 415</span>
-      <span class="era-short">L1</span>
-    </div>
-    <div id="best" class="hud-item best-bubble">
-      <span class="hud-label hud-label-full">Best</span>
-      <span class="hud-label hud-label-short">B</span>
-      <span id="best-score">0</span>
+    <div id="timeline" class="timeline">
+      <span id="tl-old" class="tl-end">420</span>
+      <div class="tl-track">
+        <div id="tl-ticks"></div>
+        <div id="tl-marker"></div>
+      </div>
+      <span id="tl-young" class="tl-end">360 Ma</span>
     </div>
   </div>
 
@@ -67,21 +77,32 @@
       <p class="lead">Score <span id="final-score">0</span></p>
       <p id="new-best" class="new-best" hidden>New best!</p>
       <p class="sub">Best <span id="final-best">0</span></p>
-      <button id="restart" type="button">Tap to restart</button>
+      <div id="quiz">
+        <p id="quiz-q"></p>
+        <div id="quiz-options"></div>
+        <p id="quiz-feedback" hidden></p>
+      </div>
+      <button id="restart" type="button" hidden>Tap to restart</button>
     </div>
   </div>
 
   <div id="level-card" class="level-scrim" hidden>
     <div class="level-card">
-      <p id="level-line"></p>
+      <p id="era-title"></p>
+      <p id="era-earth"></p>
+      <p id="era-change"></p>
+      <p id="era-extra" class="era-extra" hidden></p>
+      <p class="era-hint">Tap anywhere to continue</p>
     </div>
   </div>
+  <div id="facts" class="facts"></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/fish.js?v=12"></script>
-  <script src="js/levels.js?v=12"></script>
-  <script src="js/input.js?v=12"></script>
-  <script src="js/game.js?v=12"></script>
-  <script src="js/main.js?v=12"></script>
+  <script src="js/fish.js?v=13"></script>
+  <script src="js/levels.js?v=13"></script>
+  <script src="js/facts.js?v=13"></script>
+  <script src="js/input.js?v=13"></script>
+  <script src="js/game.js?v=13"></script>
+  <script src="js/main.js?v=13"></script>
 </body>
 </html>

@@ -38,6 +38,9 @@
     this.onLives = null;
     this.onCard = null;
     this.onLevel = null;
+    this.onFact = null;
+    this.seen = {};
+    this.factsTold = {};
     this.levelIndex = 0;
     this.presenting = false;
     this.cardLeft = 0;
@@ -103,9 +106,14 @@
   Game.prototype._showCard = function () {
     var level = this._level();
     this.presenting = true;
-    this.cardLeft = 2;
+    this.cardLeft = 6;
     this._cardShownAt = Date.now();
-    if (this.onCard) this.onCard(level ? level.card : '', true);
+    this.seen = this.seen || {};
+    if (level) {
+      this.seen['era:' + level.id] = true;
+      if (level.playerForm && level.playerForm !== 'fish') this.seen[level.playerForm] = true;
+    }
+    if (this.onCard) this.onCard(level, true);
     if (this.onLevel) this.onLevel(level);
   };
 
@@ -161,6 +169,8 @@
     this.invuln = INVULN;
     this.shake = 0;
     this.flash = 0;
+    this.seen = {};
+    this.factsTold = {};
     this._separateFromPlayer();
     this._showCard();
     this._emit();
@@ -181,6 +191,8 @@
     this.shake = 0;
     this.flash = 0;
     this.input.release();
+    this.seen = {};
+    this.factsTold = {};
     this._separateFromPlayer();
     this._giveHuntersRoom();
     this._showCard();
@@ -211,6 +223,11 @@
   };
 
   Game.prototype.update = function (dt) {
+    if (this.presenting) {
+      this.cardLeft -= dt;
+      if (this.cardLeft <= 0) this.dismissCard();
+      return;
+    }
     this.time += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
@@ -221,10 +238,6 @@
       this.player.pulse = Math.max(0, this.player.pulse - dt * 2.6);
     }
     this.player.shield = this.started && !this.over ? this.invuln : 0;
-    if (this.presenting) {
-      this.cardLeft -= dt;
-      if (this.cardLeft <= 0) this.dismissCard();
-    }
     this.input.tick(dt);
     this._updatePlayer(dt);
     this._updateSchool(dt);
@@ -479,6 +492,7 @@
     this.player.pulse = 1;
     var points = Math.max(1, Math.round(fish.size));
     this.score += points;
+    this._noteFact(fish);
     var look = BigFish.SPECIES[fish.species] || BigFish.SPECIES[0];
     this._burst(fish.x, fish.y, look.mid);
     this.popups.push({
@@ -490,6 +504,18 @@
     });
     this.fish[index] = this._spawn(true, Math.random() < 0.62 ? 'prey' : 'hunter');
     this._emit();
+  };
+
+  Game.prototype._noteFact = function (fish) {
+    var key = BigFish.factKey ? BigFish.factKey(fish) : '';
+    if (!key) return;
+    this.seen = this.seen || {};
+    this.seen[key] = true;
+    this.factsTold = this.factsTold || {};
+    if (this.factsTold[key]) return;
+    this.factsTold[key] = true;
+    var entry = BigFish.FACTS ? BigFish.FACTS[key] : null;
+    if (entry && this.onFact) this.onFact(fish.x, fish.y, entry);
   };
 
   Game.prototype._overlaps = function (a, b) {

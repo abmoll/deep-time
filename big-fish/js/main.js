@@ -17,11 +17,23 @@
   var newBestEl = document.getElementById('new-best');
   var levelLabel = document.getElementById('level-label');
   var levelCard = document.getElementById('level-card');
-  var levelLine = document.getElementById('level-line');
+  var eraTitle = document.getElementById('era-title');
+  var eraEarth = document.getElementById('era-earth');
+  var eraChange = document.getElementById('era-change');
+  var eraExtra = document.getElementById('era-extra');
   var toastEl = document.getElementById('toast');
   var livesEl = document.getElementById('lives');
+  var factsEl = document.getElementById('facts');
+  var tlOld = document.getElementById('tl-old');
+  var tlYoung = document.getElementById('tl-young');
+  var tlTicks = document.getElementById('tl-ticks');
+  var tlMarker = document.getElementById('tl-marker');
+  var quizQ = document.getElementById('quiz-q');
+  var quizOptions = document.getElementById('quiz-options');
+  var quizFeedback = document.getElementById('quiz-feedback');
   var probe = document.getElementById('safe-probe');
   var BEST_KEY = 'bigfish.best';
+  var QUIZ_KEY = 'bigfish.quizlife';
 
   var input = new BigFish.Input();
   var game = new BigFish.Game(canvas, input);
@@ -38,6 +50,37 @@
     if (hud.hidden) return;
     var h = hud.getBoundingClientRect().height;
     if (h > 0) document.documentElement.style.setProperty('--hud-h', Math.ceil(h) + 'px');
+  }
+
+  function timelinePos(mya, span) {
+    var width = span.from - span.to;
+    if (!width) return 0;
+    var p = (span.from - mya) / width;
+    if (p < 0) p = 0;
+    if (p > 1) p = 1;
+    return p * 100;
+  }
+
+  function renderTimeline(level) {
+    if (!BigFish.timelineSpan || !tlTicks) return;
+    var span = BigFish.timelineSpan();
+    tlOld.textContent = String(span.from);
+    tlYoung.textContent = String(span.to) + ' Ma';
+    while (tlTicks.firstChild) tlTicks.removeChild(tlTicks.firstChild);
+    var levels = BigFish.LEVELS || [];
+    var i;
+    for (i = 0; i < levels.length; i++) {
+      if (typeof levels[i].mya !== 'number') continue;
+      var tick = document.createElement('span');
+      tick.className = 'tl-tick';
+      tick.style.left = timelinePos(levels[i].mya, span) + '%';
+      tlTicks.appendChild(tick);
+    }
+    var mya = level && typeof level.mya === 'number' ? level.mya : span.from;
+    tlMarker.style.left = timelinePos(mya, span) + '%';
+    var label = 'Deep time, ' + span.from + ' to ' + span.to + ' million years ago';
+    if (level && level.when) label += '. Now: ' + level.when;
+    document.getElementById('timeline').setAttribute('aria-label', label);
   }
 
   function setEra(level) {
@@ -128,6 +171,107 @@
   var bestAtStart = best;
   var bonusGiven = false;
   var toastTimer = 0;
+  var quizLifeNote = false;
+  var quizCurrent = null;
+  var quizAnswered = false;
+  var restartAt = 0;
+
+  function consumeQuizLife() {
+    try {
+      if (localStorage.getItem(QUIZ_KEY) !== '1') return false;
+      localStorage.removeItem(QUIZ_KEY);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function saveQuizLife() {
+    try {
+      localStorage.setItem(QUIZ_KEY, '1');
+    } catch (err) {}
+  }
+
+  function showFact(x, y, entry) {
+    if (!factsEl || !entry) return;
+    var pop = document.createElement('p');
+    pop.className = 'fact-pop';
+    pop.textContent = entry.name + ': ' + entry.fact;
+    var left = game.width ? (x / game.width) * 100 : 50;
+    var top = game.height ? (y / game.height) * 100 : 40;
+    if (left < 24) left = 24;
+    if (left > 76) left = 76;
+    if (top < 16) top = 16;
+    if (top > 72) top = 72;
+    pop.style.left = left + '%';
+    pop.style.top = top + '%';
+    factsEl.appendChild(pop);
+    window.setTimeout(function () {
+      if (pop.parentNode) pop.parentNode.removeChild(pop);
+    }, 2600);
+  }
+
+  function showQuiz() {
+    quizAnswered = false;
+    restartAt = 0;
+    restartBtn.hidden = true;
+    quizFeedback.hidden = true;
+    quizFeedback.textContent = '';
+    quizFeedback.className = '';
+    quizCurrent = BigFish.pickQuestion(game.seen || {});
+    game.quiz = quizCurrent;
+    quizQ.textContent = quizCurrent.prompt;
+    while (quizOptions.firstChild) quizOptions.removeChild(quizOptions.firstChild);
+    var order = [];
+    var i;
+    for (i = 0; i < quizCurrent.choices.length; i++) order.push(i);
+    for (i = order.length - 1; i > 0; i--) {
+      var swap = Math.floor(Math.random() * (i + 1));
+      var hold = order[i];
+      order[i] = order[swap];
+      order[swap] = hold;
+    }
+    for (i = 0; i < order.length; i++) {
+      var index = order[i];
+      var choice = document.createElement('button');
+      choice.type = 'button';
+      choice.className = 'quiz-choice';
+      choice.textContent = quizCurrent.choices[index];
+      choice.setAttribute('data-index', String(index));
+      choice.addEventListener('click', onQuizChoice);
+      quizOptions.appendChild(choice);
+    }
+  }
+
+  function onQuizChoice(event) {
+    event.stopPropagation();
+    if (quizAnswered || !quizCurrent) return;
+    quizAnswered = true;
+    var picked = parseInt(event.currentTarget.getAttribute('data-index'), 10);
+    var right = quizCurrent.answer;
+    var buttons = quizOptions.querySelectorAll('button');
+    var i;
+    for (i = 0; i < buttons.length; i++) {
+      buttons[i].disabled = true;
+      var index = parseInt(buttons[i].getAttribute('data-index'), 10);
+      if (index === right) buttons[i].classList.add('right');
+      else if (index === picked) buttons[i].classList.add('wrong');
+    }
+    var answerText = quizCurrent.choices[right];
+    quizFeedback.hidden = false;
+    if (picked === right) {
+      quizFeedback.className = 'good';
+      quizFeedback.textContent = 'Correct. ' + answerText + '. +1 life on your next swim.';
+      saveQuizLife();
+    } else {
+      quizFeedback.className = 'bad';
+      quizFeedback.textContent = 'Not quite. The answer is ' + answerText + '.';
+    }
+    restartAt = Date.now() + 400;
+    window.setTimeout(function () {
+      restartBtn.hidden = false;
+    }, 400);
+  }
 
   function queryLevel() {
     var match = /(?:\?|&)level=(\d+)/.exec(window.location.search || '');
@@ -203,22 +347,42 @@
   game.onLives = renderLives;
   game.onLevel = function (level) {
     if (level) setEra(level);
+    renderTimeline(level);
   };
-  game.onCard = function (text, show) {
-    if (show) {
-      levelLine.textContent = text;
+  game.onFact = showFact;
+  game.onCard = function (level, show) {
+    if (show && level) {
+      eraTitle.textContent = level.title + ' · ' + level.when;
+      eraEarth.textContent = level.earth;
+      eraChange.textContent = level.change;
+      if (quizLifeNote) {
+        eraExtra.hidden = false;
+        eraExtra.textContent = 'You start with an extra life from the quiz.';
+      } else {
+        eraExtra.hidden = true;
+        eraExtra.textContent = '';
+      }
       levelCard.hidden = false;
     } else {
       levelCard.hidden = true;
+      if (quizLifeNote) {
+        quizLifeNote = false;
+        showToast('+1 life from the quiz');
+      }
     }
   };
-  levelCard.addEventListener('click', function () {
+  function dismissFromCard(event) {
+    if (event.target.closest && event.target.closest('a')) return;
     game.dismissCard();
-  });
+  }
+  levelCard.addEventListener('pointerup', dismissFromCard);
+  levelCard.addEventListener('click', dismissFromCard);
   game.onOver = function () {
     finalScoreEl.textContent = String(game.score);
     finalBestEl.textContent = String(best);
     newBestEl.hidden = !(game.score > bestAtStart && game.score > 0);
+    if (factsEl) factsEl.textContent = '';
+    showQuiz();
     gameover.hidden = false;
   };
 
@@ -237,6 +401,10 @@
   }
 
   var starting = false;
+  function grantQuizLife() {
+    quizLifeNote = consumeQuizLife();
+  }
+
   function begin() {
     if (starting || game.started) return;
     starting = true;
@@ -248,7 +416,13 @@
     try {
       bonusGiven = false;
       bestAtStart = best;
+      grantQuizLife();
       game.start();
+      if (quizLifeNote) {
+        game._setLives(game.lives + 1);
+        eraExtra.hidden = false;
+        eraExtra.textContent = 'You start with an extra life from the quiz.';
+      }
       fit();
       renderHud();
       renderBest(false);
@@ -260,11 +434,19 @@
 
   function restart() {
     if (!game.over) return;
+    if (Date.now() < restartAt) return;
+    if (restartBtn.hidden) return;
     gameover.hidden = true;
     try {
       bonusGiven = false;
       bestAtStart = best;
+      grantQuizLife();
       game.restart();
+      if (quizLifeNote) {
+        game._setLives(game.lives + 1);
+        eraExtra.hidden = false;
+        eraExtra.textContent = 'You start with an extra life from the quiz.';
+      }
       newBestEl.hidden = true;
       fit();
       renderHud();
@@ -291,7 +473,6 @@
   }
 
   arm(overlay, begin);
-  arm(gameover, restart);
   arm(restartBtn, restart);
 
   game.levelIndex = queryLevel();
