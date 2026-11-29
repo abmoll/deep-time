@@ -253,19 +253,97 @@
     this._clampPlayer();
   };
 
+  /* One playable rectangle for the player and every other fish:
+     below the HUD and inside the safe area. Centers may sit on
+     that edge, so a body can reach it. */
+  Game.prototype._bounds = function () {
+    var left = this.insets.left || 0;
+    var top = this.insets.top || 0;
+    var right = this.width - (this.insets.right || 0);
+    var bottom = this.height - (this.insets.bottom || 0);
+    if (!(right > left + 8)) {
+      left = 0;
+      right = this.width;
+    }
+    if (!(bottom > top + 8)) {
+      top = 0;
+      bottom = this.height;
+    }
+    return { left: left, top: top, right: right, bottom: bottom };
+  };
+
+  Game.prototype._edgeMargin = function () {
+    return Math.max(40, Math.min(78, this._short() * 0.13));
+  };
+
   Game.prototype._clampPlayer = function () {
-    var reach = this.player.size * 1.7;
-    var minX = this.insets.left + reach;
-    var maxX = this.width - this.insets.right - reach;
-    var minY = this.insets.top + reach;
-    var maxY = Math.min(
-      this.height - this.insets.bottom - reach,
-      this.height * 0.92 - reach
-    );
-    if (minX > maxX) this.player.x = this.width / 2;
-    else this.player.x = clamp(this.player.x, minX, maxX);
-    if (minY > maxY) this.player.y = this.height / 2;
-    else this.player.y = clamp(this.player.y, minY, maxY);
+    var box = this._bounds();
+    this.player.x = clamp(this.player.x, box.left, box.right);
+    this.player.y = clamp(this.player.y, box.top, box.bottom);
+  };
+
+  Game.prototype._clampFish = function (fish, holdX) {
+    var box = this._bounds();
+    if (fish.y < box.top) {
+      fish.y = box.top;
+      if (fish.vy < 0) fish.vy = 0;
+    } else if (fish.y > box.bottom) {
+      fish.y = box.bottom;
+      if (fish.vy > 0) fish.vy = 0;
+    }
+    if (!holdX) return;
+    if (fish.x < box.left) {
+      fish.x = box.left;
+      if (fish.vx < 0) fish.vx = 0;
+    } else if (fish.x > box.right) {
+      fish.x = box.right;
+      if (fish.vx > 0) fish.vx = 0;
+    }
+  };
+
+  /* Fleeing fish turn before a wall and keep sliding along it. */
+  Game.prototype._releaseEdge = function (fish) {
+    var box = this._bounds();
+    var margin = this._edgeMargin();
+    var depthL = margin - (fish.x - box.left);
+    var depthR = margin - (box.right - fish.x);
+    var depthT = margin - (fish.y - box.top);
+    var depthB = margin - (box.bottom - fish.y);
+    if (depthL > 0) {
+      var t = Math.min(1, depthL / margin);
+      if (fish.vx < 0) fish.vx *= 1 - t;
+      fish.vx += 90 * t;
+    } else if (depthR > 0) {
+      var tR = Math.min(1, depthR / margin);
+      if (fish.vx > 0) fish.vx *= 1 - tR;
+      fish.vx -= 90 * tR;
+    }
+    if (depthT > 0) {
+      var tT = Math.min(1, depthT / margin);
+      if (fish.vy < 0) fish.vy *= 1 - tT;
+      fish.vy += 90 * tT;
+    } else if (depthB > 0) {
+      var tB = Math.min(1, depthB / margin);
+      if (fish.vy > 0) fish.vy *= 1 - tB;
+      fish.vy -= 90 * tB;
+    }
+    var near = depthL > 0 || depthR > 0 || depthT > 0 || depthB > 0;
+    if (!near) return;
+    if (Math.hypot(fish.vx, fish.vy) >= 34) return;
+    var alongX = depthT > 0 || depthB > 0;
+    var alongY = depthL > 0 || depthR > 0;
+    if (alongX) {
+      var dir = fish.vx < -8 ? -1 : 1;
+      if (depthL > margin * 0.35) dir = 1;
+      if (depthR > margin * 0.35) dir = -1;
+      fish.vx = dir * 72;
+    }
+    if (alongY) {
+      var vdir = fish.vy < -8 ? -1 : 1;
+      if (depthT > margin * 0.35) vdir = 1;
+      if (depthB > margin * 0.35) vdir = -1;
+      fish.vy = vdir * 72;
+    }
   };
 
   Game.prototype._updateSchool = function (dt) {
@@ -291,8 +369,15 @@
         wantY = dy / dist * chase;
       } else if (live && smaller && dist < fleeRadius) {
         var flee = Math.min(top * 0.58, Math.abs(fish.cruise) + 36);
-        wantX = fish.cruise * 0.45 + (-dx / dist) * flee * 0.7;
-        wantY = wander * 0.35 + (-dy / dist) * flee * 0.7;
+        wantX = (-dx / dist) * flee;
+        wantY = (-dy / dist) * flee;
+      }
+
+      var fleeing = live && smaller && dist < fleeRadius;
+      if (fleeing) {
+        var steered = this._steerOffWall(fish, wantX, wantY);
+        wantX = steered.x;
+        wantY = steered.y;
       }
 
       var turn = 1 - Math.exp(-dt / 0.28);
@@ -301,25 +386,24 @@
       fish.x += fish.vx * dt;
       fish.y += fish.vy * dt;
 
-      var laneTop = Math.max(fish.size * 1.4, this.insets.top + 4);
-      var laneBottom = Math.max(laneTop + 8, Math.min(this.height * 0.9, this.height - fish.size * 1.4));
-      if (fish.y < laneTop) {
-        fish.y = laneTop;
-        fish.vy *= -0.4;
-      } else if (fish.y > laneBottom) {
-        fish.y = laneBottom;
-        fish.vy *= -0.4;
-      }
+      if (fleeing) this._releaseEdge(fish);
+      this._clampFish(fish, fleeing);
       if (Math.hypot(fish.vx, fish.vy) > 4) {
         fish.angle = Math.atan2(fish.vy, fish.vx);
       }
 
-      var margin = Math.max(48, fish.size * 4);
+      var box = this._bounds();
       var chasing = live && bigger && dist < sense;
-      if (!chasing && (fish.x < -margin || fish.x > this.width + margin)) {
-        var kind = fish.size < this.player.size * 0.98 ? 'prey' : 'hunter';
-        this.fish[i] = this._spawn(true, kind);
-        continue;
+      var offX = fish.x < box.left - 4 || fish.x > box.right + 4;
+      if (!chasing && !fleeing && offX) {
+        var inward = (fish.x < box.left && fish.vx > 12) || (fish.x > box.right && fish.vx < -12);
+        var exit = Math.max(48, fish.size * 3);
+        var far = fish.x < -exit || fish.x > this.width + exit;
+        if (far || !inward) {
+          var kind = fish.size < this.player.size * 0.98 ? 'prey' : 'hunter';
+          this.fish[i] = this._spawn(true, kind);
+          continue;
+        }
       }
 
       if (!live || this.over) continue;
@@ -499,21 +583,55 @@
     if (this.onLives) this.onLives();
   };
 
+  Game.prototype._steerOffWall = function (fish, wantX, wantY) {
+    var box = this._bounds();
+    var margin = this._edgeMargin();
+    var depthL = margin - (fish.x - box.left);
+    var depthR = margin - (box.right - fish.x);
+    var depthT = margin - (fish.y - box.top);
+    var depthB = margin - (box.bottom - fish.y);
+    var push = Math.max(64, Math.hypot(wantX, wantY));
+    if (depthL > 0) {
+      if (wantX < 0) wantX = 0;
+      wantX += push * Math.min(1, depthL / margin);
+    } else if (depthR > 0) {
+      if (wantX > 0) wantX = 0;
+      wantX -= push * Math.min(1, depthR / margin);
+    }
+    if (depthT > 0) {
+      if (wantY < 0) wantY = 0;
+      wantY += push * Math.min(1, depthT / margin);
+    } else if (depthB > 0) {
+      if (wantY > 0) wantY = 0;
+      wantY -= push * Math.min(1, depthB / margin);
+    }
+    var near = depthL > 0 || depthR > 0 || depthT > 0 || depthB > 0;
+    if (near && Math.hypot(wantX, wantY) < 48) {
+      if (depthT > 0 || depthB > 0) wantX += depthR > depthL ? -72 : 72;
+      if (depthL > 0 || depthR > 0) wantY += depthB > depthT ? -72 : 72;
+    }
+    return { x: wantX, y: wantY };
+  };
+
   Game.prototype._place = function (size, slot) {
     var index = slot == null ? Math.floor(Math.random() * SCHOOL) : slot;
-    var x = ((index + 0.5) / SCHOOL) * this.width;
+    var box = this._bounds();
+    var x = box.left + ((index + 0.5) / SCHOOL) * (box.right - box.left);
     var y = this._lane(size);
     if (this.player && Math.hypot(x - this.player.x, y - this.player.y) < this.player.size + size + 40) {
-      y = y < this.height / 2 ? y + this.height * 0.2 : y - this.height * 0.2;
-      y = clamp(y, size * 2, this.height * 0.86);
+      y = y < (box.top + box.bottom) / 2 ? y + (box.bottom - box.top) * 0.22 : y - (box.bottom - box.top) * 0.22;
+      y = clamp(y, box.top, box.bottom);
     }
+    x = clamp(x, box.left, box.right);
     return { x: x, y: y };
   };
 
   Game.prototype._lane = function (size) {
-    var top = Math.max(size * 2, this.insets.top + size);
-    var bottom = Math.min(this.height * 0.86, this.height - size * 2);
-    if (bottom <= top) return this.height / 2;
+    var box = this._bounds();
+    var pad = Math.min(Math.max(4, size * 0.45), (box.bottom - box.top) * 0.2);
+    var top = box.top + pad;
+    var bottom = box.bottom - pad;
+    if (bottom <= top) return (box.top + box.bottom) / 2;
     return top + Math.random() * (bottom - top);
   };
 
@@ -535,11 +653,13 @@
         fish.cruise = -Math.abs(fish.cruise);
       }
       fish.vx = fish.cruise;
-      fish.y = clamp(fish.y, fish.size * 2, this.height * 0.86);
+      var box = this._bounds();
+      fish.y = clamp(fish.y, box.top, box.bottom);
     }
   };
 
   Game.prototype._separateFromPlayer = function () {
+    var box = this._bounds();
     var i;
     for (i = 0; i < this.fish.length; i++) {
       var fish = this.fish[i];
@@ -548,7 +668,7 @@
       var min = this.player.size + fish.size + 36;
       if (dx * dx + dy * dy >= min * min) continue;
       fish.x = this.player.x + (dx === 0 ? min : Math.sign(dx) * min);
-      fish.y = clamp(fish.y, fish.size * 2, this.height * 0.86);
+      fish.y = clamp(fish.y, box.top, box.bottom);
     }
   };
 
