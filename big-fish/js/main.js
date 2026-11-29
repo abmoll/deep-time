@@ -15,6 +15,11 @@
   var finalScoreEl = document.getElementById('final-score');
   var finalBestEl = document.getElementById('final-best');
   var newBestEl = document.getElementById('new-best');
+  var levelLabel = document.getElementById('level-label');
+  var levelCard = document.getElementById('level-card');
+  var levelLine = document.getElementById('level-line');
+  var toastEl = document.getElementById('toast');
+  var livesEl = document.getElementById('lives');
   var probe = document.getElementById('safe-probe');
   var BEST_KEY = 'bigfish.best';
 
@@ -95,6 +100,16 @@
 
   var best = readBest();
   var bestAtStart = best;
+  var bonusGiven = false;
+  var toastTimer = 0;
+
+  function queryLevel() {
+    var match = /(?:\?|&)level=(\d+)/.exec(window.location.search || '');
+    if (!match) return 0;
+    var n = parseInt(match[1], 10);
+    if (isNaN(n) || n < 1 || !BigFish.LEVELS || n > BigFish.LEVELS.length) return 0;
+    return n - 1;
+  }
 
   function renderHud() {
     scoreEl.textContent = String(game.score);
@@ -102,10 +117,36 @@
     sizeEl.textContent = mult.toFixed(1) + '\u00d7';
   }
 
+  function lifeIcon() {
+    var icon = document.createElement('span');
+    icon.className = 'life';
+    return icon;
+  }
+
   function renderLives() {
     var n = game.lives;
-    document.getElementById('life-a').className = n < 1 ? 'life spent' : 'life';
-    document.getElementById('life-b').className = n < 2 ? 'life spent' : 'life';
+    if (n < 0) n = 0;
+    while (livesEl.firstChild) livesEl.removeChild(livesEl.firstChild);
+    if (n > 3) {
+      livesEl.appendChild(lifeIcon());
+      var count = document.createElement('span');
+      count.className = 'life-count';
+      count.textContent = 'x' + n;
+      livesEl.appendChild(count);
+    } else {
+      var i;
+      for (i = 0; i < n; i++) livesEl.appendChild(lifeIcon());
+    }
+    livesEl.setAttribute('aria-label', n + (n === 1 ? ' life' : ' lives'));
+  }
+
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toastEl.hidden = true;
+    }, 2200);
   }
 
   function renderBest(pulse) {
@@ -117,11 +158,16 @@
   }
 
   function noteScore() {
+    var crossed = bestAtStart > 0 && !bonusGiven && game.score > bestAtStart;
     if (game.score > best) {
       best = game.score;
       writeBest(best);
       renderBest(true);
     }
+    if (!crossed) return;
+    bonusGiven = true;
+    game._setLives(game.lives + 1);
+    showToast('+1 life / New best!');
   }
 
   game.onChange = function () {
@@ -129,6 +175,20 @@
     noteScore();
   };
   game.onLives = renderLives;
+  game.onLevel = function (level) {
+    if (level) levelLabel.textContent = level.hud;
+  };
+  game.onCard = function (text, show) {
+    if (show) {
+      levelLine.textContent = text;
+      levelCard.hidden = false;
+    } else {
+      levelCard.hidden = true;
+    }
+  };
+  levelCard.addEventListener('click', function () {
+    game.dismissCard();
+  });
   game.onOver = function () {
     finalScoreEl.textContent = String(game.score);
     finalBestEl.textContent = String(best);
@@ -159,8 +219,9 @@
     hud.hidden = false;
     input.attach(canvas);
     try {
-      game.start();
+      bonusGiven = false;
       bestAtStart = best;
+      game.start();
       fit();
       renderHud();
       renderBest(false);
@@ -174,8 +235,9 @@
     if (!game.over) return;
     gameover.hidden = true;
     try {
-      game.restart();
+      bonusGiven = false;
       bestAtStart = best;
+      game.restart();
       newBestEl.hidden = true;
       fit();
       renderHud();
@@ -205,6 +267,7 @@
   arm(gameover, restart);
   arm(restartBtn, restart);
 
+  game.levelIndex = queryLevel();
   lockPage();
   try {
     fit();

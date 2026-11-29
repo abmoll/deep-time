@@ -138,7 +138,7 @@
   };
 
   Input.prototype._blocked = function (target) {
-    return target && target.closest && target.closest('button, .scrim');
+    return target && target.closest && target.closest('button, .scrim, .level-scrim');
   };
 
   Input.prototype._pointerDown = function (event) {

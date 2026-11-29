@@ -60,6 +60,7 @@
       phase: Math.random() * Math.PI * 2,
       cruise: spec.vx || 40,
       species: species,
+      form: spec.form || 'fish',
       player: !!spec.player,
       faceLeft: (spec.vx || 0) < 0,
       pulse: 0,
@@ -191,6 +192,182 @@
     ctx.restore();
   }
 
+  function drawTiktaalik(ctx, fish, size, wag) {
+    if (fish.player) {
+      ctx.fillStyle = 'rgba(150, 140, 70, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size * 1.85, size * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#5c6440';
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.5, -size * 0.06);
+    ctx.quadraticCurveTo(-size * 1.2, -size * 0.32 + wag * size * 0.22, -size * 1.5, wag * size * 0.18);
+    ctx.quadraticCurveTo(-size * 1.05, size * 0.28 + wag * size * 0.18, -size * 0.5, size * 0.12);
+    ctx.fill();
+
+    var body = ctx.createLinearGradient(0, -size * 0.4, 0, size * 0.42);
+    body.addColorStop(0, '#6a7044');
+    body.addColorStop(0.42, '#8d7a4a');
+    body.addColorStop(1, '#d2c09a');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(size * 1.08, 0);
+    ctx.bezierCurveTo(size * 0.62, -size * 0.34, -size * 0.05, -size * 0.32, -size * 0.78, -size * 0.1);
+    ctx.bezierCurveTo(-size * 0.48, 0, -size * 0.48, size * 0.04, -size * 0.78, size * 0.16);
+    ctx.bezierCurveTo(-size * 0.05, size * 0.4, size * 0.5, size * 0.34, size * 1.08, size * 0.06);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(50, 42, 18, 0.35)';
+    ctx.lineWidth = Math.max(0.6, size * 0.03);
+    var scale;
+    for (scale = 0; scale < 4; scale++) {
+      ctx.beginPath();
+      ctx.arc(-size * 0.32 + scale * size * 0.22, size * 0.04, size * 0.08, 0.25, Math.PI - 0.2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#556038';
+    ctx.beginPath();
+    ctx.moveTo(size * 1.12, -size * 0.02);
+    ctx.lineTo(size * 0.28, -size * 0.26);
+    ctx.lineTo(size * 0.12, -size * 0.16);
+    ctx.lineTo(size * 0.9, size * 0.08);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#f3efe2';
+    ctx.beginPath();
+    ctx.arc(size * 0.7, -size * 0.18, Math.max(1.3, size * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1c2414';
+    ctx.beginPath();
+    ctx.arc(size * 0.74, -size * 0.18, Math.max(0.7, size * 0.045), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#617044';
+    ctx.beginPath();
+    ctx.ellipse(size * 0.12, size * 0.3, size * 0.3, size * 0.09, 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(36, 32, 16, 0.6)';
+    ctx.lineWidth = Math.max(0.8, size * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.28, size * 0.16);
+    ctx.lineTo(size * 0.02, size * 0.32);
+    ctx.lineTo(-size * 0.06, size * 0.42);
+    ctx.stroke();
+
+    ctx.fillStyle = '#5a6438';
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.12, -size * 0.26);
+    ctx.lineTo(-size * 0.34, -size * 0.46);
+    ctx.lineTo(-size * 0.4, -size * 0.14);
+    ctx.fill();
+  }
+
+  function drawPlacoderm(ctx, size, wag) {
+    ctx.fillStyle = '#7f8b86';
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.15, 0);
+    ctx.lineTo(-size * 1.25, -size * 0.32 + wag * size * 0.2);
+    ctx.lineTo(-size * 1.05, wag * size * 0.12);
+    ctx.lineTo(-size * 1.25, size * 0.32 + wag * size * 0.2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#5e6a72';
+    ctx.beginPath();
+    ctx.moveTo(size * 0.95, 0);
+    ctx.lineTo(size * 0.15, -size * 0.52);
+    ctx.lineTo(-size * 0.4, -size * 0.36);
+    ctx.lineTo(-size * 0.48, size * 0.34);
+    ctx.lineTo(size * 0.1, size * 0.46);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#d5dde2';
+    ctx.lineWidth = Math.max(1, size * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.2, -size * 0.42);
+    ctx.lineTo(-size * 0.05, size * 0.36);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1b2430';
+    ctx.beginPath();
+    ctx.arc(size * 0.42, -size * 0.1, Math.max(1.1, size * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawCephalaspis(ctx, size, wag) {
+    ctx.fillStyle = '#b08958';
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.1, 0, size * 0.62, size * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.62, 0);
+    ctx.lineTo(-size * 1.2, -size * 0.26 + wag * size * 0.18);
+    ctx.lineTo(-size * 1.2, size * 0.2 + wag * size * 0.12);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#8a5e34';
+    ctx.beginPath();
+    ctx.ellipse(size * 0.32, 0, size * 0.52, size * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.02, -size * 0.28);
+    ctx.lineTo(-size * 0.32, -size * 0.06);
+    ctx.lineTo(0, -size * 0.02);
+    ctx.fill();
+
+    ctx.fillStyle = '#1b2430';
+    ctx.beginPath();
+    ctx.arc(size * 0.4, -size * 0.16, Math.max(1, size * 0.07), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawEurypterid(ctx, size, wag) {
+    ctx.fillStyle = '#6d5344';
+    var i;
+    for (i = 0; i < 5; i++) {
+      ctx.fillRect(-size * (0.12 + i * 0.22), -size * 0.16, size * 0.18, size * 0.32);
+    }
+    ctx.fillStyle = '#7d624f';
+    ctx.beginPath();
+    ctx.ellipse(size * 0.32, 0, size * 0.36, size * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#4e3b30';
+    ctx.lineWidth = Math.max(1.1, size * 0.055);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.58, -size * 0.06);
+    ctx.lineTo(size * 1.02, -size * 0.2);
+    ctx.moveTo(size * 0.58, size * 0.06);
+    ctx.lineTo(size * 1.02, size * 0.2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#8a6a52';
+    ctx.beginPath();
+    ctx.ellipse(size * 0.02, size * 0.32, size * 0.26, size * 0.09, wag * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#5c4638';
+    ctx.beginPath();
+    ctx.moveTo(-size * 1.12, -size * 0.04);
+    ctx.lineTo(-size * 1.5, wag * size * 0.12);
+    ctx.lineTo(-size * 1.12, size * 0.08);
+    ctx.fill();
+  }
+
+  function drawAncient(ctx, fish, size, wag) {
+    if (fish.form === 'tiktaalik') drawTiktaalik(ctx, fish, size, wag);
+    else if (fish.form === 'placoderm') drawPlacoderm(ctx, size, wag);
+    else if (fish.form === 'cephalaspis') drawCephalaspis(ctx, size, wag);
+    else if (fish.form === 'eurypterid') drawEurypterid(ctx, size, wag);
+  }
+
   function drawFish(ctx, fish, time) {
     var size = fish.size;
     var look = SPECIES[fish.species] || SPECIES[0];
@@ -212,6 +389,12 @@
       ctx.scale(pop, pop);
     }
     ctx.globalAlpha = alpha;
+
+    if (fish.form && fish.form !== 'fish') {
+      drawAncient(ctx, fish, size, wag);
+      ctx.restore();
+      return;
+    }
 
     if (fish.player) {
       ctx.fillStyle = 'rgba(255, 214, 120, 0.28)';

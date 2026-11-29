@@ -104,6 +104,84 @@ body {
   filter: grayscale(1);
 }
 
+.life-count {
+  color: #f4fbff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.hud-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.level-label {
+  margin: 4px 0 0 2px;
+  color: rgba(244, 251, 255, 0.75);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+.level-scrim {
+  position: fixed;
+  z-index: 7;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 20, 28, 0.28);
+}
+
+.level-scrim[hidden] {
+  display: none;
+}
+
+.level-card {
+  width: min(92vw, 440px);
+  padding: 22px 20px;
+  border-radius: 18px;
+  background: rgba(6, 28, 40, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f7fbff;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+}
+
+.level-card p {
+  margin: 0;
+  font-size: clamp(20px, 5.4vw, 28px);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.toast {
+  position: fixed;
+  z-index: 8;
+  left: 50%;
+  top: calc(64px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 209, 90, 0.95);
+  color: #1d2a22;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.toast[hidden] {
+  display: none;
+}
+
 #hud[hidden] {
   display: none;
 }

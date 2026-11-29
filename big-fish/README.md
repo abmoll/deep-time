@@ -21,7 +21,8 @@ Opening `index.html` directly also works on a desktop browser. Click and drag th
 1. The ocean is already moving behind the title. Tap **Tap to start**. You cannot be eaten for about two seconds.
 2. Touch anywhere and push. A joystick appears under your thumb. The fish swims the way you push, faster as the knob moves out, and glides to a stop when you let go. Arrow keys and WASD do the same on a desktop.
 3. Swim into a smaller fish to eat it. You grow a little and the score goes up. Smaller fish edge away when you get close. The best score stays on this device and lights up when you pass it.
-4. Bigger fish notice you from a distance and chase, a bit slower than you can swim. You have two lives. The first catch sends you back to open water, blinking, with your size and score kept. The second catch ends the run. **Tap to restart** begins again at the starting size with both lives.
+4. You start with three lives, shown as small fish by the score. A bigger fish that catches you spends one life and drops you back in open water, blinking, with your size and score kept. The last life ends the run. The first time a run passes a saved best (when you already had one), you gain an extra life.
+5. At 150 points the age changes. Level 1 is the Age of Fishes, 415 million years ago. Level 2 is the Late Devonian, 375 million years ago: you are a Tiktaalik, and the water holds armored fish and sea scorpions. **Tap to restart** begins again at Level 1 with three lives.
 
 The fish stays inside the screen, including the area clear of the notch and the home indicator. The page fills the viewport, does not scroll, and does not zoom or bounce.
 

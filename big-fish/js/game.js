@@ -8,7 +8,7 @@
 
   var SCHOOL = 9;
   var INVULN = 2;
-  var LIVES = 2;
+  var LIVES = 3;
   var SIZE_RATIO = 0.036;
 
   function Game(canvas, input) {
@@ -36,6 +36,11 @@
     this.onChange = null;
     this.onOver = null;
     this.onLives = null;
+    this.onCard = null;
+    this.onLevel = null;
+    this.levelIndex = 0;
+    this.presenting = false;
+    this.cardLeft = 0;
     this._running = false;
     this._last = 0;
   }
@@ -81,8 +86,43 @@
     if (this.player) this._clampPlayer();
   };
 
+  Game.prototype._level = function () {
+    var levels = BigFish.LEVELS;
+    if (!levels || !levels.length) return null;
+    if (this.levelIndex < 0 || this.levelIndex >= levels.length) return levels[0];
+    return levels[this.levelIndex];
+  };
+
+  Game.prototype._syncPlayerForm = function () {
+    var level = this._level();
+    this.player.form = level && level.playerForm ? level.playerForm : 'fish';
+    this.player.species = 0;
+    this.player.player = true;
+  };
+
+  Game.prototype._showCard = function () {
+    var level = this._level();
+    this.presenting = true;
+    this.cardLeft = 2.6;
+    this._cardShownAt = Date.now();
+    this.invuln = Math.max(this.invuln, 2.6);
+    if (this.onCard) this.onCard(level ? level.card : '', true);
+    if (this.onLevel) this.onLevel(level);
+  };
+
+  Game.prototype.dismissCard = function () {
+    if (!this.presenting) return;
+    if (Date.now() - (this._cardShownAt || 0) < 500) return;
+    this.presenting = false;
+    this.cardLeft = 0;
+    if (this.onCard) this.onCard('', false);
+  };
+
   Game.prototype.boot = function () {
+    if (this.levelIndex == null || this.levelIndex < 0) this.levelIndex = 0;
+    this._bootLevel = this.levelIndex;
     this._buildPlayer();
+    this._syncPlayerForm();
     this._fillSchool(false);
     this.bubbles = [];
     var b;
@@ -123,6 +163,7 @@
     this.shake = 0;
     this.flash = 0;
     this._separateFromPlayer();
+    this._showCard();
     this._emit();
   };
 
@@ -130,7 +171,9 @@
     this.score = 0;
     this.particles = [];
     this.popups = [];
+    this.levelIndex = 0;
     this._buildPlayer();
+    this._syncPlayerForm();
     this._fillSchool(false);
     this.started = true;
     this.over = false;
@@ -141,6 +184,7 @@
     this.input.release();
     this._separateFromPlayer();
     this._giveHuntersRoom();
+    this._showCard();
     this._emit();
   };
 
@@ -178,11 +222,16 @@
       this.player.pulse = Math.max(0, this.player.pulse - dt * 2.6);
     }
     this.player.shield = this.started && !this.over ? this.invuln : 0;
+    if (this.presenting) {
+      this.cardLeft -= dt;
+      if (this.cardLeft <= 0) this.dismissCard();
+    }
     this.input.tick(dt);
     this._updatePlayer(dt);
     this._updateSchool(dt);
     this._updateBubbles(dt);
     this._updateFx(dt);
+    this._checkAdvance();
   };
 
   Game.prototype._updatePlayer = function (dt) {
@@ -232,7 +281,7 @@
       var dist = Math.hypot(dx, dy) || 0.001;
       var bigger = fish.size > this.player.size * 1.02;
       var smaller = fish.size < this.player.size * 0.98;
-      var live = this.started && !this.over;
+      var live = this.started && !this.over && !this.presenting;
       var wander = Math.sin(this.time * 1.3 + fish.phase) * 18;
       var wantX = fish.cruise;
       var wantY = wander;
@@ -397,13 +446,58 @@
       dir = x < this.width / 2 ? 1 : -1;
     }
 
+    var picked = this._pickForm(kind);
     return BigFish.createFish({
       x: x,
       y: y,
       vx: dir * speed,
       size: size,
-      species: 1 + Math.floor(Math.random() * (BigFish.SPECIES.length - 1))
+      species: picked.species,
+      form: picked.form
     });
+  };
+
+  Game.prototype._pickForm = function (kind) {
+    var level = this._level();
+    if (!level || level.playerForm === 'fish') {
+      return {
+        form: 'fish',
+        species: 1 + Math.floor(Math.random() * (BigFish.SPECIES.length - 1))
+      };
+    }
+    var form;
+    if (kind === 'hunter') form = Math.random() < 0.62 ? 'placoderm' : 'eurypterid';
+    else form = Math.random() < 0.7 ? 'cephalaspis' : 'eurypterid';
+    return { form: form, species: 0 };
+  };
+
+  Game.prototype._checkAdvance = function () {
+    if (!this.started || this.over || this.presenting) return;
+    var level = this._level();
+    if (!level || level.goal == null) return;
+    if (this.score < level.goal) return;
+    if (!BigFish.LEVELS || this.levelIndex >= BigFish.LEVELS.length - 1) return;
+    this._advance();
+  };
+
+  Game.prototype._advance = function () {
+    var keepLives = this.lives;
+    var keepScore = this.score;
+    this.levelIndex += 1;
+    this.player.size = this._baseSize();
+    this.startSize = this.player.size;
+    this.player.x = this.width / 2;
+    this.player.y = this.height / 2;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this._syncPlayerForm();
+    this._fillSchool(false);
+    this.lives = keepLives;
+    this.score = keepScore;
+    this._separateFromPlayer();
+    this._showCard();
+    this._emit();
+    if (this.onLives) this.onLives();
   };
 
   Game.prototype._place = function (size, slot) {
@@ -577,6 +671,11 @@
   };
 
   Game.prototype._drawOcean = function (ctx) {
+    var level = this._level();
+    if (level && level.sea === 'late-devonian') {
+      this._drawDevonian(ctx);
+      return;
+    }
     var w = this.width;
     var h = this.height;
     var time = this.time;
@@ -631,6 +730,39 @@
       ctx.arc(bubble.x, bubble.y, bubble.r, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
       ctx.fill();
+    }
+  };
+
+  Game.prototype._drawDevonian = function (ctx) {
+    var w = this.width;
+    var h = this.height;
+    var time = this.time;
+    var water = ctx.createLinearGradient(0, 0, 0, h);
+    water.addColorStop(0, '#8ea56a');
+    water.addColorStop(0.45, '#3e5640');
+    water.addColorStop(1, '#2c3224');
+    ctx.fillStyle = water;
+    ctx.fillRect(0, 0, w, h);
+
+    var bed = h * 0.9;
+    ctx.fillStyle = '#6a6248';
+    ctx.fillRect(0, bed, w, h - bed);
+
+    ctx.strokeStyle = '#2f4a32';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    var plants = [0.12, 0.38, 0.63, 0.84];
+    var p;
+    for (p = 0; p < plants.length; p++) {
+      ctx.beginPath();
+      ctx.moveTo(w * plants[p], h);
+      ctx.quadraticCurveTo(
+        w * plants[p] + Math.sin(time + p) * 10,
+        bed - h * 0.08,
+        w * plants[p] + 8,
+        bed - h * 0.16
+      );
+      ctx.stroke();
     }
   };
 
