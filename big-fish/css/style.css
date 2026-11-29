@@ -174,8 +174,10 @@ body {
     calc(24px + env(safe-area-inset-top))
     22px
     calc(24px + env(safe-area-inset-bottom));
-  background: rgba(6, 52, 77, 0.94);
+  background: rgba(4, 28, 44, 0.4);
   color: #f7fbff;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   pointer-events: auto;
   cursor: pointer;
 }

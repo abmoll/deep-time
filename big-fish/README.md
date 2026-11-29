@@ -18,7 +18,7 @@ Opening `index.html` directly also works on a desktop browser. Click and drag th
 
 ## Play
 
-1. Tap **Tap to start**. You cannot be eaten for about two seconds.
+1. The ocean is already moving behind the title. Tap **Tap to start**. You cannot be eaten for about two seconds.
 2. Touch anywhere and push. A joystick appears under your thumb. The fish swims the way you push, faster as the knob moves out, and glides to a stop when you let go. Arrow keys and WASD do the same on a desktop.
 3. Swim into a smaller fish to eat it. You grow a little and the score goes up. Smaller fish edge away when you get close. The best score stays on this device and lights up when you pass it.
 4. Bigger fish notice you from a distance and chase, a bit slower than you can swim. If one touches you after the grace period, the run is over. **Tap to restart** begins again at the starting size.

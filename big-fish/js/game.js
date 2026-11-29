@@ -112,7 +112,6 @@
     this.over = false;
     this.invuln = INVULN;
     this._separateFromPlayer();
-    this._giveHuntersRoom();
     this._emit();
   };
 
@@ -480,7 +479,7 @@
       BigFish.drawFish(ctx, ordered[i], this.time);
     }
     this._drawFx(ctx);
-    BigFish.drawFish(ctx, this.player, this.time);
+    if (this.started) BigFish.drawFish(ctx, this.player, this.time);
     this._drawStick(ctx);
     this._drawPopups(ctx);
   };
