@@ -183,7 +183,10 @@
     this.score = 0;
     this.particles = [];
     this.popups = [];
-    this.levelIndex = 0;
+    var maxLevel = this.maxLevel ? this.maxLevel() : 1;
+    if (!(maxLevel >= 1)) maxLevel = 1;
+    if (BigFish.LEVELS && maxLevel > BigFish.LEVELS.length) maxLevel = BigFish.LEVELS.length;
+    this.levelIndex = maxLevel - 1;
     this._buildPlayer();
     this._syncPlayerForm();
     this._fillSchool(false);
@@ -494,13 +497,6 @@
     this._noteFact(fish);
     var look = BigFish.SPECIES[fish.species] || BigFish.SPECIES[0];
     this._burst(fish.x, fish.y, look.mid);
-    this.popups.push({
-      x: fish.x,
-      y: fish.y,
-      text: '+' + points,
-      life: 0.7,
-      max: 0.7
-    });
     this.fish[index] = this._spawn(true, Math.random() < 0.62 ? 'prey' : 'hunter');
     this._emit();
   };
@@ -513,8 +509,6 @@
     this.factsTold = this.factsTold || {};
     if (this.factsTold[key]) return;
     this.factsTold[key] = true;
-    var entry = BigFish.FACTS ? BigFish.FACTS[key] : null;
-    if (entry && this.onFact) this.onFact(fish.x, fish.y, entry);
   };
 
   Game.prototype._overlaps = function (a, b) {

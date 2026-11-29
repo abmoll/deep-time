@@ -38,6 +38,7 @@
   var BEST_KEY = 'bigfish.best';
   var QUIZ_KEY = 'bigfish.quizlife';
   var ERA_KEY = 'bigfish.eraSeen';
+  var MAX_KEY = 'bigfish.maxLevel';
 
   var input = new BigFish.Input();
   var game = new BigFish.Game(canvas, input);
@@ -303,10 +304,30 @@
 
   function queryLevel() {
     var match = /(?:\?|&)level=(\d+)/.exec(window.location.search || '');
-    if (!match) return 0;
+    if (!match) return null;
     var n = parseInt(match[1], 10);
-    if (isNaN(n) || n < 1 || !BigFish.LEVELS || n > BigFish.LEVELS.length) return 0;
+    if (isNaN(n) || n < 1 || !BigFish.LEVELS || n > BigFish.LEVELS.length) return null;
     return n - 1;
+  }
+
+  function readMaxLevel() {
+    try {
+      var n = parseInt(localStorage.getItem(MAX_KEY), 10);
+      if (isNaN(n) || n < 1) return 1;
+      if (BigFish.LEVELS && n > BigFish.LEVELS.length) return BigFish.LEVELS.length;
+      return n;
+    } catch (err) {
+      return 1;
+    }
+  }
+
+  function noteMaxLevel(id) {
+    if (!(id >= 1)) return;
+    try {
+      var raw = localStorage.getItem(MAX_KEY);
+      var n = parseInt(raw, 10);
+      if (raw == null || isNaN(n) || id > n) localStorage.setItem(MAX_KEY, String(id));
+    } catch (err) {}
   }
 
   function renderHud() {
@@ -394,9 +415,13 @@
   };
   game.onLives = renderLives;
   game.onLevel = function (level) {
-    if (level) setEra(level);
+    if (level) {
+      setEra(level);
+      noteMaxLevel(level.id);
+    }
     renderTimeline(level);
   };
+  game.maxLevel = readMaxLevel;
   game.onFact = showFact;
   game.eraFresh = function (level) {
     if (!level) return true;
@@ -560,7 +585,8 @@
   arm(overlay, begin);
   arm(restartBtn, restart);
 
-  game.levelIndex = queryLevel();
+  var chosen = queryLevel();
+  game.levelIndex = chosen == null ? readMaxLevel() - 1 : chosen;
   lockPage();
   try {
     fit();
