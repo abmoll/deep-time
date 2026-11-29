@@ -34,6 +34,31 @@
     return;
   }
 
+  function syncHudVar() {
+    if (hud.hidden) return;
+    var h = hud.getBoundingClientRect().height;
+    if (h > 0) document.documentElement.style.setProperty('--hud-h', Math.ceil(h) + 'px');
+  }
+
+  function setEra(level) {
+    var full = level && level.hud ? level.hud : '';
+    var mid = full.replace(/\s*Mya\s*$/, '');
+    var shortText = 'L1';
+    var match;
+    if (level && level.id) shortText = 'L' + level.id;
+    else {
+      match = /^L\d+/.exec(full);
+      if (match) shortText = match[0];
+    }
+    var fullEl = levelLabel.querySelector('.era-full');
+    var midEl = levelLabel.querySelector('.era-mid');
+    var shortEl = levelLabel.querySelector('.era-short');
+    if (!fullEl || !midEl || !shortEl) return;
+    fullEl.textContent = full;
+    midEl.textContent = mid;
+    shortEl.textContent = shortText;
+  }
+
   function insets() {
     var style = window.getComputedStyle(probe);
     var top = parseFloat(style.paddingTop) || 0;
@@ -80,6 +105,7 @@
     canvas.style.width = width + 'px';
     canvas.style.height = height + 'px';
     game.resize(width, height, bufferW / width, insets());
+    syncHudVar();
   }
 
   function readBest() {
@@ -176,7 +202,7 @@
   };
   game.onLives = renderLives;
   game.onLevel = function (level) {
-    if (level) levelLabel.textContent = level.hud;
+    if (level) setEra(level);
   };
   game.onCard = function (text, show) {
     if (show) {
@@ -217,6 +243,7 @@
     startBtn.disabled = true;
     overlay.classList.add('hidden');
     hud.hidden = false;
+    syncHudVar();
     input.attach(canvas);
     try {
       bonusGiven = false;

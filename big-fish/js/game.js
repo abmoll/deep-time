@@ -103,9 +103,8 @@
   Game.prototype._showCard = function () {
     var level = this._level();
     this.presenting = true;
-    this.cardLeft = 2.6;
+    this.cardLeft = 2;
     this._cardShownAt = Date.now();
-    this.invuln = Math.max(this.invuln, 2.6);
     if (this.onCard) this.onCard(level ? level.card : '', true);
     if (this.onLevel) this.onLevel(level);
   };
@@ -281,7 +280,7 @@
       var dist = Math.hypot(dx, dy) || 0.001;
       var bigger = fish.size > this.player.size * 1.02;
       var smaller = fish.size < this.player.size * 0.98;
-      var live = this.started && !this.over && !this.presenting;
+      var live = this.started && !this.over;
       var wander = Math.sin(this.time * 1.3 + fish.phase) * 18;
       var wantX = fish.cruise;
       var wantY = wander;
