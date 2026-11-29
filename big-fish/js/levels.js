@@ -21,7 +21,7 @@
       ],
       card: 'Level 1 — The Age of Fishes, 415 million years ago',
       hud: 'L1 · 415 Mya',
-      goal: 150,
+      goal: 100,
       sea: 'early',
       playerForm: 'fish'
     },

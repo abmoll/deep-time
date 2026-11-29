@@ -7,7 +7,7 @@
   var clamp = BigFish.clamp;
 
   var SCHOOL = 9;
-  var INVULN = 2;
+  var INVULN = 3;
   var LIVES = 3;
   var SIZE_RATIO = 0.036;
 
@@ -376,7 +376,7 @@
       var wantY = wander;
 
       if (live && bigger && dist < sense) {
-        var chase = top * 0.72;
+        var chase = top * 0.63;
         wantX = dx / dist * chase;
         wantY = dy / dist * chase;
       } else if (live && smaller && dist < fleeRadius) {
