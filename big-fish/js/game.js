@@ -8,6 +8,7 @@
 
   var SCHOOL = 9;
   var INVULN = 2;
+  var LIVES = 2;
   var SIZE_RATIO = 0.036;
 
   function Game(canvas, input) {
@@ -27,10 +28,14 @@
     this.startSize = 12;
     this.started = false;
     this.over = false;
+    this.lives = LIVES;
     this.invuln = 0;
+    this.shake = 0;
+    this.flash = 0;
     this.time = 0;
     this.onChange = null;
     this.onOver = null;
+    this.onLives = null;
     this._running = false;
     this._last = 0;
   }
@@ -84,7 +89,10 @@
     for (b = 0; b < 14; b++) this.bubbles.push(this._makeBubble(true));
     this.started = false;
     this.over = false;
+    this.lives = LIVES;
     this.invuln = 0;
+    this.shake = 0;
+    this.flash = 0;
 
     this._running = true;
     this._last = performance.now();
@@ -110,7 +118,10 @@
   Game.prototype.start = function () {
     this.started = true;
     this.over = false;
+    this._setLives(LIVES);
     this.invuln = INVULN;
+    this.shake = 0;
+    this.flash = 0;
     this._separateFromPlayer();
     this._emit();
   };
@@ -123,7 +134,10 @@
     this._fillSchool(false);
     this.started = true;
     this.over = false;
+    this._setLives(LIVES);
     this.invuln = INVULN;
+    this.shake = 0;
+    this.flash = 0;
     this.input.release();
     this._separateFromPlayer();
     this._giveHuntersRoom();
@@ -155,6 +169,8 @@
 
   Game.prototype.update = function (dt) {
     this.time += dt;
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt);
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
     if (this.invuln > 0) {
       this.invuln = Math.max(0, this.invuln - dt);
     }
@@ -260,7 +276,7 @@
 
       if (!live || this.over) continue;
       if (bigger) {
-        if (this.invuln <= 0 && this._overlaps(this.player, fish)) this._die();
+        if (this.invuln <= 0 && this._overlaps(this.player, fish)) this._caught(fish);
       } else if (smaller && this._overlaps(this.player, fish)) {
         this._eat(i);
       }
@@ -269,6 +285,49 @@
     while (this.fish.length < SCHOOL) {
       this.fish.push(this._spawn(true, Math.random() < 0.62 ? 'prey' : 'hunter'));
     }
+  };
+
+  Game.prototype._setLives = function (n) {
+    this.lives = n;
+    if (this.onLives) this.onLives();
+  };
+
+  Game.prototype._shove = function (fish) {
+    var dx = fish.x - this.player.x;
+    var dy = fish.y - this.player.y;
+    if (Math.abs(dx) + Math.abs(dy) < 1) {
+      dx = 1;
+      dy = 0;
+    }
+    var dist = Math.hypot(dx, dy) || 1;
+    var push = Math.max(90, this._short() * 0.28);
+    fish.x += dx / dist * push;
+    fish.y += dy / dist * push;
+    fish.vx = dx / dist * 150;
+    fish.vy = dy / dist * 150;
+    fish.cruise = fish.vx > 0 ? Math.abs(fish.cruise || 60) : -Math.abs(fish.cruise || 60);
+  };
+
+  Game.prototype._caught = function (fish) {
+    if (this.over || !this.started || this.invuln > 0) return;
+    this._shove(fish);
+    this.lives -= 1;
+    this.shake = 0.42;
+    this.flash = 0.3;
+    if (this.lives <= 0) {
+      this._setLives(0);
+      this._die();
+      return;
+    }
+    this.player.x = this.width / 2;
+    this.player.y = this.height / 2;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.invuln = INVULN;
+    this.input.release();
+    this._separateFromPlayer();
+    this._giveHuntersRoom();
+    this._setLives(this.lives);
   };
 
   Game.prototype._die = function () {
@@ -468,7 +527,14 @@
   Game.prototype.draw = function () {
     var ctx = this.ctx;
     if (!ctx) return;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    var jx = 0;
+    var jy = 0;
+    if (this.shake > 0) {
+      var amp = 7 * Math.min(1, this.shake / 0.2);
+      jx = (Math.random() - 0.5) * 2 * amp;
+      jy = (Math.random() - 0.5) * 2 * amp;
+    }
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, jx * this.dpr, jy * this.dpr);
     this._drawOcean(ctx);
 
     var ordered = this.fish.slice().sort(function (a, b) {
@@ -482,6 +548,13 @@
     if (this.started) BigFish.drawFish(ctx, this.player, this.time);
     this._drawStick(ctx);
     this._drawPopups(ctx);
+    if (this.flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.45, this.flash * 1.5);
+      ctx.fillStyle = '#ffe0d8';
+      ctx.fillRect(-30, -30, this.width + 60, this.height + 60);
+      ctx.restore();
+    }
   };
 
   Game.prototype._drawStick = function (ctx) {

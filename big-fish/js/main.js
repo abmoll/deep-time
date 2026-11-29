@@ -102,6 +102,12 @@
     sizeEl.textContent = mult.toFixed(1) + '\u00d7';
   }
 
+  function renderLives() {
+    var n = game.lives;
+    document.getElementById('life-a').className = n < 1 ? 'life spent' : 'life';
+    document.getElementById('life-b').className = n < 2 ? 'life spent' : 'life';
+  }
+
   function renderBest(pulse) {
     bestScoreEl.textContent = String(best);
     if (!pulse) return;
@@ -122,6 +128,7 @@
     renderHud();
     noteScore();
   };
+  game.onLives = renderLives;
   game.onOver = function () {
     finalScoreEl.textContent = String(game.score);
     finalBestEl.textContent = String(best);
@@ -157,6 +164,7 @@
       fit();
       renderHud();
       renderBest(false);
+      renderLives();
     } catch (err) {
       if (window.onerror) window.onerror(err && err.message ? err.message : String(err), '', 0, 0);
     }
@@ -172,6 +180,7 @@
       fit();
       renderHud();
       renderBest(false);
+      renderLives();
     } catch (err) {
       if (window.onerror) window.onerror(err && err.message ? err.message : String(err), '', 0, 0);
     }

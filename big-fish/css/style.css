@@ -76,8 +76,32 @@ body {
 
 .hud-cluster {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  max-width: calc(100% - 96px);
+}
+
+.lives {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(4, 24, 38, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.life {
+  width: 18px;
+  height: 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 12'%3E%3Cellipse cx='11' cy='6' rx='7' ry='4.2' fill='%23ffd15a'/%3E%3Cpolygon points='3.2,6 0,2.4 0,9.6' fill='%23f0a202'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.life.spent {
+  opacity: 0.28;
+  -webkit-filter: grayscale(1);
+  filter: grayscale(1);
 }
 
 #hud[hidden] {
