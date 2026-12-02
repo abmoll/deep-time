@@ -376,6 +376,28 @@ body {
   display: none;
 }
 
+#frenzy {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  top: calc(var(--hud-h, 36px) + 8px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 122, 40, 0.94);
+  color: #2a1208;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#frenzy[hidden] {
+  display: none;
+}
+
 #hud[hidden] {
   display: none;
 }

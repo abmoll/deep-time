@@ -809,6 +809,42 @@
     else if (fish.form === 'opabinia') drawOpabinia(ctx, size, wag);
     else if (fish.form === 'hallucigenia') drawHallucigenia(ctx, size, wag);
     else if (fish.form === 'plankton') drawPlankton(ctx, size);
+    else if (fish.form === 'bonus') drawBonus(ctx, size, wag);
+  }
+
+  function drawBonus(ctx, size, wag) {
+    var pulse = 0.65 + Math.abs(wag) * 0.55;
+    ctx.fillStyle = 'rgba(80, 240, 255, ' + (0.35 * pulse) + ')';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, size * 2.6, size * 1.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 210, 40, ' + (0.7 * pulse) + ')';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, size * 1.85, size * 0.95, 0, 0, Math.PI * 2);
+    ctx.fill();
+    var body = ctx.createLinearGradient(0, -size * 0.5, 0, size * 0.5);
+    body.addColorStop(0, '#fff7c4');
+    body.addColorStop(0.45, '#ffe14a');
+    body.addColorStop(1, '#ff8a1e');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, size * 1.15, size * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7ef6ff';
+    ctx.lineWidth = Math.max(2, size * 0.08);
+    ctx.stroke();
+    var spark;
+    for (spark = 0; spark < 7; spark++) {
+      var ang = wag * 3 + spark * 0.9;
+      ctx.fillStyle = spark % 2 ? '#ffffff' : '#7ef6ff';
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang) * size * 1.45, Math.sin(ang) * size * 0.72, Math.max(1.8, size * 0.09), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#1a1208';
+    ctx.beginPath();
+    ctx.arc(size * 0.55, -size * 0.08, Math.max(1.4, size * 0.09), 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function drawFish(ctx, fish, time) {

@@ -39,10 +39,15 @@
     this.onCard = null;
     this.onLevel = null;
     this.onFact = null;
+    this.onFrenzy = null;
     this.seen = {};
     this.factsTold = {};
     this.levelIndex = 0;
     this.presenting = false;
+    this.bonusIn = 55;
+    this._chain = 0;
+    this._lastEat = -10;
+    this.onFrenzy = null;
     this._running = false;
     this._last = 0;
   }
@@ -174,6 +179,9 @@
     this.flash = 0;
     this.seen = {};
     this.factsTold = {};
+    this._chain = 0;
+    this._lastEat = -10;
+    this.bonusIn = 45 + Math.random() * 30;
     this._separateFromPlayer();
     this._showCard();
     this._emit();
@@ -199,6 +207,9 @@
     this.input.release();
     this.seen = {};
     this.factsTold = {};
+    this._chain = 0;
+    this._lastEat = -10;
+    this.bonusIn = 45 + Math.random() * 30;
     this._separateFromPlayer();
     this._giveHuntersRoom();
     this._showCard();
@@ -221,6 +232,7 @@
   Game.prototype._fillSchool = function (offscreen) {
     this.fish = [];
     var level = this._level();
+    this._schoolSea = level && level.sea ? level.sea : 'early';
     var i;
     if (level && level.sea === 'cambrian') {
       var roster = [
@@ -229,7 +241,7 @@
         { rel: 0.58, form: 'hallucigenia' },
         { rel: 0.7, form: 'trilobite' },
         { rel: 0.82, form: 'hallucigenia' },
-        { rel: 1.15, form: 'trilobite' },
+        { rel: 0.9, form: 'trilobite' },
         { rel: 1.32, form: 'opabinia' },
         { rel: 1.7, form: 'trilobite' },
         { rel: 2.15, form: 'anomalocaris' }
@@ -241,14 +253,22 @@
       }
       return;
     }
-    var plan = [0.5, 0.58, 0.68, 0.76, 0.86, 1.4, 1.65, 1.9, 2.15];
+    var plan = [0.5, 0.58, 0.68, 0.76, 0.86, 0.92, 1.65, 1.9, 2.15];
     for (i = 0; i < SCHOOL; i++) {
       var rel = plan[i] || 0.7;
       this.fish.push(this._spawn(offscreen, rel < 1 ? 'prey' : 'hunter', rel, i));
     }
   };
 
+  Game.prototype._ensureSchool = function () {
+    var level = this._level();
+    var sea = level && level.sea ? level.sea : 'early';
+    if (this._schoolSea === sea) return;
+    this._fillSchool(false);
+  };
+
   Game.prototype.update = function (dt) {
+    this._ensureSchool();
     if (this.presenting) return;
     this.time += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt);
@@ -260,6 +280,13 @@
       this.player.pulse = Math.max(0, this.player.pulse - dt * 2.6);
     }
     this.player.shield = this.started && !this.over ? this.invuln : 0;
+    if (this.started && !this.over) {
+      this.bonusIn -= dt;
+      if (this.bonusIn <= 0) {
+        this._spawnBonus();
+        this.bonusIn = 45 + Math.random() * 30;
+      }
+    }
     this.input.tick(dt);
     this._updatePlayer(dt);
     this._updateSchool(dt);
@@ -388,6 +415,10 @@
     var i;
     for (i = this.fish.length - 1; i >= 0; i--) {
       var fish = this.fish[i];
+      if (fish.bonus) {
+        this._stepBonus(fish, dt, i);
+        continue;
+      }
       var dx = this.player.x - fish.x;
       var dy = this.player.y - fish.y;
       var dist = Math.hypot(dx, dy) || 0.001;
@@ -441,6 +472,7 @@
         var far = fish.x < -exit || fish.x > this.width + exit;
         if (far || !inward) {
           var kind = fish.size < this.player.size * 0.98 ? 'prey' : 'hunter';
+          if (kind === 'hunter' && Math.random() < 0.3) kind = 'prey';
           this.fish[i] = this._spawn(true, kind);
           continue;
         }
@@ -455,7 +487,7 @@
     }
 
     while (this.fish.length < SCHOOL) {
-      this.fish.push(this._spawn(true, Math.random() < 0.62 ? 'prey' : 'hunter'));
+      this.fish.push(this._spawn(true, Math.random() < 0.74 ? 'prey' : 'hunter'));
     }
   };
 
@@ -511,9 +543,36 @@
     if (this.onOver) this.onOver();
   };
 
+  Game.prototype._growthMult = function () {
+    if (this.time - (this._lastEat || -10) > 2) this._chain = 0;
+    this._chain += 1;
+    this._lastEat = this.time;
+    var mult = 1;
+    if (this._chain >= 5) mult = 2;
+    else if (this._chain >= 3) mult = 1.5;
+    if (this.onFrenzy) this.onFrenzy(mult >= 1.5 ? mult : 0);
+    return mult;
+  };
+
   Game.prototype._eat = function (index) {
     var fish = this.fish[index];
-    var gained = Math.max(this.startSize * 0.07, fish.size * 0.28);
+    var bonus = !!fish.bonus;
+    if (bonus) {
+      this.score += 25;
+      this._growthMult();
+      this.popups.push({
+        x: fish.x,
+        y: fish.y,
+        text: '+25 Bonus!',
+        life: 1.1,
+        max: 1.1
+      });
+      this._burst(fish.x, fish.y, '#ffe08a');
+      this.fish.splice(index, 1);
+      this._emit();
+      return;
+    }
+    var gained = Math.max(this.startSize * 0.07, fish.size * 0.28) * this._growthMult();
     var cap = this._short() * 0.09;
     this.player.size = Math.min(cap, this.player.size + gained);
     this.player.pulse = 1;
@@ -522,8 +581,49 @@
     this._noteFact(fish);
     var look = BigFish.SPECIES[fish.species] || BigFish.SPECIES[0];
     this._burst(fish.x, fish.y, look.mid);
-    this.fish[index] = this._spawn(true, Math.random() < 0.62 ? 'prey' : 'hunter');
+    this.fish[index] = this._spawn(true, Math.random() < 0.74 ? 'prey' : 'hunter');
     this._emit();
+  };
+
+  Game.prototype._spawnBonus = function () {
+    var dir = Math.random() < 0.5 ? 1 : -1;
+    var size = this.player.size * (1.2 + Math.random() * 0.25);
+    var fish = this._spawn(true, 'prey', size / Math.max(this.player.size, 1), null, 'bonus');
+    fish.size = size;
+    fish.bonus = true;
+    fish.bonusLeft = 8;
+    fish.form = 'bonus';
+    fish.cruise = dir * 150;
+    fish.vx = fish.cruise;
+    fish.x = dir > 0 ? -size * 2 : this.width + size * 2;
+    fish.y = this._lane(size);
+    this.fish.push(fish);
+  };
+
+  Game.prototype._stepBonus = function (fish, dt, index) {
+    fish.bonusLeft -= dt;
+    this.particles.push({
+      x: fish.x,
+      y: fish.y,
+      vx: (Math.random() - 0.5) * 12,
+      vy: (Math.random() - 0.5) * 12,
+      life: 0.45,
+      max: 0.45,
+      r: 2.4,
+      color: Math.random() < 0.5 ? '#7ef6ff' : '#ffe14a'
+    });
+    fish.vx = fish.cruise || 150;
+    fish.vy = Math.sin(this.time * 3 + fish.phase) * 60;
+    fish.x += fish.vx * dt;
+    fish.y += fish.vy * dt;
+    this._clampFish(fish, false);
+    if (Math.hypot(fish.vx, fish.vy) > 4) fish.angle = Math.atan2(fish.vy, fish.vx);
+    var gone = fish.bonusLeft <= 0 || fish.x < -70 || fish.x > this.width + 70;
+    if (gone) {
+      this.fish.splice(index, 1);
+      return;
+    }
+    if (this.started && !this.over && this._overlaps(this.player, fish)) this._eat(index);
   };
 
   Game.prototype._noteFact = function (fish) {
@@ -908,10 +1008,19 @@
     ctx.closePath();
     ctx.fill();
 
+    this._drawRays(ctx, w, h, 'rgba(231, 251, 255, 0.1)');
+    this._drawMound(ctx, w * 0.22, sandTop, 70, 28, '#e7b48a');
+    this._drawMound(ctx, w * 0.58, sandTop, 90, 34, '#d98b78');
+    this._drawCoral(ctx, w * 0.34, sandTop, '#ff7a59', 1.1);
+    this._drawCoral(ctx, w * 0.74, sandTop, '#ffd15a', 0.8);
+    this._drawCoral(ctx, w * 0.48, sandTop, '#7fd0c4', 0.7);
+    this._drawCrinoid(ctx, w * 0.16, sandTop, 0.2);
+    this._drawCrinoid(ctx, w * 0.86, sandTop, 1.4);
     this._drawSeaweed(ctx, w * 0.08, h, h * 0.07, 0.2);
     this._drawSeaweed(ctx, w * 0.36, h, h * 0.045, 1.5);
     this._drawSeaweed(ctx, w * 0.7, h, h * 0.08, 2.4);
     this._drawSeaweed(ctx, w * 0.9, h, h * 0.05, 0.8);
+    this._drawMotes(ctx, 'rgba(255,255,255,0.35)');
 
     var b;
     for (b = 0; b < this.bubbles.length; b++) {
@@ -928,35 +1037,131 @@
     var h = this.height;
     var time = this.time;
     var water = ctx.createLinearGradient(0, 0, 0, h);
-    water.addColorStop(0, '#9eaf86');
-    water.addColorStop(0.45, '#4d6458');
-    water.addColorStop(1, '#2a3330');
+    water.addColorStop(0, '#c6d6a4');
+    water.addColorStop(0.35, '#5e8574');
+    water.addColorStop(1, '#24312e');
     ctx.fillStyle = water;
     ctx.fillRect(0, 0, w, h);
-    var bed = h * 0.86;
-    ctx.fillStyle = '#6e6248';
+    this._drawRays(ctx, w, h, 'rgba(220, 240, 180, 0.12)');
+    var bed = h * 0.84;
+    var floor = ctx.createLinearGradient(0, bed, 0, h);
+    floor.addColorStop(0, '#c4b48a');
+    floor.addColorStop(1, '#6a5a40');
+    ctx.fillStyle = floor;
     ctx.fillRect(0, bed, w, h - bed);
-    ctx.fillStyle = 'rgba(70, 110, 70, 0.45)';
+    ctx.fillStyle = 'rgba(90, 150, 90, 0.4)';
     var mat;
-    for (mat = 0; mat < 4; mat++) {
+    for (mat = 0; mat < 5; mat++) {
       ctx.beginPath();
-      ctx.ellipse(w * (0.15 + mat * 0.22), bed + 6, w * 0.08, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(w * (0.1 + mat * 0.18), bed + 8, w * 0.07, 7, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = '#d8d0b0';
+    var colors = ['#e07050', '#e0b050', '#70a8c0', '#c06080'];
+    var spots = [0.14, 0.38, 0.62, 0.86];
+    var sponge;
+    for (sponge = 0; sponge < spots.length; sponge++) {
+      this._drawSponge(ctx, w * spots[sponge], bed, colors[sponge], sponge);
+    }
+    this._drawMarrella(ctx, w * 0.28, bed - 18, time);
+    this._drawMarrella(ctx, w * 0.72, bed - 10, time + 2);
+    this._drawMotes(ctx, 'rgba(230, 240, 200, 0.4)');
+  };
+
+  Game.prototype._drawSponge = function (ctx, x, bed, color, n) {
+    var sway = Math.sin(this.time * 0.7 + n) * 5;
+    var top = bed - 28 - (n % 3) * 10;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, bed);
+    ctx.quadraticCurveTo(x + sway, (bed + top) / 2, x + sway, top);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x + sway, top, 10, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  Game.prototype._drawMarrella = function (ctx, x, y, time) {
+    var sway = Math.sin(time * 1.3) * 4;
+    ctx.strokeStyle = 'rgba(80, 50, 30, 0.55)';
+    ctx.lineWidth = 1.5;
+    var i;
+    for (i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x - 10 + i * 6, y - 8 + sway, x - 16 + i * 10, y - 16);
+      ctx.stroke();
+    }
+  };
+
+  Game.prototype._drawRays = function (ctx, w, h, color) {
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    var ray;
+    for (ray = 0; ray < 4; ray++) {
+      var rx = w * (0.1 + ray * 0.22) + Math.sin(this.time * 0.15 + ray) * 14;
+      ctx.beginPath();
+      ctx.moveTo(rx, 0);
+      ctx.lineTo(rx + 26, 0);
+      ctx.lineTo(rx + 70, h * 0.55);
+      ctx.lineTo(rx + 18, h * 0.55);
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  Game.prototype._drawMotes = function (ctx, color) {
+    ctx.fillStyle = color;
+    var i;
+    for (i = 0; i < 8; i++) {
+      var x = (this.width * (0.05 + (i * 0.13) % 1) + this.time * (10 + i * 2)) % (this.width + 16) - 8;
+      var y = this.height * (0.15 + ((i * 17) % 70) / 100) + Math.sin(this.time * 0.5 + i) * 10;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.4 + (i % 3) * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  Game.prototype._drawMound = function (ctx, x, bed, width, height, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, bed, width, height, 0, Math.PI, 0);
+    ctx.fill();
+  };
+
+  Game.prototype._drawCoral = function (ctx, x, bed, color, scale) {
+    var sway = Math.sin(this.time * 0.9 + x) * 3;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
-    var sponge;
-    var spots = [0.12, 0.4, 0.68, 0.88];
-    for (sponge = 0; sponge < spots.length; sponge++) {
-      var sx = w * spots[sponge];
-      var sway = Math.sin(time * 0.6 + sponge) * 4;
+    var arm;
+    for (arm = 0; arm < 3; arm++) {
       ctx.beginPath();
-      ctx.moveTo(sx, h);
-      ctx.quadraticCurveTo(sx + sway, bed - h * 0.06, sx + 6, bed - h * 0.14);
+      ctx.moveTo(x, bed);
+      ctx.quadraticCurveTo(x + sway + (arm - 1) * 10 * scale, bed - 18 * scale, x + (arm - 1) * 14 * scale, bed - 36 * scale);
       ctx.stroke();
+    }
+  };
+
+  Game.prototype._drawCrinoid = function (ctx, x, bed, phase) {
+    var stem = 46 + Math.sin(this.time + phase) * 4;
+    ctx.strokeStyle = '#f2e2b0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, bed);
+    ctx.lineTo(x + Math.sin(this.time * 0.8 + phase) * 6, bed - stem);
+    ctx.stroke();
+    var tip = bed - stem;
+    var i;
+    ctx.lineWidth = 1.5;
+    for (i = 0; i < 5; i++) {
+      var ang = (i / 5) * Math.PI - Math.PI / 2 + Math.sin(this.time + phase) * 0.2;
       ctx.beginPath();
-      ctx.arc(sx + 6, bed - h * 0.15, 7, 0, Math.PI * 2);
+      ctx.moveTo(x, tip);
+      ctx.lineTo(x + Math.cos(ang) * 16, tip + Math.sin(ang) * 12);
       ctx.stroke();
     }
   };
@@ -966,32 +1171,57 @@
     var h = this.height;
     var time = this.time;
     var water = ctx.createLinearGradient(0, 0, 0, h);
-    water.addColorStop(0, '#8ea56a');
-    water.addColorStop(0.45, '#3e5640');
-    water.addColorStop(1, '#2c3224');
+    water.addColorStop(0, '#d7e2a4');
+    water.addColorStop(0.18, '#7f9a62');
+    water.addColorStop(0.55, '#3e5640');
+    water.addColorStop(1, '#2a3124');
     ctx.fillStyle = water;
     ctx.fillRect(0, 0, w, h);
-
-    var bed = h * 0.9;
-    ctx.fillStyle = '#6a6248';
-    ctx.fillRect(0, bed, w, h - bed);
-
-    ctx.strokeStyle = '#2f4a32';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    var plants = [0.12, 0.38, 0.63, 0.84];
-    var p;
-    for (p = 0; p < plants.length; p++) {
+    this._drawRays(ctx, w, h, 'rgba(240, 230, 170, 0.14)');
+    ctx.fillStyle = 'rgba(214, 196, 140, 0.55)';
+    ctx.fillRect(0, 0, w, 18);
+    var bed = h * 0.78;
+    var mud = ctx.createLinearGradient(0, bed, 0, h);
+    mud.addColorStop(0, '#c2a56a');
+    mud.addColorStop(0.4, '#8a7048');
+    mud.addColorStop(1, '#4e4634');
+    ctx.fillStyle = mud;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, bed + 10);
+    var x;
+    for (x = 0; x <= w; x += 28) {
+      ctx.lineTo(x, bed + Math.sin(x * 0.02 + time * 0.2) * 8);
+    }
+    ctx.lineTo(w, h);
+    ctx.fill();
+    var tree;
+    var trunks = [0.08, 0.22, 0.78, 0.9];
+    for (tree = 0; tree < trunks.length; tree++) {
+      var tx = w * trunks[tree];
+      var sway = Math.sin(time * 0.6 + tree) * 8;
+      ctx.strokeStyle = '#6a5030';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(w * plants[p], h);
-      ctx.quadraticCurveTo(
-        w * plants[p] + Math.sin(time + p) * 10,
-        bed - h * 0.08,
-        w * plants[p] + 8,
-        bed - h * 0.16
-      );
+      ctx.moveTo(tx, 18);
+      ctx.quadraticCurveTo(tx + sway, h * 0.12, tx + sway * 0.4, h * 0.28);
+      ctx.stroke();
+      ctx.fillStyle = tree % 2 ? '#6f8f3a' : '#8aaa48';
+      ctx.beginPath();
+      ctx.ellipse(tx + sway, 16, 22, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#3d5a30';
+    ctx.lineWidth = 2;
+    var reed;
+    for (reed = 0; reed < 6; reed++) {
+      var rx = w * (0.3 + reed * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(rx, bed + 12);
+      ctx.quadraticCurveTo(rx + Math.sin(time + reed) * 6, bed - 20, rx + 4, bed - 40);
       ctx.stroke();
     }
+    this._drawMotes(ctx, 'rgba(255, 244, 210, 0.35)');
   };
 
   Game.prototype._drawSeaweed = function (ctx, x, h, height, phase) {

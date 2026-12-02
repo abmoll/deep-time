@@ -22,6 +22,8 @@
   var eraRows = document.getElementById('era-rows');
   var eraExtra = document.getElementById('era-extra');
   var toastEl = document.getElementById('toast');
+  var frenzyEl = document.getElementById('frenzy');
+  var frenzyTimer = 0;
   var livesEl = document.getElementById('lives');
   var factsEl = document.getElementById('facts');
   var tlOld = document.getElementById('tl-old');
@@ -337,8 +339,16 @@
     } catch (err) {}
   }
 
+  var DAY_KEY = 'bigfish.maxLevelDay';
+
   function readMaxLevel() {
     try {
+      var today = localDate();
+      if (localStorage.getItem(DAY_KEY) !== today) {
+        localStorage.setItem(DAY_KEY, today);
+        localStorage.setItem(MAX_KEY, '1');
+        return 1;
+      }
       var n = parseInt(localStorage.getItem(MAX_KEY), 10);
       if (isNaN(n) || n < 1) return 1;
       if (BigFish.LEVELS && n > BigFish.LEVELS.length) return BigFish.LEVELS.length;
@@ -351,6 +361,12 @@
   function noteMaxLevel(id) {
     if (!(id >= 1)) return;
     try {
+      var today = localDate();
+      if (localStorage.getItem(DAY_KEY) !== today) {
+        localStorage.setItem(DAY_KEY, today);
+        localStorage.setItem(MAX_KEY, String(id));
+        return;
+      }
       var raw = localStorage.getItem(MAX_KEY);
       var n = parseInt(raw, 10);
       if (raw == null || isNaN(n) || id > n) localStorage.setItem(MAX_KEY, String(id));
@@ -450,6 +466,15 @@
   };
   game.maxLevel = readMaxLevel;
   game.onFact = showFact;
+  game.onFrenzy = function (mult) {
+    if (!frenzyEl || !mult) return;
+    frenzyEl.textContent = 'Frenzy x' + (mult >= 2 ? '2' : '1.5');
+    frenzyEl.hidden = false;
+    if (frenzyTimer) window.clearTimeout(frenzyTimer);
+    frenzyTimer = window.setTimeout(function () {
+      frenzyEl.hidden = true;
+    }, 1600);
+  };
   game.eraFresh = function (level) {
     if (!level) return true;
     var id = String(level.id);
