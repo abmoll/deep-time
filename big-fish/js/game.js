@@ -220,8 +220,28 @@
 
   Game.prototype._fillSchool = function (offscreen) {
     this.fish = [];
-    var plan = [0.5, 0.58, 0.68, 0.76, 0.86, 1.4, 1.65, 1.9, 2.15];
+    var level = this._level();
     var i;
+    if (level && level.sea === 'cambrian') {
+      var roster = [
+        { rel: 0.36, form: 'plankton' },
+        { rel: 0.44, form: 'plankton' },
+        { rel: 0.58, form: 'hallucigenia' },
+        { rel: 0.7, form: 'trilobite' },
+        { rel: 0.82, form: 'hallucigenia' },
+        { rel: 1.15, form: 'trilobite' },
+        { rel: 1.32, form: 'opabinia' },
+        { rel: 1.7, form: 'trilobite' },
+        { rel: 2.15, form: 'anomalocaris' }
+      ];
+      for (i = 0; i < roster.length; i++) {
+        var entry = roster[i];
+        var castKind = entry.rel < 1 ? 'prey' : 'hunter';
+        this.fish.push(this._spawn(offscreen, castKind, entry.rel, i, entry.form));
+      }
+      return;
+    }
+    var plan = [0.5, 0.58, 0.68, 0.76, 0.86, 1.4, 1.65, 1.9, 2.15];
     for (i = 0; i < SCHOOL; i++) {
       var rel = plan[i] || 0.7;
       this.fish.push(this._spawn(offscreen, rel < 1 ? 'prey' : 'hunter', rel, i));
@@ -394,6 +414,11 @@
         wantX = steered.x;
         wantY = steered.y;
       }
+      if (fish.form === 'hallucigenia' && !fleeing && !(live && bigger && dist < sense)) {
+        wantX *= 0.4;
+        var floorY = this._bounds().bottom - Math.max(12, fish.size);
+        wantY += (floorY - fish.y) * 0.9;
+      }
 
       var turn = 1 - Math.exp(-dt / 0.28);
       fish.vx += (wantX - fish.vx) * turn;
@@ -518,7 +543,7 @@
     return dx * dx + dy * dy <= reach * reach;
   };
 
-  Game.prototype._spawn = function (offscreen, kind, rel, slot) {
+  Game.prototype._spawn = function (offscreen, kind, rel, slot, form) {
     var playerSize = this.player ? this.player.size : this.startSize;
     if (rel == null) {
       rel = kind === 'hunter'
@@ -548,8 +573,14 @@
       dir = x < this.width / 2 ? 1 : -1;
     }
 
-    var picked = this._pickForm(kind);
-    return BigFish.createFish({
+    var picked = form ? { form: form, species: 0 } : this._pickForm(kind);
+    if (picked.form === 'anomalocaris') size = Math.max(size, Math.min(this._short() * 0.11, playerSize * 1.9));
+    if (picked.form === 'plankton') size = Math.min(size, Math.max(4.5, playerSize * 0.42));
+    if (picked.form === 'hallucigenia') {
+      size = Math.min(size, playerSize * 0.9);
+      speed *= 0.45;
+    }
+    var made = BigFish.createFish({
       x: x,
       y: y,
       vx: dir * speed,
@@ -557,10 +588,27 @@
       species: picked.species,
       form: picked.form
     });
+    if (picked.form === 'hallucigenia') {
+      made.cruise *= 0.45;
+      made.vx *= 0.45;
+    }
+    return made;
   };
 
   Game.prototype._pickForm = function (kind) {
     var level = this._level();
+    if (level && level.sea === 'cambrian') {
+      if (kind === 'hunter') {
+        var roll = Math.random();
+        if (roll < 0.55) return { form: 'anomalocaris', species: 0 };
+        if (roll < 0.8) return { form: 'opabinia', species: 0 };
+        return { form: 'trilobite', species: 0 };
+      }
+      var preyRoll = Math.random();
+      if (preyRoll < 0.4) return { form: 'plankton', species: 0 };
+      if (preyRoll < 0.7) return { form: 'hallucigenia', species: 0 };
+      return { form: 'trilobite', species: 0 };
+    }
     if (!level || level.playerForm === 'fish') {
       return {
         form: 'fish',
@@ -814,6 +862,10 @@
       this._drawDevonian(ctx);
       return;
     }
+    if (level && level.sea === 'cambrian') {
+      this._drawCambrian(ctx);
+      return;
+    }
     var w = this.width;
     var h = this.height;
     var time = this.time;
@@ -868,6 +920,44 @@
       ctx.arc(bubble.x, bubble.y, bubble.r, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
       ctx.fill();
+    }
+  };
+
+  Game.prototype._drawCambrian = function (ctx) {
+    var w = this.width;
+    var h = this.height;
+    var time = this.time;
+    var water = ctx.createLinearGradient(0, 0, 0, h);
+    water.addColorStop(0, '#9eaf86');
+    water.addColorStop(0.45, '#4d6458');
+    water.addColorStop(1, '#2a3330');
+    ctx.fillStyle = water;
+    ctx.fillRect(0, 0, w, h);
+    var bed = h * 0.86;
+    ctx.fillStyle = '#6e6248';
+    ctx.fillRect(0, bed, w, h - bed);
+    ctx.fillStyle = 'rgba(70, 110, 70, 0.45)';
+    var mat;
+    for (mat = 0; mat < 4; mat++) {
+      ctx.beginPath();
+      ctx.ellipse(w * (0.15 + mat * 0.22), bed + 6, w * 0.08, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#d8d0b0';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    var sponge;
+    var spots = [0.12, 0.4, 0.68, 0.88];
+    for (sponge = 0; sponge < spots.length; sponge++) {
+      var sx = w * spots[sponge];
+      var sway = Math.sin(time * 0.6 + sponge) * 4;
+      ctx.beginPath();
+      ctx.moveTo(sx, h);
+      ctx.quadraticCurveTo(sx + sway, bed - h * 0.06, sx + 6, bed - h * 0.14);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx + 6, bed - h * 0.15, 7, 0, Math.PI * 2);
+      ctx.stroke();
     }
   };
 

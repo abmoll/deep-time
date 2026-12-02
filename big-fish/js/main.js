@@ -310,6 +310,33 @@
     return n - 1;
   }
 
+  function migrateProgress() {
+    try {
+      if (localStorage.getItem('bigfish.levelVersion') === '2') return;
+      var raw = localStorage.getItem(MAX_KEY);
+      if (raw != null) {
+        var n = parseInt(raw, 10);
+        if (!isNaN(n) && n >= 1) localStorage.setItem(MAX_KEY, String(n + 1));
+      }
+      var eraRaw = localStorage.getItem(ERA_KEY);
+      if (eraRaw) {
+        var book = JSON.parse(eraRaw);
+        if (book && typeof book === 'object') {
+          var next = {};
+          var key;
+          for (key in book) {
+            if (!Object.prototype.hasOwnProperty.call(book, key)) continue;
+            var id = parseInt(key, 10);
+            if (!isNaN(id)) next[String(id + 1)] = book[key];
+            else next[key] = book[key];
+          }
+          localStorage.setItem(ERA_KEY, JSON.stringify(next));
+        }
+      }
+      localStorage.setItem('bigfish.levelVersion', '2');
+    } catch (err) {}
+  }
+
   function readMaxLevel() {
     try {
       var n = parseInt(localStorage.getItem(MAX_KEY), 10);
@@ -585,6 +612,7 @@
   arm(overlay, begin);
   arm(restartBtn, restart);
 
+  migrateProgress();
   var chosen = queryLevel();
   game.levelIndex = chosen == null ? readMaxLevel() - 1 : chosen;
   lockPage();
