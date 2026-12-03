@@ -189,6 +189,7 @@
 
   Game.prototype.restart = function () {
     this.score = 0;
+    this.levelStartScore = 0;
     this.particles = [];
     this.popups = [];
     var maxLevel = this.maxLevel ? this.maxLevel() : 1;
@@ -725,7 +726,7 @@
     if (!this.started || this.over || this.presenting) return;
     var level = this._level();
     if (!level || level.goal == null) return;
-    if (this.score < level.goal) return;
+    if (this.score - (this.levelStartScore || 0) < level.goal) return;
     if (!BigFish.LEVELS || this.levelIndex >= BigFish.LEVELS.length - 1) return;
     this._advance();
   };
@@ -734,6 +735,7 @@
     var keepLives = this.lives;
     var keepScore = this.score;
     this.levelIndex += 1;
+    this.levelStartScore = keepScore;
     this.player.size = this._baseSize();
     this.startSize = this.player.size;
     this.player.x = this.width / 2;
