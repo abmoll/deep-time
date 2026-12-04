@@ -192,10 +192,7 @@
     this.levelStartScore = 0;
     this.particles = [];
     this.popups = [];
-    var maxLevel = this.maxLevel ? this.maxLevel() : 1;
-    if (!(maxLevel >= 1)) maxLevel = 1;
-    if (BigFish.LEVELS && maxLevel > BigFish.LEVELS.length) maxLevel = BigFish.LEVELS.length;
-    this.levelIndex = maxLevel - 1;
+    this.levelIndex = 0;
     this._buildPlayer();
     this._syncPlayerForm();
     this._fillSchool(false);
@@ -972,10 +969,10 @@
     var h = this.height;
     var time = this.time;
     var water = ctx.createLinearGradient(0, 0, 0, h);
-    water.addColorStop(0, '#8fd4ef');
-    water.addColorStop(0.18, '#2f95c4');
-    water.addColorStop(0.55, '#0d628f');
-    water.addColorStop(1, '#06344d');
+    water.addColorStop(0, '#8fb8f5');
+    water.addColorStop(0.18, '#2f6fd0');
+    water.addColorStop(0.55, '#173f9a');
+    water.addColorStop(1, '#0a1c55');
     ctx.fillStyle = water;
     ctx.fillRect(0, 0, w, h);
 
@@ -1039,9 +1036,10 @@
     var h = this.height;
     var time = this.time;
     var water = ctx.createLinearGradient(0, 0, 0, h);
-    water.addColorStop(0, '#c6d6a4');
-    water.addColorStop(0.35, '#5e8574');
-    water.addColorStop(1, '#24312e');
+    water.addColorStop(0, '#b4f0e2');
+    water.addColorStop(0.22, '#35c9bb');
+    water.addColorStop(0.6, '#10868f');
+    water.addColorStop(1, '#093f4d');
     ctx.fillStyle = water;
     ctx.fillRect(0, 0, w, h);
     this._drawRays(ctx, w, h, 'rgba(220, 240, 180, 0.12)');
@@ -1173,10 +1171,10 @@
     var h = this.height;
     var time = this.time;
     var water = ctx.createLinearGradient(0, 0, 0, h);
-    water.addColorStop(0, '#d7e2a4');
-    water.addColorStop(0.18, '#7f9a62');
-    water.addColorStop(0.55, '#3e5640');
-    water.addColorStop(1, '#2a3124');
+    water.addColorStop(0, '#f2dfa6');
+    water.addColorStop(0.18, '#c2a455');
+    water.addColorStop(0.55, '#8a6a34');
+    water.addColorStop(1, '#42301a');
     ctx.fillStyle = water;
     ctx.fillRect(0, 0, w, h);
     this._drawRays(ctx, w, h, 'rgba(240, 230, 170, 0.14)');

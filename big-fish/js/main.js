@@ -599,6 +599,7 @@
       bonusGiven = false;
       bestAtStart = best;
       grantQuizLife();
+      try { localStorage.setItem(MAX_KEY, '1'); localStorage.setItem(DAY_KEY, localDate()); } catch (e) {}
       game.restart();
       if (quizLifeNote) {
         game._setLives(game.lives + 1);
