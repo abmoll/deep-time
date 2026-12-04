@@ -10,6 +10,11 @@
   var INVULN = 3;
   var LIVES = 3;
   var SIZE_RATIO = 0.036;
+  var DASH_TIME = 0.26;
+  var DASH_COOLDOWN = 2.6;
+  var BOSS_SECONDS = 20;
+  var POWER_SECONDS = { speed: 6, shield: 7, magnet: 8 };
+  var POWER_COLORS = { speed: '#ffd84a', shield: '#7ef0ff', magnet: '#ff7a6a' };
 
   function Game(canvas, input) {
     this.canvas = canvas;
@@ -47,7 +52,18 @@
     this.bonusIn = 55;
     this._chain = 0;
     this._lastEat = -10;
-    this.onFrenzy = null;
+    this.onDiscover = null;
+    this.onBoss = null;
+    this.onWin = null;
+    this.onFrame = null;
+    this.paused = false;
+    this.pickups = [];
+    this.powers = { speed: 0, shield: 0, magnet: 0 };
+    this.powerIn = 20;
+    this.dashT = 0;
+    this.dashCd = 0;
+    this.boss = null;
+    this.won = false;
     this._running = false;
     this._last = 0;
   }
@@ -112,7 +128,10 @@
     this.seen = this.seen || {};
     if (level) {
       this.seen['era:' + level.id] = true;
-      if (level.playerForm && level.playerForm !== 'fish') this.seen[level.playerForm] = true;
+      if (level.playerForm && level.playerForm !== 'fish') {
+        this.seen[level.playerForm] = true;
+        if (this.onDiscover) this.onDiscover(level.playerForm);
+      }
     }
     if (this.eraFresh && !this.eraFresh(level)) {
       this.presenting = false;
@@ -182,6 +201,8 @@
     this._chain = 0;
     this._lastEat = -10;
     this.bonusIn = 45 + Math.random() * 30;
+    this.won = false;
+    this._resetExtras(false);
     this._separateFromPlayer();
     this._showCard();
     this._emit();
@@ -208,10 +229,23 @@
     this._chain = 0;
     this._lastEat = -10;
     this.bonusIn = 45 + Math.random() * 30;
+    this.won = false;
+    this._resetExtras(false);
     this._separateFromPlayer();
     this._giveHuntersRoom();
     this._showCard();
     this._emit();
+  };
+
+  Game.prototype._resetExtras = function (keepPowers) {
+    this.pickups = [];
+    if (!keepPowers) this.powers = { speed: 0, shield: 0, magnet: 0 };
+    this.powerIn = 18 + Math.random() * 10;
+    this.dashT = 0;
+    this.dashCd = 0;
+    this.boss = null;
+    this._bossDoneAt = -1;
+    if (this.input && this.input.takeDash) this.input.takeDash();
   };
 
   Game.prototype._buildPlayer = function () {
@@ -267,7 +301,7 @@
 
   Game.prototype.update = function (dt) {
     this._ensureSchool();
-    if (this.presenting) return;
+    if (this.presenting || this.paused) return;
     this.time += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
@@ -286,8 +320,11 @@
       }
     }
     this.input.tick(dt);
+    this._updatePowers(dt);
     this._updatePlayer(dt);
     this._updateSchool(dt);
+    this._updateBoss(dt);
+    this._updatePickups(dt);
     this._updateBubbles(dt);
     this._updateFx(dt);
     this._checkAdvance();
@@ -296,11 +333,47 @@
   Game.prototype._updatePlayer = function (dt) {
     var targetX = 0;
     var targetY = 0;
+    var steer = { x: 0, y: 0 };
     if (this.started && !this.over) {
-      var steer = this.input.steer();
-      var speed = this._topSpeed();
+      steer = this.input.steer();
+      var speed = this._topSpeed() * (this.powers.speed > 0 ? 1.45 : 1);
       targetX = steer.x * speed;
       targetY = steer.y * speed;
+    }
+    if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+    var wantDash = this.input.takeDash ? this.input.takeDash() : false;
+    if (wantDash && this.started && !this.over && this.dashCd <= 0) {
+      var hx = steer.x;
+      var hy = steer.y;
+      var hl = Math.hypot(hx, hy);
+      if (hl < 0.15) {
+        hx = Math.cos(this.player.angle || 0);
+        hy = Math.sin(this.player.angle || 0);
+        hl = 1;
+      }
+      var burst = this._topSpeed() * 2.9;
+      this.player.vx = hx / hl * burst;
+      this.player.vy = hy / hl * burst;
+      this.dashT = DASH_TIME;
+      this.dashCd = DASH_COOLDOWN;
+    }
+    if (this.dashT > 0) {
+      this.dashT = Math.max(0, this.dashT - dt);
+      this.player.x += this.player.vx * dt;
+      this.player.y += this.player.vy * dt;
+      this.player.angle = Math.atan2(this.player.vy, this.player.vx);
+      this.particles.push({
+        x: this.player.x - Math.cos(this.player.angle) * this.player.size,
+        y: this.player.y - Math.sin(this.player.angle) * this.player.size,
+        vx: (Math.random() - 0.5) * 30,
+        vy: (Math.random() - 0.5) * 30,
+        life: 0.35,
+        max: 0.35,
+        r: 1.5 + Math.random() * 2,
+        color: 'rgba(230, 250, 255, 0.9)'
+      });
+      this._clampPlayer();
+      return;
     }
     var blend = 1 - Math.exp(-dt / 0.16);
     this.player.vx += (targetX - this.player.vx) * blend;
@@ -438,6 +511,13 @@
       }
 
       var fleeing = live && smaller && dist < fleeRadius;
+      var magnetR = this._short() * 0.4;
+      if (live && smaller && this.powers.magnet > 0 && dist < magnetR) {
+        var pull = top * 0.62;
+        wantX = dx / dist * pull;
+        wantY = dy / dist * pull;
+        fleeing = false;
+      }
       if (fleeing) {
         var steered = this._steerOffWall(fish, wantX, wantY);
         wantX = steered.x;
@@ -470,7 +550,7 @@
         var far = fish.x < -exit || fish.x > this.width + exit;
         if (far || !inward) {
           var kind = fish.size < this.player.size * 0.98 ? 'prey' : 'hunter';
-          if (kind === 'hunter' && Math.random() < 0.3) kind = 'prey';
+          if (kind === 'hunter' && (Math.random() < 0.3 || this.boss)) kind = 'prey';
           this.fish[i] = this._spawn(true, kind);
           continue;
         }
@@ -478,14 +558,17 @@
 
       if (!live || this.over) continue;
       if (bigger) {
-        if (this.invuln <= 0 && this._overlaps(this.player, fish)) this._caught(fish);
+        if (this.invuln <= 0 && this.dashT <= 0 && this._overlaps(this.player, fish)) {
+          if (this.powers.shield > 0) this._deflect(fish);
+          else this._caught(fish);
+        }
       } else if (smaller && this._overlaps(this.player, fish)) {
         this._eat(i);
       }
     }
 
     while (this.fish.length < SCHOOL) {
-      this.fish.push(this._spawn(true, Math.random() < 0.74 ? 'prey' : 'hunter'));
+      this.fish.push(this._spawn(true, this._rollKind()));
     }
   };
 
@@ -512,6 +595,7 @@
 
   Game.prototype._caught = function (fish) {
     if (this.over || !this.started || this.invuln > 0) return;
+    if (this.onDiscover && BigFish.factKey) this.onDiscover(BigFish.factKey(fish));
     this._shove(fish);
     this.lives -= 1;
     this.shake = 0.42;
@@ -579,7 +663,7 @@
     this._noteFact(fish);
     var look = BigFish.SPECIES[fish.species] || BigFish.SPECIES[0];
     this._burst(fish.x, fish.y, look.mid);
-    this.fish[index] = this._spawn(true, Math.random() < 0.74 ? 'prey' : 'hunter');
+    this.fish[index] = this._spawn(true, this._rollKind());
     this._emit();
   };
 
@@ -629,9 +713,12 @@
     if (!key) return;
     this.seen = this.seen || {};
     this.seen[key] = true;
+    if (this.onDiscover) this.onDiscover(key);
     this.factsTold = this.factsTold || {};
     if (this.factsTold[key]) return;
     this.factsTold[key] = true;
+    var entry = BigFish.FACTS ? BigFish.FACTS[key] : null;
+    if (entry && this.onFact) this.onFact(fish.x, fish.y, entry);
   };
 
   Game.prototype._overlaps = function (a, b) {
@@ -721,11 +808,188 @@
 
   Game.prototype._checkAdvance = function () {
     if (!this.started || this.over || this.presenting) return;
+    if (this.boss) return;
     var level = this._level();
-    if (!level || level.goal == null) return;
-    if (this.score - (this.levelStartScore || 0) < level.goal) return;
-    if (!BigFish.LEVELS || this.levelIndex >= BigFish.LEVELS.length - 1) return;
+    if (!level) return;
+    var points = this.score - (this.levelStartScore || 0);
+    var last = !BigFish.LEVELS || this.levelIndex >= BigFish.LEVELS.length - 1;
+    if (level.goal == null) {
+      if (last && level.boss && level.bossAt != null && !this.won && points >= level.bossAt) this._startBoss();
+      return;
+    }
+    if (points < level.goal) return;
+    if (level.boss && this._bossDoneAt !== this.levelIndex) {
+      this._startBoss();
+      return;
+    }
+    if (last) return;
     this._advance();
+  };
+
+  Game.prototype._rollKind = function () {
+    if (this.boss) return 'prey';
+    return Math.random() < 0.74 ? 'prey' : 'hunter';
+  };
+
+  /* A shield bump: the hunter bounces off and no life is lost. */
+  Game.prototype._deflect = function (fish) {
+    this._shove(fish);
+    this.shake = Math.max(this.shake, 0.15);
+    this._burst(this.player.x, this.player.y, POWER_COLORS.shield);
+  };
+
+  /* Boss: one huge era predator chases for BOSS_SECONDS. It cannot be
+     eaten. Survive the chase and the level ends. */
+  Game.prototype._startBoss = function () {
+    var level = this._level();
+    if (!level || !level.boss) return;
+    var spec = level.boss;
+    var size = Math.min(this._short() * 0.16, Math.max(this.player.size * 2.6, this._short() * 0.12));
+    var fromLeft = this.player.x > this.width / 2;
+    var fish = BigFish.createFish({
+      x: fromLeft ? -size * 2.2 : this.width + size * 2.2,
+      y: this._lane(size),
+      vx: fromLeft ? 60 : -60,
+      size: size,
+      species: 0,
+      form: spec.form
+    });
+    fish.boss = true;
+    fish.guideKey = spec.key;
+    var i;
+    for (i = 0; i < this.fish.length; i++) {
+      var other = this.fish[i];
+      if (!other.bonus && other.size > this.player.size * 1.02) this.fish[i] = this._spawn(true, 'prey');
+    }
+    this.boss = {
+      fish: fish,
+      left: spec.seconds || BOSS_SECONDS,
+      total: spec.seconds || BOSS_SECONDS,
+      stun: 0,
+      name: spec.name,
+      key: spec.key
+    };
+    if (this.onDiscover) this.onDiscover(spec.key);
+    if (this.onBoss) this.onBoss(spec, true);
+  };
+
+  Game.prototype._updateBoss = function (dt) {
+    var boss = this.boss;
+    if (!boss) return;
+    var fish = boss.fish;
+    var live = this.started && !this.over;
+    if (live) boss.left -= dt;
+    if (boss.stun > 0) boss.stun = Math.max(0, boss.stun - dt);
+    var dx = this.player.x - fish.x;
+    var dy = this.player.y - fish.y;
+    var dist = Math.hypot(dx, dy) || 0.001;
+    var wantX;
+    var wantY;
+    if (!live) {
+      wantX = fish.vx;
+      wantY = 0;
+    } else if (boss.stun > 0) {
+      wantX = -dx / dist * 70;
+      wantY = -dy / dist * 70;
+    } else {
+      var chase = this._topSpeed() * 0.7;
+      wantX = dx / dist * chase;
+      wantY = dy / dist * chase;
+    }
+    var turn = 1 - Math.exp(-dt / 0.55);
+    fish.vx += (wantX - fish.vx) * turn;
+    fish.vy += (wantY - fish.vy) * turn;
+    fish.x += fish.vx * dt;
+    fish.y += fish.vy * dt;
+    var box = this._bounds();
+    if (fish.x > box.left && fish.x < box.right) this._clampFish(fish, true);
+    if (Math.hypot(fish.vx, fish.vy) > 4) fish.angle = Math.atan2(fish.vy, fish.vx);
+    if (!live) return;
+    if (boss.left <= 0) {
+      this._bossSurvived();
+      return;
+    }
+    var reach = (fish.size * 0.95 + this.player.size) * 0.72;
+    var hit = dx * dx + dy * dy <= reach * reach;
+    if (hit && boss.stun <= 0 && this.invuln <= 0 && this.dashT <= 0) {
+      boss.stun = 1.6;
+      if (this.powers.shield > 0) {
+        this._deflect(fish);
+      } else {
+        this._caught(fish);
+      }
+    }
+  };
+
+  Game.prototype._bossSurvived = function () {
+    var boss = this.boss;
+    this.boss = null;
+    this._bossDoneAt = this.levelIndex;
+    var level = this._level();
+    var last = !BigFish.LEVELS || this.levelIndex >= BigFish.LEVELS.length - 1;
+    this.score += 50;
+    this.popups.push({ x: this.player.x, y: this.player.y - 30, text: 'Survived! +50', life: 1.6, max: 1.6 });
+    this._burst(this.player.x, this.player.y, '#ffe08a');
+    this._emit();
+    if (this.onBoss) this.onBoss(level ? level.boss : null, false);
+    if (last) {
+      this.won = true;
+      if (this.onWin) this.onWin(level, boss);
+      return;
+    }
+    this._advance();
+  };
+
+  /* Power-ups: a rare glowing pickup drifts in. Speed, shield, or magnet. */
+  Game.prototype._updatePowers = function (dt) {
+    var k;
+    for (k in this.powers) {
+      if (this.powers[k] > 0) this.powers[k] = Math.max(0, this.powers[k] - dt);
+    }
+    if (!this.started || this.over) return;
+    this.powerIn -= dt;
+    if (this.powerIn > 0 || this.pickups.length) return;
+    this.powerIn = 22 + Math.random() * 14;
+    this._spawnPickup();
+  };
+
+  Game.prototype._spawnPickup = function (type) {
+    var types = ['speed', 'shield', 'magnet'];
+    if (!type) type = types[Math.floor(Math.random() * types.length)];
+    var box = this._bounds();
+    var x = 0;
+    var y = 0;
+    var tries;
+    for (tries = 0; tries < 12; tries++) {
+      x = box.left + 40 + Math.random() * Math.max(1, box.right - box.left - 80);
+      y = box.top + 40 + Math.random() * Math.max(1, box.bottom - box.top - 80);
+      if (Math.hypot(x - this.player.x, y - this.player.y) > this._short() * 0.3) break;
+    }
+    var pickup = { type: type, x: x, y: y, baseY: y, life: 11, max: 11, phase: Math.random() * 6 };
+    this.pickups.push(pickup);
+    return pickup;
+  };
+
+  Game.prototype._updatePickups = function (dt) {
+    var i;
+    for (i = this.pickups.length - 1; i >= 0; i--) {
+      var item = this.pickups[i];
+      item.life -= dt;
+      item.y = item.baseY + Math.sin(this.time * 2 + item.phase) * 8;
+      if (item.life <= 0) {
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (!this.started || this.over) continue;
+      var reach = this.player.size + 18;
+      if (Math.hypot(item.x - this.player.x, item.y - this.player.y) <= reach) {
+        this.powers[item.type] = POWER_SECONDS[item.type];
+        this._burst(item.x, item.y, POWER_COLORS[item.type]);
+        var label = item.type === 'speed' ? 'Speed burst!' : item.type === 'shield' ? 'Shield!' : 'Prey magnet!';
+        this.popups.push({ x: item.x, y: item.y - 18, text: label, life: 1.2, max: 1.2 });
+        this.pickups.splice(i, 1);
+      }
+    }
   };
 
   Game.prototype._advance = function () {
@@ -743,6 +1007,7 @@
     this._fillSchool(false);
     this.lives = keepLives;
     this.score = keepScore;
+    this._resetExtras(false);
     this._separateFromPlayer();
     this._showCard();
     this._emit();
@@ -923,10 +1188,17 @@
     for (i = 0; i < ordered.length; i++) {
       BigFish.drawFish(ctx, ordered[i], this.time);
     }
+    this._drawPickups(ctx);
+    if (this.boss) this._drawBoss(ctx);
     this._drawFx(ctx);
-    if (this.started) BigFish.drawFish(ctx, this.player, this.time);
+    if (this.started) {
+      this._drawAura(ctx);
+      BigFish.drawFish(ctx, this.player, this.time);
+    }
     this._drawStick(ctx);
     this._drawPopups(ctx);
+    this._drawStatus(ctx);
+    if (this.onFrame) this.onFrame();
     if (this.flash > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(0.45, this.flash * 1.5);
@@ -934,6 +1206,197 @@
       ctx.fillRect(-30, -30, this.width + 60, this.height + 60);
       ctx.restore();
     }
+  };
+
+  Game.prototype._drawIcon = function (ctx, type, x, y, r) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (type === 'speed') {
+      ctx.fillStyle = '#fff3a0';
+      ctx.strokeStyle = '#7a5200';
+      ctx.lineWidth = Math.max(1, r * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(r * 0.15, -r * 0.8);
+      ctx.lineTo(-r * 0.45, r * 0.1);
+      ctx.lineTo(-r * 0.02, r * 0.1);
+      ctx.lineTo(-r * 0.2, r * 0.8);
+      ctx.lineTo(r * 0.45, -r * 0.15);
+      ctx.lineTo(r * 0.02, -r * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (type === 'shield') {
+      ctx.fillStyle = '#d8fbff';
+      ctx.strokeStyle = '#06506a';
+      ctx.lineWidth = Math.max(1, r * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.75);
+      ctx.quadraticCurveTo(r * 0.4, -r * 0.5, r * 0.62, -r * 0.55);
+      ctx.quadraticCurveTo(r * 0.62, r * 0.35, 0, r * 0.8);
+      ctx.quadraticCurveTo(-r * 0.62, r * 0.35, -r * 0.62, -r * 0.55);
+      ctx.quadraticCurveTo(-r * 0.4, -r * 0.5, 0, -r * 0.75);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = Math.max(2, r * 0.3);
+      ctx.strokeStyle = '#e0403a';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.05, r * 0.42, Math.PI, 0, false);
+      ctx.moveTo(-r * 0.42, -r * 0.05);
+      ctx.lineTo(-r * 0.42, r * 0.45);
+      ctx.moveTo(r * 0.42, -r * 0.05);
+      ctx.lineTo(r * 0.42, r * 0.45);
+      ctx.stroke();
+      ctx.strokeStyle = '#eef4f8';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.42, r * 0.38);
+      ctx.lineTo(-r * 0.42, r * 0.62);
+      ctx.moveTo(r * 0.42, r * 0.38);
+      ctx.lineTo(r * 0.42, r * 0.62);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  Game.prototype._drawPickups = function (ctx) {
+    var i;
+    for (i = 0; i < this.pickups.length; i++) {
+      var item = this.pickups[i];
+      if (item.life < 2.5 && Math.sin(this.time * 18) < 0) continue;
+      var r = 15;
+      var glow = 0.5 + 0.5 * Math.sin(this.time * 4 + item.phase);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + glow * 0.25;
+      ctx.fillStyle = POWER_COLORS[item.type];
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, r * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(6, 30, 46, 0.82)';
+      ctx.strokeStyle = POWER_COLORS[item.type];
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      this._drawIcon(ctx, item.type, item.x, item.y, r * 0.95);
+    }
+  };
+
+  Game.prototype._drawBoss = function (ctx) {
+    var fish = this.boss.fish;
+    var pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
+    ctx.save();
+    var halo = ctx.createRadialGradient(fish.x, fish.y, fish.size * 0.3, fish.x, fish.y, fish.size * 1.9);
+    halo.addColorStop(0, 'rgba(255, 60, 40, ' + (0.22 + pulse * 0.16) + ')');
+    halo.addColorStop(1, 'rgba(255, 60, 40, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(fish.x, fish.y, fish.size * 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    if (this.boss.stun > 0) ctx.globalAlpha = 0.7;
+    BigFish.drawFish(ctx, fish, this.time);
+    ctx.globalAlpha = 1;
+  };
+
+  Game.prototype._drawAura = function (ctx) {
+    var p = this.player;
+    ctx.save();
+    if (this.powers.magnet > 0) {
+      var ring = (this.time * 0.9) % 1;
+      ctx.strokeStyle = 'rgba(255, 122, 106, ' + (0.5 * (1 - ring)) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 1.2 + ring * this._short() * 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (this.powers.speed > 0 && this.dashT <= 0 && Math.random() < 0.6) {
+      this.particles.push({
+        x: p.x - Math.cos(p.angle || 0) * p.size,
+        y: p.y - Math.sin(p.angle || 0) * p.size,
+        vx: (Math.random() - 0.5) * 20,
+        vy: (Math.random() - 0.5) * 20,
+        life: 0.3,
+        max: 0.3,
+        r: 1.5 + Math.random() * 1.5,
+        color: 'rgba(255, 216, 74, 0.9)'
+      });
+    }
+    if (this.powers.shield > 0) {
+      var fading = this.powers.shield < 1.5 && Math.sin(this.time * 20) < 0;
+      if (!fading) {
+        var r = p.size * 1.55;
+        var g = ctx.createRadialGradient(p.x, p.y, r * 0.55, p.x, p.y, r);
+        g.addColorStop(0, 'rgba(126, 240, 255, 0)');
+        g.addColorStop(0.8, 'rgba(126, 240, 255, 0.22)');
+        g.addColorStop(1, 'rgba(200, 250, 255, 0.55)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(200, 250, 255, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  };
+
+  /* Power-up timers (top left, under the HUD) and the boss chase bar. */
+  Game.prototype._drawStatus = function (ctx) {
+    if (!this.started) return;
+    var top = (this.insets.top || 0) + 8;
+    var left = (this.insets.left || 0) + 10;
+    var row = 0;
+    var order = ['speed', 'shield', 'magnet'];
+    var i;
+    ctx.save();
+    ctx.font = '700 12px "Avenir Next", "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    for (i = 0; i < order.length; i++) {
+      var type = order[i];
+      var left_s = this.powers[type];
+      if (!(left_s > 0)) continue;
+      var y = top + row * 30 + 12;
+      ctx.fillStyle = 'rgba(4, 22, 36, 0.62)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(left, y - 12, 104, 24, 12);
+      else ctx.rect(left, y - 12, 104, 24);
+      ctx.fill();
+      this._drawIcon(ctx, type, left + 13, y, 10);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fillRect(left + 28, y - 3, 46, 6);
+      ctx.fillStyle = POWER_COLORS[type];
+      ctx.fillRect(left + 28, y - 3, 46 * (left_s / POWER_SECONDS[type]), 6);
+      ctx.fillStyle = '#f7fbff';
+      ctx.textAlign = 'left';
+      ctx.fillText(Math.ceil(left_s) + 's', left + 80, y + 1);
+      row += 1;
+    }
+    if (this.boss) {
+      var w = Math.min(300, this.width - 40);
+      var bx = (this.width - w) / 2;
+      var by = top + Math.max(84, row * 30 + 6);
+      ctx.fillStyle = 'rgba(60, 6, 6, 0.7)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, w, 34, 10);
+      else ctx.rect(bx, by, w, 34);
+      ctx.fill();
+      ctx.fillStyle = '#ffe9e4';
+      ctx.textAlign = 'center';
+      ctx.font = '700 13px "Avenir Next", "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('Survive ' + this.boss.name + '! ' + Math.max(0, Math.ceil(this.boss.left)) + 's', this.width / 2, by + 12);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fillRect(bx + 12, by + 23, w - 24, 5);
+      ctx.fillStyle = '#ff7a5a';
+      ctx.fillRect(bx + 12, by + 23, (w - 24) * Math.max(0, this.boss.left / this.boss.total), 5);
+    }
+    ctx.restore();
   };
 
   Game.prototype._drawStick = function (ctx) {

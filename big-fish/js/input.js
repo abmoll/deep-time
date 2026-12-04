@@ -1,4 +1,4 @@
-/* Floating joystick, plus arrow keys and WASD. The stick appears where the
+/* Floating joystick, plus arrow keys and WASD. Dash: Space/Shift or a double tap. The stick appears where the
    thumb lands. There is no tilt control. */
 (function () {
   'use strict';
@@ -81,6 +81,13 @@
       self._touchEnd(event);
     });
     window.addEventListener('keydown', function (event) {
+      if ((event.key === ' ' || event.key === 'Shift' || event.code === 'Space') && !event.repeat) {
+        var t = event.target;
+        if (!(t && t.closest && t.closest('button, .scrim, .guide-scrim'))) {
+          self._dash = true;
+          event.preventDefault();
+        }
+      }
       self._setKey(event, true);
     });
     window.addEventListener('keyup', function (event) {
@@ -91,7 +98,19 @@
     });
   };
 
+  /* Dash: Space or Shift, a double tap, or the on-screen Dash button. */
+  Input.prototype.queueDash = function () {
+    this._dash = true;
+  };
+
+  Input.prototype.takeDash = function () {
+    var want = !!this._dash;
+    this._dash = false;
+    return want;
+  };
+
   Input.prototype.release = function () {
+    this._dash = false;
     this._pointer = null;
     this._source = null;
     this._keys = blankKeys();
@@ -138,7 +157,7 @@
   };
 
   Input.prototype._blocked = function (target) {
-    return target && target.closest && target.closest('button, .scrim, .level-scrim');
+    return target && target.closest && target.closest('button, .scrim, .level-scrim, .guide-scrim');
   };
 
   Input.prototype._pointerDown = function (event) {
@@ -203,6 +222,14 @@
   };
 
   Input.prototype._begin = function (id, x, y) {
+    var now = Date.now();
+    var last = this._lastBegin;
+    if (last && now - last.t < 320 && Math.hypot(x - last.x, y - last.y) < 70) {
+      this._dash = true;
+      this._lastBegin = null;
+    } else {
+      this._lastBegin = { t: now, x: x, y: y };
+    }
     this._pointer = { id: id };
     this._show(x, y, x, y);
   };

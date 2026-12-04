@@ -1,45 +1,102 @@
 # Big Fish
 
-A small fish game for a phone browser, in portrait or landscape. You are the gold fish. Touch anywhere and push to swim, eat anyone smaller than you, and stay away from the ones that are bigger.
+A deep-time eat-or-be-eaten game for iPhone and desktop browsers. Swim through
+three eras of early ocean life, eat creatures smaller than you, avoid the bigger
+ones, and survive each era's boss predator. Every creature has a short,
+real-science fact, and everything you find goes into your Field Guide.
 
-The page is static: `index.html`, one stylesheet, and a few plain scripts. There is no build step and no game server. GitHub Pages, or any other static host, is enough.
+Play it at https://abmoll.github.io/deep-time/big-fish/ (add it to the iPhone
+Home Screen for full screen).
 
-## Run it
+## How it plays
 
-From this folder:
+- **Levels** (`js/levels.js`)
+  1. **The Cambrian Explosion, 510 Mya.** You are *Pikaia*. Prey: plankton,
+     *Hallucigenia*, trilobites. Hunters: *Anomalocaris*, *Opabinia*, big
+     trilobites. Goal: 100 points, then the boss.
+  2. **The Age of Fishes, 415 Mya.** You are an early bony fish. Others:
+     *Climatius*, *Cheiracanthus*, *Pteraspis*, *Drepanaspis*, *Turinia*. Goal:
+     100 points, then the boss.
+  3. **Late Devonian, 375 Mya.** You are *Tiktaalik*. Others: *Cephalaspis*,
+     eurypterids, *Dunkleosteus*. This is the last level. At 150 points the boss
+     comes. Survive it to win, then keep swimming for a high score.
+- Goals count the points earned in the current level. Your score carries over
+  between levels.
+- **Bosses.** When you reach the goal, a giant era predator hunts you for 20
+  seconds: *Anomalocaris* (Cambrian), *Pterygotus* (a giant sea scorpion, Age of
+  Fishes), or *Dunkleosteus* (Late Devonian). A boss cannot be eaten. A touch
+  costs a life, and then the boss backs off briefly. While the boss is out, no
+  new regular hunters appear. Survive the chase for +50 points and the next
+  level.
+- **Power-ups.** A glowing pickup drifts in about every 22 to 36 seconds:
+  - ⚡ Speed burst: 6 s, 45% faster.
+  - 🛡 Shield: 7 s. Hunters and bosses bounce off.
+  - 🧲 Prey magnet: 8 s. Nearby smaller creatures are pulled to you.
 
-```bash
-python3 -m http.server 8741
-```
+  Active timers show at the top left.
+- **Dash.** A short burst of speed. You can't be caught during the dash. The
+  cooldown is 2.6 s and is shown on the Dash button.
+- **Lives.** You start with 3, and lose one when something bigger catches you.
+  You earn +1 for beating your best score, and +1 on your next swim for a right
+  quiz answer at game over. Losing all lives restarts at Level 1.
+- **Extras.** Eating fast (a frenzy) makes you grow faster. Rare golden bonus
+  fish are worth +25.
+- **Facts.** The first time you eat each creature in a run, a fact pop-up
+  appears. There are no floating name tags.
+- **Era cards.** The card for each era shows once per day. On later visits that
+  day, a short banner shows instead.
+- **Field Guide.** A collection book of every creature you have eaten or met
+  (been caught by, or chased by as a boss), with its drawing and fact. Creatures
+  you haven't found show as silhouettes with a "?". Open it from the start
+  screen, from game over, or with the book button during play, which pauses the
+  game.
 
-Open http://127.0.0.1:8741
+## Controls
 
-Opening `index.html` directly also works on a desktop browser. Click and drag there, or use the arrow keys.
-
-## Play
-
-1. The ocean is already moving behind the title. Tap **Tap to start**. You cannot be eaten for about two seconds.
-2. Touch anywhere and push. A joystick appears under your thumb. The fish swims the way you push, faster as the knob moves out, and glides to a stop when you let go. Arrow keys and WASD do the same on a desktop.
-3. Swim into a smaller fish to eat it. You grow a little and the score goes up. Smaller fish edge away when you get close. The best score stays on this device and lights up when you pass it.
-4. You start with three lives, shown as small fish by the score. A bigger fish that catches you spends one life and drops you back in open water, blinking, with your size and score kept. The last life ends the run. The first time a run passes a saved best (when you already had one), you gain an extra life.
-5. At 150 points the age changes. Level 1 is the Age of Fishes, 415 million years ago. Level 2 is the Late Devonian, 375 million years ago: you are a Tiktaalik, and the water holds armored fish and sea scorpions. **Tap to restart** begins again at Level 1 with three lives.
-
-The fish stays inside the screen, including the area clear of the notch and the home indicator. The page fills the viewport, does not scroll, and does not zoom or bounce.
-
-## What this round covers
-
-- Full-viewport canvas in portrait and landscape, sized with the device pixel ratio
-- Smaller fish, so most of the screen is open water
-- A few drawn species: tapered bodies, tails, fins, an eye, shading, and a wagging tail
-- Left-facing fish are mirrored, with only a slight pitch, so none swim upside down
-- A floating joystick, plus arrow keys and WASD
-- Bigger fish chase and can end the game; smaller fish flee a little
+| | Touch (iPhone) | Desktop |
+|---|---|---|
+| Swim | Touch anywhere and push (floating joystick) | Arrow keys or WASD (mouse drag also works) |
+| Dash | Double-tap, or the **Dash** button (bottom right) | Space or Shift, or click **Dash** |
+| Field Guide / pause | Book button (bottom left) | Book button; Esc closes |
 
 ## Files
 
-- `index.html` — page, viewport lock, start and game-over overlays, HUD
-- `css/style.css` — full-viewport layout
-- `js/fish.js` — fish data and vector drawing
-- `js/input.js` — joystick, arrow keys, and WASD
-- `js/game.js` — spawning, chase, eating, game over
-- `js/main.js` — wires the page to the game
+- `index.html`: the page, overlays (start, game over, era card, Field Guide),
+  the HUD, and the Dash and Guide buttons. Scripts use a `?v=N` cache-bust,
+  which you bump on every publish.
+- `css/style.css`: layout, HUD, cards, Field Guide, and buttons.
+- `js/fish.js`: the creature model and vector drawings for every species.
+- `js/levels.js`: the eras, with goals, bosses, era-card text, and the
+  timeline span.
+- `js/facts.js`: species facts (`BigFish.FACTS`), `factKey`, and the game-over
+  quiz.
+- `js/input.js`: the floating joystick, keys, and dash input (double-tap,
+  Space/Shift).
+- `js/game.js`: the game loop, spawning, chase, eating, lives, levels, bosses,
+  power-ups, dash, and canvas drawing.
+- `js/guide.js`: Field Guide data, storage, and rendering.
+- `js/main.js`: wires the page to the game (HUD, cards, quiz, toasts, Field
+  Guide, Dash button, saved progress).
+
+It is plain HTML5 canvas and JavaScript, with no build step and no
+dependencies.
+
+## Run locally
+
+```sh
+cd big-fish
+python3 -m http.server 8000
+# open http://localhost:8000/  (add ?level=2 or ?level=3 to jump to a level)
+```
+
+## Saved data (localStorage)
+
+| Key | What it holds |
+|---|---|
+| `bigfish.best` | Best score |
+| `bigfish.maxLevel` | Highest level reached today. App opens later that day resume here |
+| `bigfish.maxLevelDay` | Local date for `maxLevel`. The first game of a new day starts at Level 1 |
+| `bigfish.eraSeen` | `{ levelId: date }`, so each era card shows once per day |
+| `bigfish.levelVersion` | One-time migration marker from when the Cambrian level was added |
+| `bigfish.quizlife` | `'1'` when a correct quiz answer earned a life for the next swim |
+| `bigfish.fieldGuide` | `{ speciesKey: { n: timesFound, first: 'YYYY-MM-DD' } }` for the Field Guide |

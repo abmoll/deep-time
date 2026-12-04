@@ -1,5 +1,7 @@
 /* Era catalog. Add a level by appending an object. goal is the score
-   that leaves the level, or null on the last era. */
+   (earned in this level) that calls the boss; surviving the boss leaves
+   the level. The last era has goal null and calls its boss at bossAt;
+   surviving it wins the game, and play continues. */
 (function () {
   'use strict';
 
@@ -20,6 +22,7 @@
       card: 'Level 1 — The Cambrian Explosion, 510 million years ago',
       hud: 'L1 · 510 Mya',
       goal: 100,
+      boss: { form: 'anomalocaris', key: 'anomalocaris', name: 'Anomalocaris', seconds: 20 },
       sea: 'cambrian',
       playerForm: 'pikaia'
     },
@@ -37,6 +40,7 @@
       card: 'Level 2 — The Age of Fishes, 415 million years ago',
       hud: 'L2 · 415 Mya',
       goal: 100,
+      boss: { form: 'eurypterid', key: 'pterygotus', name: 'Pterygotus', seconds: 20 },
       sea: 'early',
       playerForm: 'fish'
     },
@@ -54,6 +58,8 @@
       card: 'Level 3 — Late Devonian, 375 million years ago',
       hud: 'L3 · 375 Mya',
       goal: null,
+      bossAt: 150,
+      boss: { form: 'placoderm', key: 'placoderm', name: 'Dunkleosteus', seconds: 20 },
       sea: 'late-devonian',
       playerForm: 'tiktaalik'
     }

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Big Fish</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='17' cy='16' rx='11' ry='7' fill='%23ffd15a'/%3E%3Cpolygon points='6,16 2,10 2,22' fill='%23f0a202'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=23">
+  <link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
   <div id="boot-error" hidden style="position:fixed;z-index:20;left:12px;right:12px;top:12px;padding:12px;background:#7a1020;color:#fff;font:600 14px/1.4 sans-serif;border-radius:10px;white-space:pre-wrap;"></div>
@@ -67,7 +67,9 @@
   <div id="overlay" class="scrim" style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:5;background:rgba(4,28,44,0.42);color:#f7fbff;text-align:center;">
     <div class="panel">
       <p class="lead">Touch anywhere and push to swim.</p>
+      <p class="how">Double-tap or press Dash for a burst of speed. Grab glowing power-ups. Reach the goal, then survive the era's boss.</p>
       <button id="start" type="button">Tap to start</button>
+      <p class="guide-row"><button id="guide-open-start" class="guide-btn" type="button">Field Guide <span class="guide-count"></span></button></p>
     </div>
   </div>
 
@@ -83,6 +85,7 @@
         <p id="quiz-feedback" hidden></p>
       </div>
       <button id="restart" type="button" hidden>Tap to restart</button>
+      <p class="guide-row"><button id="guide-open-over" class="guide-btn" type="button">Field Guide <span class="guide-count"></span></button></p>
     </div>
   </div>
 
@@ -99,15 +102,40 @@
     <p id="banner-line"></p>
     <p id="banner-extra" class="banner-extra" hidden></p>
   </div>
+  <button id="guide-open-play" class="guide-fab" type="button" hidden aria-label="Pause and open the Field Guide">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5.5C6.5 4.5 9.5 4.6 12 6.2c2.5-1.6 5.5-1.7 8-.7v13c-2.5-1-5.5-.9-8 .7-2.5-1.6-5.5-1.7-8-.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6.2v13" stroke="currentColor" stroke-width="1.8"/></svg>
+  </button>
+  <button id="dash" class="dash-btn" type="button" hidden aria-label="Dash">
+    <span class="dash-label">Dash</span>
+    <span class="dash-bar"><span id="dash-fill" class="dash-fill"></span></span>
+  </button>
+  <div id="guide" class="guide-scrim" hidden role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="guide-panel">
+      <div class="guide-head">
+        <div>
+          <h2 id="guide-title">Field Guide</h2>
+          <p id="guide-count" class="guide-sub"></p>
+        </div>
+        <button id="guide-close" type="button">Close</button>
+      </div>
+      <p id="guide-paused" class="guide-sub" hidden>Game paused. Close the guide to keep swimming.</p>
+      <div id="guide-list" class="guide-list"></div>
+    </div>
+  </div>
+  <div id="win-banner" class="win-banner" hidden>
+    <p class="win-title">You win! You survived the Late Devonian.</p>
+    <p class="win-extra">Tiktaalik's relatives will soon walk onto land. Keep swimming for a high score.</p>
+  </div>
   <div id="facts" class="facts"></div>
   <div id="toast" class="toast" hidden></div>
   <div id="frenzy" hidden>Frenzy x2</div>
 
-  <script src="js/fish.js?v=23"></script>
-  <script src="js/levels.js?v=23"></script>
-  <script src="js/facts.js?v=23"></script>
-  <script src="js/input.js?v=23"></script>
-  <script src="js/game.js?v=23"></script>
-  <script src="js/main.js?v=23"></script>
+  <script src="js/fish.js?v=26"></script>
+  <script src="js/levels.js?v=26"></script>
+  <script src="js/facts.js?v=26"></script>
+  <script src="js/input.js?v=26"></script>
+  <script src="js/game.js?v=26"></script>
+  <script src="js/guide.js?v=26"></script>
+  <script src="js/main.js?v=26"></script>
 </body>
 </html>

@@ -37,6 +37,10 @@
       name: 'Eurypterid',
       fact: 'a sea scorpion, cousin to spiders, with paddles and a tail spine'
     },
+    pterygotus: {
+      name: 'Pterygotus',
+      fact: 'a giant sea scorpion of Silurian and Devonian seas, over 1.5 m long, with big eyes and long toothed claws'
+    },
     tiktaalik: {
       name: 'Tiktaalik',
       fact: 'a fish with wrists, a neck, and lungs, close to the first limbs'
@@ -69,6 +73,7 @@
 
   BigFish.factKey = function (fish) {
     if (!fish || fish.player) return '';
+    if (fish.guideKey) return fish.guideKey;
     if (fish.form && fish.form !== 'fish') return fish.form;
     return 'fish:' + fish.species;
   };

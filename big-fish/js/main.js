@@ -41,6 +41,16 @@
   var QUIZ_KEY = 'bigfish.quizlife';
   var ERA_KEY = 'bigfish.eraSeen';
   var MAX_KEY = 'bigfish.maxLevel';
+  var guideEl = document.getElementById('guide');
+  var guideList = document.getElementById('guide-list');
+  var guideCount = document.getElementById('guide-count');
+  var guidePaused = document.getElementById('guide-paused');
+  var guideClose = document.getElementById('guide-close');
+  var guideFab = document.getElementById('guide-open-play');
+  var guideClosedAt = 0;
+  var dashBtn = document.getElementById('dash');
+  var dashFill = document.getElementById('dash-fill');
+  var dashShown = -1;
 
   var input = new BigFish.Input();
   var game = new BigFish.Game(canvas, input);
@@ -466,6 +476,43 @@
   };
   game.maxLevel = readMaxLevel;
   game.onFact = showFact;
+  var winBanner = document.getElementById('win-banner');
+  var winTimer = 0;
+  game.onBoss = function (spec, starting) {
+    /* The on-canvas chase bar names the boss, so no toast at the start. */
+    if (!spec || starting) return;
+    var levels = BigFish.LEVELS || [];
+    if (game.levelIndex >= levels.length - 1) return;
+    showToast('You survived ' + spec.name + '!');
+  };
+  game.onWin = function () {
+    if (!winBanner) return;
+    if (toastEl) toastEl.hidden = true;
+    winBanner.hidden = false;
+    if (winTimer) window.clearTimeout(winTimer);
+    winTimer = window.setTimeout(function () {
+      winBanner.hidden = true;
+    }, 5000);
+  };
+  game.onFrame = function () {
+    if (!dashBtn || dashBtn.hidden) return;
+    var ready = 1 - game.dashCd / 2.6;
+    if (ready < 0) ready = 0;
+    if (ready > 1) ready = 1;
+    var step = Math.round(ready * 40);
+    if (step === dashShown) return;
+    dashShown = step;
+    dashFill.style.width = (ready * 100).toFixed(1) + '%';
+    dashBtn.classList.toggle('ready', ready >= 1);
+  };
+  game.onDiscover = function (key) {
+    if (!BigFish.guideNote) return;
+    if (BigFish.guideNote(key)) {
+      var info = BigFish.FACTS && BigFish.FACTS[key];
+      if (info && game.started) showToast('New in your Field Guide: ' + info.name);
+      renderGuideCounts();
+    }
+  };
   game.onFrenzy = function (mult) {
     if (!frenzyEl || !mult) return;
     frenzyEl.textContent = 'Frenzy x' + (mult >= 2 ? '2' : '1.5');
@@ -536,13 +583,66 @@
     gameover.hidden = false;
   };
 
+  function renderGuideCounts() {
+    if (!BigFish.guideCount) return;
+    var c = BigFish.guideCount();
+    var els = document.querySelectorAll('.guide-count');
+    var i;
+    for (i = 0; i < els.length; i++) els[i].textContent = '(' + c.found + '/' + c.total + ')';
+  }
+
+  function openGuide(event) {
+    if (event) {
+      event.stopPropagation();
+      if (event.cancelable) event.preventDefault();
+    }
+    if (!guideEl || !guideEl.hidden || !BigFish.renderGuide) return;
+    var midGame = game.started && !game.over;
+    if (midGame) {
+      game.paused = true;
+      input.release();
+    }
+    guidePaused.hidden = !midGame;
+    if (toastEl) toastEl.hidden = true;
+    BigFish.renderGuide(guideList, guideCount);
+    guideList.scrollTop = 0;
+    guideEl.hidden = false;
+  }
+
+  function closeGuide(event) {
+    if (event) {
+      event.stopPropagation();
+      if (event.cancelable) event.preventDefault();
+    }
+    if (!guideEl || guideEl.hidden) return;
+    guideEl.hidden = true;
+    guideClosedAt = Date.now();
+    input.release();
+    game.paused = false;
+    renderGuideCounts();
+  }
+
+  function armGuide(el, fn) {
+    if (!el) return;
+    var stop = function (event) {
+      event.stopPropagation();
+    };
+    el.addEventListener('pointerdown', stop);
+    el.addEventListener('touchstart', stop, { passive: true });
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('touchend', function (event) {
+      fn(event);
+    });
+    el.addEventListener('click', fn);
+  }
+
   function lockPage() {
     var block = function (event) {
       event.preventDefault();
     };
     document.addEventListener('touchmove', function (event) {
       var target = event.target;
-      if (target && target.closest && target.closest('#gameover, #level-card')) return;
+      if (target && target.closest && target.closest('#gameover, #level-card, #guide')) return;
       event.preventDefault();
     }, { passive: false });
     document.addEventListener('gesturestart', block, { passive: false });
@@ -561,10 +661,14 @@
 
   function begin() {
     if (starting || game.started) return;
+    if (guideEl && !guideEl.hidden) return;
+    if (Date.now() - guideClosedAt < 500) return;
     starting = true;
     startBtn.disabled = true;
     overlay.classList.add('hidden');
     hud.hidden = false;
+    if (guideFab) guideFab.hidden = false;
+    if (dashBtn) dashBtn.hidden = false;
     syncHudVar();
     input.attach(canvas);
     try {
@@ -592,6 +696,8 @@
 
   function restart() {
     if (!game.over) return;
+    if (guideEl && !guideEl.hidden) return;
+    if (Date.now() - guideClosedAt < 500) return;
     if (Date.now() < restartAt) return;
     if (restartBtn.hidden) return;
     gameover.hidden = true;
@@ -637,6 +743,41 @@
 
   arm(overlay, begin);
   arm(restartBtn, restart);
+  armGuide(document.getElementById('guide-open-start'), openGuide);
+  armGuide(document.getElementById('guide-open-over'), openGuide);
+  armGuide(guideFab, openGuide);
+  armGuide(guideClose, closeGuide);
+  if (dashBtn) {
+    var pressDash = function (event) {
+      event.stopPropagation();
+      if (event.cancelable) event.preventDefault();
+      if (game.paused || game.presenting) return;
+      input.queueDash();
+    };
+    dashBtn.addEventListener('pointerdown', pressDash);
+    dashBtn.addEventListener('touchstart', function (event) {
+      event.stopPropagation();
+    }, { passive: true });
+    dashBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+    });
+  }
+  if (guideEl) {
+    guideEl.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (event.target === guideEl) closeGuide(event);
+    });
+    guideEl.addEventListener('pointerup', function (event) {
+      event.stopPropagation();
+    });
+    guideEl.addEventListener('touchend', function (event) {
+      event.stopPropagation();
+    });
+  }
+  window.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && guideEl && !guideEl.hidden) closeGuide(event);
+  });
+  renderGuideCounts();
 
   migrateProgress();
   var chosen = queryLevel();

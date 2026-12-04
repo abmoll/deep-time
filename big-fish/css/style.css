@@ -278,6 +278,7 @@ body {
   z-index: 4;
   top: calc(var(--hud-h, 28px) + 6px);
   left: 50%;
+  transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   margin: 0;
@@ -717,4 +718,298 @@ button:disabled {
   #era-title {
     font-size: 14px;
   }
+}
+
+/* Field Guide */
+.guide-row {
+  margin: 12px 0 0;
+}
+
+.guide-btn {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f7fbff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 15px;
+  min-height: 44px;
+}
+
+.guide-count {
+  opacity: 0.8;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.guide-fab {
+  position: fixed;
+  z-index: 3;
+  left: calc(10px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: 46px;
+  height: 46px;
+  min-height: 46px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(4, 28, 44, 0.55);
+  color: #f7fbff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.guide-fab[hidden] {
+  display: none;
+}
+
+.guide-scrim {
+  position: fixed;
+  z-index: 9;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding:
+    calc(8px + env(safe-area-inset-top, 0px))
+    calc(8px + env(safe-area-inset-right, 0px))
+    calc(8px + env(safe-area-inset-bottom, 0px))
+    calc(8px + env(safe-area-inset-left, 0px));
+  background: rgba(3, 20, 32, 0.72);
+  color: #f7fbff;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.guide-scrim[hidden] {
+  display: none;
+}
+
+.guide-panel {
+  width: min(100%, 760px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(6, 40, 60, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  padding: 12px 12px 0;
+}
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.guide-head h2 {
+  margin: 0;
+}
+
+.guide-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.guide-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 4px 0 16px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.guide-era {
+  margin: 14px 2px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffd15a;
+  letter-spacing: 0.02em;
+}
+
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.guide-card {
+  position: relative;
+  margin: 0;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: left;
+}
+
+.guide-card.found {
+  background: linear-gradient(180deg, rgba(60, 170, 210, 0.26), rgba(255, 255, 255, 0.06));
+}
+
+.guide-pic {
+  display: block;
+  width: 120px;
+  height: 66px;
+  margin: 0 auto 4px;
+}
+
+.guide-q {
+  position: absolute;
+  top: 22px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+}
+
+.guide-name {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.guide-fact {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.92;
+}
+
+.guide-card.missing .guide-fact {
+  opacity: 0.65;
+  font-style: italic;
+}
+
+.guide-tag {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd15a;
+}
+
+@media (max-width: 400px) {
+  .guide-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guide-pic {
+    width: 100%;
+    max-width: 120px;
+    height: auto;
+    aspect-ratio: 120 / 66;
+  }
+}
+
+/* Start screen hint */
+.how {
+  margin: 0 auto 14px;
+  max-width: 22em;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0.9;
+  text-shadow: 0 1px 2px rgba(0, 16, 24, 0.45);
+}
+
+/* Dash button with its cooldown bar */
+.dash-btn {
+  position: fixed;
+  z-index: 3;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: 76px;
+  height: 76px;
+  min-height: 76px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 50%;
+  background: rgba(4, 28, 44, 0.55);
+  color: #f7fbff;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  font-size: 14px;
+}
+
+.dash-btn.ready {
+  border-color: #ffd15a;
+  box-shadow: 0 0 12px rgba(255, 209, 90, 0.55);
+}
+
+.dash-btn[hidden] {
+  display: none;
+}
+
+.dash-bar {
+  display: block;
+  width: 44px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.dash-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #ffd15a;
+}
+
+/* Win state after surviving the last boss */
+.win-banner {
+  position: fixed;
+  z-index: 4;
+  top: calc(var(--hud-h, 28px) + 14px);
+  left: 12px;
+  right: 12px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(6, 28, 40, 0.82);
+  border: 1px solid #ffd15a;
+  color: #f7fbff;
+  text-align: center;
+  pointer-events: none;
+  animation: win-pop 5s ease forwards;
+}
+
+.win-banner[hidden] {
+  display: none;
+}
+
+.win-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffd15a;
+}
+
+.win-extra {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+@keyframes win-pop {
+  0% { opacity: 0; transform: scale(0.92); }
+  8%,
+  80% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
 }
