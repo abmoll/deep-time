@@ -1,6 +1,6 @@
 /* Field Guide: a collection book of every creature you have eaten or met.
    Saved in localStorage under bigfish.fieldGuide as { key: { n, first } }.
-   Undiscovered creatures show as dark silhouettes with a "?". */
+   Undiscovered creatures show their name over a dark silhouette; the rest of the card is blank. */
 (function () {
   'use strict';
 
@@ -167,26 +167,18 @@
         var pic = document.createElement('canvas');
         pic.className = 'guide-pic';
         card.appendChild(pic);
-        if (!found) {
-          var mark = document.createElement('span');
-          mark.className = 'guide-q';
-          mark.textContent = '?';
-          card.appendChild(mark);
-        }
         var name = document.createElement('p');
         name.className = 'guide-name';
-        name.textContent = found ? info.name : '???';
+        name.textContent = info.name;
         card.appendChild(name);
         var fact = document.createElement('p');
         fact.className = 'guide-fact';
         if (found) {
           var text = info.fact || '';
           fact.textContent = text.charAt(0).toUpperCase() + text.slice(1) + '.';
-        } else {
-          fact.textContent = entry.you ? 'Play this era to unlock.' : 'Not found yet. Eat one, or meet one, to unlock.';
         }
         card.appendChild(fact);
-        if (entry.boss) {
+        if (found && entry.boss) {
           var bossTag = document.createElement('p');
           bossTag.className = 'guide-tag';
           bossTag.textContent = 'Boss of this era';
