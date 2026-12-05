@@ -237,7 +237,7 @@
     if (!factsEl || !entry) return;
     var pop = document.createElement('p');
     pop.className = 'fact-pop';
-    pop.textContent = entry.name + ': ' + entry.fact;
+    pop.textContent = entry.name || '';
     var left = game.width ? (x / game.width) * 100 : 50;
     var top = game.height ? (y / game.height) * 100 : 40;
     if (left < 24) left = 24;
@@ -249,7 +249,7 @@
     factsEl.appendChild(pop);
     window.setTimeout(function () {
       if (pop.parentNode) pop.parentNode.removeChild(pop);
-    }, 2600);
+    }, 1500);
   }
 
   function showQuiz() {

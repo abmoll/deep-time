@@ -47,8 +47,8 @@ Home Screen for full screen).
   quiz answer at game over. Losing all lives restarts at Level 1.
 - **Extras.** Eating fast (a frenzy) makes you grow faster. Rare golden bonus
   fish are worth +25.
-- **Facts.** The first time you eat each creature in a run, a fact pop-up
-  appears. There are no floating name tags.
+- **Names.** The first time you eat each creature in a run, a short name
+  pop-up appears. The full fact stays in the Field Guide.
 - **Era cards.** The card for each era shows once per day. On later visits that
   day, a short banner shows instead.
 - **Field Guide.** A collection book of every creature you have eaten or met
