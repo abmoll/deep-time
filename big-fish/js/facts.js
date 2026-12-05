@@ -5,25 +5,29 @@
   var BigFish = window.BigFish = window.BigFish || {};
 
   BigFish.FACTS = {
-    'fish:1': {
-      name: 'Climatius',
-      fact: 'a spiny jawed fish (an acanthodian) of the Early Devonian'
+    guiyu: {
+      name: 'Guiyu',
+      fact: 'one of the oldest known bony fishes, about 423 million years old (Late Silurian) from Yunnan, China; it mixes features of lobe-finned and ray-finned fishes and had spiny fins'
     },
-    'fish:2': {
-      name: 'Cheiracanthus',
-      fact: 'an acanthodian, a spiny jawed fish of Devonian seas and lakes'
+    doryaspis: {
+      name: 'Doryaspis',
+      fact: 'a jawless armored fish (a heterostracan) from Early Devonian Spitsbergen, with a long saw-toothed rostrum sticking out from the front of its head shield'
     },
-    'fish:3': {
-      name: 'Pteraspis',
-      fact: 'a jawless fish with a bony head shield, from the Early Devonian'
+    gemuendina: {
+      name: 'Gemuendina',
+      fact: 'a flat, ray-shaped placoderm from the Hunsrück Slate of Germany, about 407 million years old; it looked like a skate but was not related to rays'
     },
-    'fish:4': {
-      name: 'Drepanaspis',
-      fact: 'a flat, jawless fish with armor across its head'
+    bothriolepis: {
+      name: 'Bothriolepis',
+      fact: 'an antiarch placoderm with a boxy armored body and jointed, crab-leg-like pectoral fins; it is somewhat later than this swim, about 387 to 359 million years ago'
     },
-    'fish:5': {
-      name: 'Turinia',
-      fact: 'a jawless thelodont covered in tiny tooth-like scales'
+    materpiscis: {
+      name: 'Materpiscis',
+      fact: 'a small placoderm from the Gogo reef of Western Australia, about 380 million years ago (later Devonian); its fossil holds an embryo with an umbilical cord, the oldest known live birth'
+    },
+    orthocone: {
+      name: 'Orthocone nautiloid',
+      fact: 'a straight-shelled cephalopod related to the living nautilus; gas-filled chambers kept it afloat, and it caught prey with its tentacles'
     },
     placoderm: {
       name: 'Dunkleosteus',
@@ -170,33 +174,39 @@
       answer: 0
     },
     {
-      seen: ['fish:1'],
-      prompt: 'Climatius was what sort of fish?',
-      choices: ['A spiny jawed acanthodian', 'A whale', 'A land amphibian', 'A clam'],
+      seen: ['guiyu'],
+      prompt: 'Why does Guiyu matter?',
+      choices: ['It is one of the oldest known bony fishes', 'It was the first animal with legs', 'It was a giant sea scorpion', 'It was a jawless fish'],
       answer: 0
     },
     {
-      seen: ['fish:2'],
-      prompt: 'Cheiracanthus belongs with which group?',
-      choices: ['Acanthodians, the spiny fishes', 'Dinosaurs', 'Ammonites', 'Early trees'],
+      seen: ['doryaspis'],
+      prompt: 'What stuck out from the front of Doryaspis?',
+      choices: ['A long saw-toothed rostrum', 'A pair of grasping claws', 'Long tentacles', 'A neck with a beak'],
       answer: 0
     },
     {
-      seen: ['fish:3'],
-      prompt: 'Pteraspis lacked which feature?',
-      choices: ['Jaws', 'A head', 'A tail', 'Armor'],
+      seen: ['gemuendina'],
+      prompt: 'Gemuendina looked like a ray. What was it really?',
+      choices: ['An armored placoderm, not related to rays', 'An early shark', 'A sea scorpion', 'A flatworm'],
       answer: 0
     },
     {
-      seen: ['fish:4'],
-      prompt: 'Drepanaspis’s body was which of these?',
-      choices: ['Flat and jawless, with armor', 'Upright, with legs', 'A round clam shell', 'Feathered'],
+      seen: ['bothriolepis'],
+      prompt: 'What was odd about Bothriolepis’s front fins?',
+      choices: ['They were armored and jointed, like crab legs', 'They were wings for flying', 'They were long tentacles', 'It had no front fins'],
       answer: 0
     },
     {
-      seen: ['fish:5'],
-      prompt: 'Turinia’s body was covered in what?',
-      choices: ['Tiny tooth-like scales', 'Fur', 'One big shell', 'Feathers'],
+      seen: ['materpiscis'],
+      prompt: 'Why is the fossil of Materpiscis famous?',
+      choices: ['It holds an embryo, the oldest known live birth', 'It is the biggest fish ever found', 'It still has its colors', 'It was found on the Moon'],
+      answer: 0
+    },
+    {
+      seen: ['orthocone'],
+      prompt: 'An orthocone nautiloid was related to which living animal?',
+      choices: ['The nautilus', 'The jellyfish', 'The trout', 'The crab'],
       answer: 0
     },
     {

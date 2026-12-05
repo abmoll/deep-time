@@ -31,18 +31,18 @@
       mya: 415,
       title: 'The Age of Fishes',
       when: '415 million years ago',
-      you: 'A scaled jawed fish, an early bony fish, a few tens of centimeters long.',
+      you: 'Guiyu oneiros, one of the oldest known bony fishes, about 33 cm long, with diamond-shaped scales and spiny fins. Its fossils, from China, are about 423 million years old, a little before this swim.',
       facts: [
         { label: 'On land', text: 'Wet shorelines and bare inland ground. No forests yet.' },
         { label: 'Plants', text: 'Only small leafless stems, such as rhyniophytes, along the water.' },
-        { label: 'Big change', text: 'Jawed fishes were taking over, and bony fishes were already here.' }
+        { label: 'Big change', text: 'Jawed fishes were spreading: armored placoderms, and early bony fishes like Guiyu. Jawless armored fishes and shelled nautiloids still shared the seas.' }
       ],
       card: 'Level 2 — The Age of Fishes, 415 million years ago',
       hud: 'L2 · 415 Mya',
       goal: 100,
       boss: { form: 'eurypterid', key: 'pterygotus', name: 'Pterygotus', seconds: 20 },
       sea: 'early',
-      playerForm: 'fish'
+      playerForm: 'guiyu'
     },
     {
       id: 3,

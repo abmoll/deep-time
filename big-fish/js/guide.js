@@ -22,12 +22,13 @@
     {
       era: 'Age of Fishes · 415 million years ago',
       entries: [
-        { key: 'fish:1', form: 'fish', species: 1 },
-        { key: 'fish:2', form: 'fish', species: 2 },
-        { key: 'fish:3', form: 'fish', species: 3 },
-        { key: 'fish:4', form: 'fish', species: 4 },
-        { key: 'fish:5', form: 'fish', species: 5 },
-        { key: 'pterygotus', form: 'eurypterid', boss: true }
+        { key: 'doryaspis', form: 'doryaspis' },
+        { key: 'materpiscis', form: 'materpiscis' },
+        { key: 'gemuendina', form: 'gemuendina' },
+        { key: 'bothriolepis', form: 'bothriolepis' },
+        { key: 'orthocone', form: 'orthocone' },
+        { key: 'pterygotus', form: 'eurypterid', boss: true },
+        { key: 'guiyu', form: 'guiyu', you: true }
       ]
     },
     {
@@ -46,7 +47,19 @@
       var raw = localStorage.getItem(KEY);
       if (!raw) return {};
       var book = JSON.parse(raw);
-      return book && typeof book === 'object' ? book : {};
+      if (!book || typeof book !== 'object') return {};
+      /* v28 replaced the old Age of Fishes species (keys fish:1 to fish:5).
+         Drop their old entries so they never count or show. */
+      var stale = false;
+      var k;
+      for (k in book) {
+        if (Object.prototype.hasOwnProperty.call(book, k) && k.indexOf('fish:') === 0) {
+          delete book[k];
+          stale = true;
+        }
+      }
+      if (stale) write(book);
+      return book;
     } catch (err) {
       return {};
     }
@@ -117,7 +130,8 @@
     ctx.clearRect(0, 0, w, h);
     var sizes = {
       fish: 34, plankton: 22, hallucigenia: 46, trilobite: 34, opabinia: 34,
-      anomalocaris: 30, pikaia: 38, cephalaspis: 34, eurypterid: 30, placoderm: 30, tiktaalik: 30
+      anomalocaris: 30, pikaia: 38, cephalaspis: 34, eurypterid: 30, placoderm: 30, tiktaalik: 30,
+      guiyu: 30, doryaspis: 30, gemuendina: 32, bothriolepis: 32, materpiscis: 30, orthocone: 26
     };
     var size = sizes[entry.form] || 30;
     var fish = BigFish.createFish({

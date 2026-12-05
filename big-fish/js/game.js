@@ -285,6 +285,23 @@
       }
       return;
     }
+    if (level && level.sea === 'early') {
+      var cast = [
+        { rel: 0.5, form: 'doryaspis' },
+        { rel: 0.58, form: 'materpiscis' },
+        { rel: 0.68, form: 'doryaspis' },
+        { rel: 0.76, form: 'gemuendina' },
+        { rel: 0.86, form: 'materpiscis' },
+        { rel: 0.92, form: 'gemuendina' },
+        { rel: 1.65, form: 'bothriolepis' },
+        { rel: 1.9, form: 'orthocone' },
+        { rel: 2.15, form: 'orthocone' }
+      ];
+      for (i = 0; i < cast.length; i++) {
+        this.fish.push(this._spawn(offscreen, cast[i].rel < 1 ? 'prey' : 'hunter', cast[i].rel, i, cast[i].form));
+      }
+      return;
+    }
     var plan = [0.5, 0.58, 0.68, 0.76, 0.86, 0.92, 1.65, 1.9, 2.15];
     for (i = 0; i < SCHOOL; i++) {
       var rel = plan[i] || 0.7;
@@ -793,6 +810,15 @@
       if (preyRoll < 0.4) return { form: 'plankton', species: 0 };
       if (preyRoll < 0.7) return { form: 'hallucigenia', species: 0 };
       return { form: 'trilobite', species: 0 };
+    }
+    if (level && level.sea === 'early') {
+      var r = Math.random();
+      /* Age of Fishes: small Doryaspis, Materpiscis and Gemuendina are prey;
+         big orthocone nautiloids and Bothriolepis are the threats. */
+      if (kind === 'hunter') return { form: r < 0.6 ? 'orthocone' : 'bothriolepis', species: 0 };
+      if (r < 0.36) return { form: 'doryaspis', species: 0 };
+      if (r < 0.7) return { form: 'materpiscis', species: 0 };
+      return { form: 'gemuendina', species: 0 };
     }
     if (!level || level.playerForm === 'fish') {
       return {

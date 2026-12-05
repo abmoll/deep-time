@@ -14,9 +14,15 @@ Home Screen for full screen).
   1. **The Cambrian Explosion, 510 Mya.** You are *Pikaia*. Prey: plankton,
      *Hallucigenia*, trilobites. Hunters: *Anomalocaris*, *Opabinia*, big
      trilobites. Goal: 100 points, then the boss.
-  2. **The Age of Fishes, 415 Mya.** You are an early bony fish. Others:
-     *Climatius*, *Cheiracanthus*, *Pteraspis*, *Drepanaspis*, *Turinia*. Goal:
-     100 points, then the boss.
+  2. **The Age of Fishes, 415 Mya.** You are *Guiyu oneiros*, one of the
+     oldest known bony fishes (Late Silurian, about 423 Mya, a little older
+     than the level). Prey: *Doryaspis* (a jawless fish with a saw-toothed
+     rostrum), *Materpiscis* (a small placoderm, the oldest known live birth),
+     and *Gemuendina* (a flat, ray-shaped placoderm). Threats: orthocone
+     nautiloids (straight-shelled cephalopods) and *Bothriolepis* (an armored
+     antiarch with jointed, crab-leg-like fins). *Bothriolepis* and
+     *Materpiscis* are somewhat later Devonian animals, included for interest.
+     Goal: 100 points, then the boss.
   3. **Late Devonian, 375 Mya.** You are *Tiktaalik*. Others: *Cephalaspis*,
      eurypterids, *Dunkleosteus*. This is the last level. At 150 points the boss
      comes. Survive it to win, then keep swimming for a high score.
@@ -47,7 +53,7 @@ Home Screen for full screen).
   day, a short banner shows instead.
 - **Field Guide.** A collection book of every creature you have eaten or met
   (been caught by, or chased by as a boss), with its drawing and fact. Creatures
-  you haven't found show as silhouettes with a "?". Open it from the start
+  you haven't found show only their name over a dark silhouette. Open it from the start
   screen, from game over, or with the book button during play, which pauses the
   game.
 
@@ -99,4 +105,4 @@ python3 -m http.server 8000
 | `bigfish.eraSeen` | `{ levelId: date }`, so each era card shows once per day |
 | `bigfish.levelVersion` | One-time migration marker from when the Cambrian level was added |
 | `bigfish.quizlife` | `'1'` when a correct quiz answer earned a life for the next swim |
-| `bigfish.fieldGuide` | `{ speciesKey: { n: timesFound, first: 'YYYY-MM-DD' } }` for the Field Guide |
+| `bigfish.fieldGuide` | `{ speciesKey: { n: timesFound, first: 'YYYY-MM-DD' } }` for the Field Guide. Old `fish:1` to `fish:5` keys from before v28 are removed on read |
