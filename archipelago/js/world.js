@@ -1,5 +1,9 @@
-/* Ocean, islands, bridges, and the traveler. Layout keeps every landmark
-   inside the walkable disc and at least 7.5 units from its neighbors. */
+/* Ocean, islands, bridges, and the traveler. */
+import * as THREE from "three";
+import { Sky } from "three/addons/objects/Sky.js";
+import { ArchipelagoMarkers } from "./markers.js";
+import { createRockMaterial, createTerrainMaterial, createSandMaterial, rememberMoon, loadSurfaces } from "./materials.js";
+let ArchipelagoWorld;
 (function () {
   const SURFACE = 11.2;
   const SLOTS = [
@@ -59,7 +63,7 @@
   }
 
   function rockMaterial() {
-    return new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.06, vertexColors: true });
+    return createRockMaterial();
   }
 
   function makeRock(radius, seed) {
@@ -93,9 +97,9 @@
       const a = Math.atan2(pos.getZ(i), pos.getX(i));
       const band = y < 0.5 ? 0.45 : y < 3.2 ? 0.7 : y < SURFACE - 3 ? 1 : 1.25;
       const grit = 0.92 + 0.12 * Math.sin(a * 6 + y);
-      colors[i * 3] = (0.07 + band * 0.1) * grit;
-      colors[i * 3 + 1] = (0.065 + band * 0.08) * grit;
-      colors[i * 3 + 2] = (0.07 + band * 0.06) * grit;
+      colors[i * 3] = Math.min(1.2, (0.62 + band * 0.28) * grit);
+      colors[i * 3 + 1] = Math.min(1.15, (0.58 + band * 0.26) * grit);
+      colors[i * 3 + 2] = Math.min(1.1, (0.55 + band * 0.22) * grit);
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
@@ -226,16 +230,57 @@
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    return new THREE.Mesh(
-      geo,
-      new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        emissive: base,
-        emissiveIntensity: era === "Cosmos" || era === "Modern" ? 0.45 : era === "Earth" ? 0.28 : 0.34,
-      })
-    );
+    return new THREE.Mesh(geo, createTerrainMaterial(era, hex));
   }
-  function hero(isl, group, coarse) {
+  const grassMats = [];
+  function addGrass(group, local, radius, count, era) {
+    const geo = new THREE.PlaneGeometry(0.07, 0.36, 1, 2);
+    geo.translate(0, 0.18, 0);
+    const mat = new THREE.MeshStandardMaterial({
+      color: era === "Hominid Era" ? 0xd2b15a : 0x3f9a3e,
+      roughness: 0.9,
+      side: THREE.DoubleSide,
+      emissive: era === "Hominid Era" ? 0x5a4010 : 0x143010,
+      emissiveIntensity: 0.12,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = { value: 0 };
+      shader.vertexShader = "uniform float uTime;\n" + shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\ntransformed.x += sin(uTime * 1.7 + transformed.y * 4.0) * transformed.y * 0.22;"
+      );
+      mat.userData.shader = shader;
+    };
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    mesh.userData.scenery = true;
+    const dummy = new THREE.Object3D();
+    let placed = 0;
+    let s = count * 19 + 5;
+    const rnd = () => {
+      s = (Math.imul(s, 16807) + 3) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < count * 4 && placed < count; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(rnd()) * radius;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      let ok = true;
+      for (const p of local) if (Math.hypot(p.x - x, p.z - z) < 1.7) ok = false;
+      if (!ok) continue;
+      dummy.position.set(x, SURFACE, z);
+      dummy.rotation.y = rnd() * Math.PI;
+      dummy.scale.set(0.8 + rnd() * 0.4, 0.55 + rnd() * 0.7, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(placed++, dummy.matrix);
+    }
+    mesh.count = Math.max(1, placed);
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+    grassMats.push(mat);
+  }
+  function hero(isl, group, tier) {
+    const coarse = tier === "phone" || tier === true;
     const name = isl.name;
     const local = isl.local;
     const R = isl.rockR;
@@ -285,12 +330,9 @@
       geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
       add(new THREE.Points(geo, new THREE.PointsMaterial({ size: coarse ? 0.28 : 0.34, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, fog: false })));
-      const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 16), new THREE.MeshBasicMaterial({ color: 0xf4f7ff }));
-      core.position.y = SURFACE + 1.8;
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14), new THREE.MeshBasicMaterial({ color: 0xf4f7ff }));
+      core.position.y = SURFACE + 2.4;
       add(core);
-      const glow = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: isl.color, transparent: true, opacity: 0.18, depthWrite: false }));
-      glow.position.y = SURFACE + 1.8;
-      add(glow);
     } else if (name === "Earth") {
       const vol = new THREE.Mesh(new THREE.ConeGeometry(3.2, 4.4, 8), new THREE.MeshLambertMaterial({ color: 0x3a241c, emissive: 0x4a180c, emissiveIntensity: 0.25 }));
       vol.position.set(-1.2, SURFACE + 2.1, 0.4);
@@ -307,8 +349,10 @@
         crack.rotation.y = -a;
         add(crack);
       }
-      const moon = new THREE.Mesh(new THREE.SphereGeometry(2.6, 28, 20), new THREE.MeshLambertMaterial({ color: 0xd9dde6, emissive: 0x9aa3b0, emissiveIntensity: 0.28 }));
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(2.6, 28, 20), new THREE.MeshStandardMaterial({ color: 0xd9dde6, roughness: 0.95 }));
       moon.position.set(2.2, SURFACE + 11.5, -1.4);
+      moon.name = "hero-moon";
+      rememberMoon(moon);
       add(moon);
     } else if (name === "Life") {
       const pool = new THREE.Mesh(new THREE.CircleGeometry(2.4, 22), new THREE.MeshBasicMaterial({ color: 0x1a6e86, transparent: true, opacity: 0.9 }));
@@ -322,7 +366,7 @@
         if (i % 2) fern(spot.x, spot.z, 1.3 + next());
         else tree(spot.x, spot.z, 1.1 + next() * 0.8);
       }
-      const dino = window.ArchipelagoMarkers.buildMarker({ n: "First dinosaurs" }, isl.color, false, false);
+      const dino = ArchipelagoMarkers.buildMarker({ n: "First dinosaurs" }, isl.color, false, false);
       dino.position.set(1.6, SURFACE, -1.4);
       dino.scale.setScalar(2.6);
       dino.rotation.y = 0.7;
@@ -402,6 +446,10 @@
       add(rocket); add(nose); add(flame);
       group.userData.flame = flame;
     }
+    const blades = tier === "ultra" ? 900 : tier === "phone" || tier === true ? 140 : 420;
+    if (name === "Life" || name === "Hominid Era" || name === "Early Civilizations") {
+      addGrass(group, local, Math.min(R * 0.62, 16), blades, name);
+    }
   }
 
   function createOcean(renderer, islands, coarse) {
@@ -424,6 +472,7 @@
         uCam: { value: new THREE.Vector3() },
         uSun: { value: sunDir },
         uMix: { value: 1 },
+        uDay: { value: 0 },
         uFogNear: { value: 160 },
         uFogFar: { value: 520 },
         uIslands: { value: islandUniforms },
@@ -471,6 +520,7 @@
         uniform vec3 uCam;
         uniform vec3 uSun;
         uniform float uMix;
+        uniform float uDay;
         uniform float uFogNear;
         uniform float uFogFar;
         uniform vec3 uIslands[6];
@@ -483,8 +533,8 @@
           vec3 V = normalize(uCam - vWorld);
           float ndv = max(dot(N, V), 0.0);
           float fres = pow(1.0 - ndv, 3.4);
-          vec3 deep = vec3(0.015, 0.055, 0.11);
-          vec3 midc = vec3(0.03, 0.2, 0.28);
+          vec3 deep = mix(vec3(0.015, 0.055, 0.11), vec3(0.02, 0.15, 0.2), uDay);
+          vec3 midc = mix(vec3(0.03, 0.2, 0.28), vec3(0.22, 0.55, 0.56), uDay);
           vec3 col = mix(deep, midc, fres);
           vec3 R = reflect(-uSun, N);
           float spec = pow(max(dot(R, V), 0.0), 28.0);
@@ -614,6 +664,9 @@
         mat.uniforms.uTime.value = time;
         mat.uniforms.uCam.value.copy(camera.position);
       },
+      setDay(v) {
+        mat.uniforms.uDay.value = v;
+      },
       disableReflection() {
         reflectOff = true;
         mat.uniforms.uMix.value = 0;
@@ -665,6 +718,7 @@
     });
 
     const rockMat = rockMaterial();
+    const sandMat = createSandMaterial();
     const stops = [];
     islands.forEach((isl, eraIndex) => {
       const group = new THREE.Group();
@@ -677,11 +731,18 @@
       const top = makeTerrain(isl.rockR, topSpec[0], eraIndex * 2.1 + 0.6, isl.name);
       top.userData.island = isl;
       group.add(top);
-      hero(isl, group, coarse);
+      hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
+      if (isl.name !== "Cosmos") {
+        const beach = new THREE.Mesh(new THREE.RingGeometry(isl.rockR * 0.9, isl.rockR * 1.06, 40), sandMat);
+        beach.rotation.x = -Math.PI / 2;
+        beach.position.y = 0.12;
+        beach.userData.island = isl;
+        group.add(beach);
+      }
       const worldPts = [];
       isl.events.forEach((event, i) => {
         const local = isl.local[i];
-        const marker = window.ArchipelagoMarkers.buildMarker(event, isl.color, DT.INV.has(event.n), !!DT.VIDEOS[event.n]);
+        const marker = ArchipelagoMarkers.buildMarker(event, isl.color, DT.INV.has(event.n), !!DT.VIDEOS[event.n]);
         marker.position.copy(local);
         marker.position.y = SURFACE + 0.22;
         const ang = Math.atan2(local.x, local.z);
@@ -891,13 +952,92 @@
     scene.background = new THREE.Color(0x02040c);
     const reach = Math.max(size.x, size.z) * 0.5;
     scene.fog = new THREE.Fog(0x02040c, reach * 1.6, reach * 3.4);
-    scene.add(new THREE.HemisphereLight(0xc5d0f5, 0x3a2a1c, 0.85));
+    const hemi = new THREE.HemisphereLight(0xc5d0f5, 0x3a2a1c, 0.85);
+    scene.add(hemi);
     const key = new THREE.DirectionalLight(0xeef2ff, 2.15);
     key.position.set(-80, 140, 60);
     scene.add(key);
     const fill = new THREE.DirectionalLight(0xffc48a, 0.42);
     fill.position.set(70, 40, -50);
     scene.add(fill);
+
+    const sky = new Sky();
+    sky.scale.setScalar(1600);
+    scene.add(sky);
+    const skyU = sky.material.uniforms;
+    skyU.mieCoefficient.value = 0.004;
+    skyU.mieDirectionalG.value = 0.78;
+    const mood = (spec) => ({
+      fog: new THREE.Color(spec.fog),
+      hemiSky: new THREE.Color(spec.hemiSky),
+      hemiGround: new THREE.Color(spec.hemiGround),
+      key: new THREE.Color(spec.key),
+      keyI: spec.keyI,
+      fill: spec.fill,
+      fillI: spec.fillI,
+      exposure: spec.exposure,
+      night: spec.night,
+      turbidity: spec.turbidity || 5,
+      rayleigh: spec.rayleigh || 2,
+      sun: spec.sun || [40, 24, -30],
+    });
+    const MOODS = {
+      overview: mood({ fog: 0x071422, hemiSky: 0xb7c6ee, hemiGround: 0x24180f, key: 0xe7eeff, keyI: 1.85, fill: 0x88a0c8, fillI: 0.28, exposure: 1.05, night: true }),
+      Cosmos: mood({ fog: 0x070818, hemiSky: 0x8890e8, hemiGround: 0x100818, key: 0xc6d0ff, keyI: 1.45, fill: 0x5560c0, fillI: 0.4, exposure: 1.18, night: true }),
+      Earth: mood({ fog: 0x3a140e, hemiSky: 0xff8a55, hemiGround: 0x2a0c08, key: 0xffc09a, keyI: 1.7, fill: 0xff4a20, fillI: 0.62, exposure: 1.02, night: false, turbidity: 14, rayleigh: 1.1, sun: [140, 5, 16] }),
+      Life: mood({ fog: 0x9eb8b4, hemiSky: 0xd7ecff, hemiGround: 0x3d522c, key: 0xfff3d8, keyI: 2.25, fill: 0x8aaa62, fillI: 0.42, exposure: 1.02, night: false, turbidity: 3.5, rayleigh: 2.2, sun: [24, 32, -50] }),
+      "Hominid Era": mood({ fog: 0xc9a06a, hemiSky: 0xffe2b4, hemiGround: 0x6a4a22, key: 0xffd7a4, keyI: 2.35, fill: 0xff8a3a, fillI: 0.5, exposure: 1.06, night: false, turbidity: 6.5, rayleigh: 1.5, sun: [100, 9, -18] }),
+      "Early Civilizations": mood({ fog: 0xd2b48c, hemiSky: 0xffecd2, hemiGround: 0x6e5830, key: 0xfff0d0, keyI: 2.15, fill: 0xe0a060, fillI: 0.42, exposure: 1.04, night: false, turbidity: 7, rayleigh: 1.7, sun: [80, 16, 24] }),
+      Modern: mood({ fog: 0x070816, hemiSky: 0x7080b0, hemiGround: 0x121018, key: 0xb8c6ee, keyI: 1.35, fill: 0x334455, fillI: 0.22, exposure: 0.96, night: true }),
+    };
+    const curFog = new THREE.Color(0x071422);
+    const curSky = new THREE.Color(0xb7c6ee);
+    const curGround = new THREE.Color(0x24180f);
+    const curKey = new THREE.Color(0xe7eeff);
+    function applyMood(dt) {
+      let name = "overview";
+      if (traveler.visible) {
+        const stood = islandAt(traveler.position.x, traveler.position.z);
+        if (stood) name = stood.name;
+        else if (traveler.position.y > SURFACE + 0.6) {
+          let best = islands[0];
+          let bestD = Infinity;
+          for (const isl of islands) {
+            const d = Math.hypot(isl.cx - traveler.position.x, isl.cz - traveler.position.z);
+            if (d < bestD) {
+              bestD = d;
+              best = isl;
+            }
+          }
+          name = best.name;
+        }
+      }
+      const m = MOODS[name] || MOODS.overview;
+      const k = 1 - Math.exp(-Math.max(0.016, dt || 0.016) * 1.25);
+      curFog.lerp(m.fog, k);
+      curSky.lerp(m.hemiSky, k);
+      curGround.lerp(m.hemiGround, k);
+      curKey.lerp(m.key, k);
+      scene.fog.color.copy(curFog);
+      hemi.color.copy(curSky);
+      hemi.groundColor.copy(curGround);
+      key.color.copy(curKey);
+      key.intensity = THREE.MathUtils.damp(key.intensity, m.keyI, 2, dt || 0.016);
+      fill.color.set(m.fill);
+      fill.intensity = THREE.MathUtils.damp(fill.intensity, m.fillI, 2, dt || 0.016);
+      sky.visible = !m.night;
+      stars.visible = !!m.night;
+      if (!m.night) {
+        skyU.turbidity.value = m.turbidity;
+        skyU.rayleigh.value = m.rayleigh;
+        skyU.sunPosition.value.set(m.sun[0], m.sun[1], m.sun[2]);
+        scene.background = null;
+      } else scene.background = curFog;
+      const day = m.night ? 0 : name === "Earth" ? 0.28 : 0.82;
+      ocean.setDay(THREE.MathUtils.damp(ocean.mesh.material.uniforms.uDay.value, day, 1.6, dt || 0.016));
+      renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, m.exposure, 1.6, dt || 0.016);
+    }
+    loadSurfaces(opts.tier || (coarse ? "phone" : "high"));
 
     let reflectFailed = false;
     return {
@@ -923,7 +1063,9 @@
         return Math.max(distW, distD, distY, 140) * pad;
       },
       update(time, camera, dt) {
+        applyMood(dt);
         for (const mat of flowMats) mat.uniforms.uTime.value = time;
+        for (const mat of grassMats) if (mat.userData.shader) mat.userData.shader.uniforms.uTime.value = time;
         ocean.update(time, camera);
         if (traveler.visible) {
           const bob = Math.sin(time * 7) * 0.04;
@@ -957,5 +1099,7 @@
     };
   }
 
-  window.ArchipelagoWorld = { create, SURFACE };
+  ArchipelagoWorld = { create, SURFACE };
+  window.ArchipelagoWorld = ArchipelagoWorld;
 })();
+export { ArchipelagoWorld };

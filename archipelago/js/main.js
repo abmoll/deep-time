@@ -1,4 +1,8 @@
 /* Archipelago of Eras. Overview, free walk, and guided travel over the shared timeline. */
+import * as THREE from "three";
+import { ArchipelagoWorld } from "./world.js";
+import { ArchipelagoMarkers } from "./markers.js";
+window.THREE = THREE;
 (function () {
   const DT = window.DeepTime;
   const canvas = document.getElementById("view");
@@ -46,6 +50,16 @@
 
   const coarseQuery = matchMedia("(pointer: coarse)");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function detectTier() {
+    const asked = new URLSearchParams(location.search).get("tier");
+    if (asked === "ultra" || asked === "high" || asked === "phone") return asked;
+    const mem = navigator.deviceMemory || 8;
+    const cores = navigator.hardwareConcurrency || 8;
+    if (coarseQuery.matches || innerWidth < 900 || mem <= 4 || cores <= 4) return "phone";
+    if (innerWidth >= 1400 && mem >= 8 && cores >= 8) return "ultra";
+    return "high";
+  }
+  const tier = detectTier();
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -63,9 +77,25 @@
   renderer.toneMappingExposure = 1.05;
   renderer.setClearColor(0x03050d, 1);
 
-  const camera = new THREE.PerspectiveCamera(coarseQuery.matches ? 58 : 48, 1, 0.18, 4000);
+  const camera = new THREE.PerspectiveCamera(tier === "phone" ? 60 : 46, 1, 0.12, 4000);
   const scene = new THREE.Scene();
-  const world = window.ArchipelagoWorld.create(scene, renderer, camera, { coarse: coarseQuery.matches || innerWidth < 800 });
+  const world = ArchipelagoWorld.create(scene, renderer, camera, { coarse: tier === "phone", tier });
+  let composer = null;
+  if (tier !== "phone") {
+    Promise.all([
+      import("three/addons/postprocessing/EffectComposer.js"),
+      import("three/addons/postprocessing/RenderPass.js"),
+      import("three/addons/postprocessing/UnrealBloomPass.js"),
+      import("three/addons/postprocessing/OutputPass.js"),
+    ]).then(([composerMod, renderMod, bloomMod, outputMod]) => {
+      composer = new composerMod.EffectComposer(renderer);
+      composer.addPass(new renderMod.RenderPass(scene, camera));
+      const bloom = new bloomMod.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), tier === "ultra" ? 0.38 : 0.18, 0.4, 0.88);
+      composer.addPass(bloom);
+      composer.addPass(new outputMod.OutputPass());
+      composer.setSize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
+    }).catch((err) => console.warn("Postprocessing unavailable", err));
+  }
 
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
@@ -76,8 +106,8 @@
   let currentEra = world.islands[0];
   let here = world.stops[0];
   let yaw = 0.4;
-  let pitchAngle = 0.48;
-  let followDist = coarseQuery.matches ? 13 : 12;
+  let pitchAngle = 0.2;
+  let followDist = tier === "phone" ? 7.6 : 6.1;
   let overviewYaw = 0.18;
   let overviewPitch = 0.5;
   let overviewDist = 220;
@@ -379,8 +409,11 @@
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     const back = followDist * Math.cos(pitchAngle);
-    outPos.set(pos.x - fx * back, pos.y + 1.5 + Math.sin(pitchAngle) * followDist * 0.9, pos.z - fz * back);
-    outLook.set(pos.x + fx * 5.2, pos.y + 1.15, pos.z + fz * 5.2);
+    const rx = fz;
+    const rz = -fx;
+    const shoulder = 1.45;
+    outPos.set(pos.x - fx * back + rx * shoulder, pos.y + 1.55 + Math.sin(pitchAngle) * followDist * 0.35, pos.z - fz * back + rz * shoulder);
+    outLook.set(pos.x + fx * 8 + rx * 0.3, pos.y + 2.4, pos.z + fz * 8 + rz * 0.3);
   }
   function applyFollow() {
     const pos = new THREE.Vector3();
@@ -418,8 +451,8 @@
     const endYaw = approachYaw(stop);
     const prevYaw = yaw;
     yaw = endYaw;
-    pitchAngle = 0.3;
-    followDist = coarseQuery.matches ? 14 : 13;
+    pitchAngle = 0.2;
+    followDist = tier === "phone" ? 7.6 : 6.1;
     const destPos = new THREE.Vector3();
     const destLook = new THREE.Vector3();
     writeFollow(stop.position, destPos, destLook);
@@ -448,7 +481,7 @@
     const done = flight.done;
     const stop = flight.stop;
     yaw = flight.endYaw;
-    pitchAngle = 0.3;
+    pitchAngle = 0.2;
     mode = "island";
     currentEra = stop.era;
     world.traveler.position.copy(stop.position);
@@ -652,11 +685,12 @@
   function resize() {
     const w = Math.max(1, canvas.clientWidth || innerWidth);
     const h = Math.max(1, canvas.clientHeight || innerHeight);
-    const mobile = coarseQuery.matches || w < 800;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.6));
+    const cap = tier === "ultra" ? 1.5 : tier === "high" ? 1.25 : 1.05;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     renderer.setSize(w, h, false);
+    if (composer) composer.setSize(w, h);
     camera.aspect = w / h;
-    camera.fov = w < h ? 60 : mobile ? 56 : 48;
+    camera.fov = tier === "phone" ? 58 : w < h ? 54 : 46;
     camera.updateProjectionMatrix();
     overviewDist = world.frameDistance(camera);
     syncChromeClass();
@@ -759,12 +793,23 @@
     }
     world.update(now, camera, dt);
     layoutOverlays();
-    renderer.render(scene, camera);
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
   }
 
+  let fpsFrames = 0;
+  let fpsStamp = performance.now();
+  let fpsValue = 0;
   function frame() {
     if (!running) return;
     requestAnimationFrame(frame);
+    fpsFrames++;
+    const stamp = performance.now();
+    if (stamp - fpsStamp >= 1000) {
+      fpsValue = Math.round((fpsFrames * 1000) / (stamp - fpsStamp));
+      fpsFrames = 0;
+      fpsStamp = stamp;
+    }
     const dt = Math.min(0.05, clock.getDelta());
     tick(dt);
     if (!booted) {
@@ -957,7 +1002,7 @@
     const notes = [];
     pauseRender();
     if (world.stops.length !== DT.ev.length) errors.push("Expected " + DT.ev.length + " landmarks, built " + world.stops.length);
-    const missingRecipes = DT.ev.map((e) => e.n).filter((name) => !window.ArchipelagoMarkers.recipeNames().includes(name));
+    const missingRecipes = DT.ev.map((e) => e.n).filter((name) => !ArchipelagoMarkers.recipeNames().includes(name));
     if (missingRecipes.length) errors.push("Missing marker art: " + missingRecipes.join(", "));
     for (const era of world.islands) {
       const mine = world.stops.filter((stop) => stop.era === era);
@@ -1103,7 +1148,67 @@
     audit: runAudit,
     renderer,
     camera,
+    tier,
+    fps: () => fpsValue,
   };
+
+  const soundBtn = document.getElementById("sound-btn");
+  const creditsBtn = document.getElementById("credits-btn");
+  const credits = document.getElementById("credits");
+  const creditsClose = document.getElementById("credits-close");
+  let audioCtx = null;
+  let audioOn = false;
+  function setSound(on) {
+    audioOn = on;
+    if (soundBtn) {
+      soundBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      soundBtn.textContent = on ? "Sound on" : "Sound off";
+    }
+    if (!on) {
+      if (audioCtx) audioCtx.suspend();
+      return;
+    }
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+      const seconds = 2;
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * seconds, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < data.length; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.02 * white) / 1.02;
+        data[i] = last * 3.2;
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 420;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.045;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start();
+      soundBtn._filter = filter;
+    }
+    audioCtx.resume();
+  }
+  if (soundBtn) soundBtn.addEventListener("click", () => setSound(!audioOn));
+  if (creditsBtn && credits) {
+    creditsBtn.addEventListener("click", () => {
+      const open = credits.hidden;
+      credits.hidden = !open;
+      creditsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+  if (creditsClose && credits) creditsClose.addEventListener("click", () => {
+    credits.hidden = true;
+    if (creditsBtn) creditsBtn.setAttribute("aria-expanded", "false");
+  });
 
   const params = new URLSearchParams(location.search);
   ready.then(() => {

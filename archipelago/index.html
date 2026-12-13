@@ -23,6 +23,8 @@
         <h1 id="era-title" hidden></h1>
         <button id="back" type="button" hidden>← Back to map</button>
       </div>
+      <button id="sound-btn" type="button" aria-pressed="false" title="Era ambience, off until you turn it on">Sound off</button>
+      <button id="credits-btn" type="button" aria-expanded="false" aria-controls="credits">Credits</button>
       <button id="videos-btn" type="button" aria-expanded="false" aria-controls="videos-panel">Videos</button>
     </header>
 
@@ -68,14 +70,26 @@
       </div>
     </div>
 
+    <div id="credits" hidden role="dialog" aria-label="Asset credits">
+      <div class="panel-head"><strong>Credits</strong><button id="credits-close" type="button" aria-label="Close credits">×</button></div>
+      <p>Ground, cliff, sand, and volcanic textures are CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: aerial_rocks_02, grass_ground, sand_01, volcanic_rock_tiles, and cracked_red_ground, by Poly Haven contributors.</p>
+      <p>The Moon image is the public-domain NASA lunar map shipped with three.js examples.</p>
+      <p>Islands, landmarks, water, and the era ambience are original to this page. Ambience stays off until you turn Sound on.</p>
+    </div>
+
     <div id="loading">Entering the archipelago…</div>
     <div id="boot-error" hidden></div>
     <pre id="audit" hidden></pre>
 
-    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
     <script src="../js/timeline-data.js"></script>
-    <script src="js/markers.js"></script>
-    <script src="js/world.js"></script>
-    <script src="js/main.js"></script>
+    <script type="module" src="js/main.js"></script>
   </body>
 </html>

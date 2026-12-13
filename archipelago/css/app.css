@@ -80,7 +80,7 @@ button:focus-visible, a:focus-visible {
 #videos-btn, #prev, #next, .dot, .era-btn, .v-item, #card-play, #player-close, #videos-close {
   cursor: pointer;
 }
-#videos-btn {
+#videos-btn, #sound-btn, #credits-btn {
   border: 1px solid var(--line);
   background: var(--panel);
   color: #fff;
@@ -89,6 +89,22 @@ button:focus-visible, a:focus-visible {
   font: 600 13px system-ui;
   letter-spacing: 0.04em;
 }
+.top { gap: 8px; }
+#credits {
+  position: fixed;
+  z-index: 6;
+  top: calc(58px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: min(360px, calc(100vw - 24px));
+  background: rgba(10, 12, 22, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0 0 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+#credits[hidden] { display: none; }
+#credits p { margin: 0; padding: 8px 14px 0; color: #d5d3e4; font: 13px/1.45 system-ui; }
+#credits a { color: #c9d4ff; }
 #labels { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
 .era-label {
   position: absolute;

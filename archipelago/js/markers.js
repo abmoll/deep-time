@@ -1,5 +1,6 @@
-/* Procedural landmarks. Events wear a glowing ring; inventions wear a diamond,
-   the same convention as the timeline. A play badge marks anything in VIDEOS. */
+/* Procedural landmarks. Inventions carry a small diamond. */
+import * as THREE from "three";
+let ArchipelagoMarkers;
 (function () {
   const H = Math.PI / 2;
   const geos = new Map();
@@ -704,8 +705,26 @@
       q("box", [0.55, 1.3, 0.22], 0, 0.8, 0, "#8d8478", 0.04),
       q("box", [0.62, 0.12, 0.28], 0, 1.5, 0, color, 0.35),
     ];
-    for (const p of parts) addPart(group, p);
-    addPart(group, q("cyl", [0.5, 0.64, 0.28, 8], 0, 0.14, 0, "#2c3038", 0.02));
+    const MONUMENT = {
+      "Great Pyramid of Giza": 3.6,
+      Uruk: 2.8,
+      "Göbekli Tepe": 2.4,
+      "Roman Empire": 2.3,
+      "Jericho's walls": 2,
+      "First dinosaurs": 2.8,
+      "Dinosaur extinction": 2.2,
+      "Moon landing": 2.7,
+      "Sputnik 1": 1.8,
+      "Industrial Revolution": 2.1,
+      "Cambrian explosion": 1.9,
+      "Controlled fire": 1.7,
+      "The wheel": 1.8,
+    };
+    const visual = new THREE.Group();
+    for (const p of parts) addPart(visual, p);
+    visual.scale.setScalar(MONUMENT[event.n] || 1.65);
+    addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
+    group.add(visual);
 
     if (invention) {
       const diamond = addPart(group, q("oct", [0.22], 0.55, 0.55, 0.15, shade(color, 0.15), 0.45));
@@ -742,8 +761,10 @@
     return group;
   }
 
-  window.ArchipelagoMarkers = {
+  ArchipelagoMarkers = {
     buildMarker,
     recipeNames: () => Object.keys(RECIPES),
   };
+  window.ArchipelagoMarkers = ArchipelagoMarkers;
 })();
+export { ArchipelagoMarkers };
