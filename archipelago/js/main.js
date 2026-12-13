@@ -937,16 +937,27 @@ window.THREE = THREE;
   stick.addEventListener("pointerup", endStick);
   stick.addEventListener("pointercancel", endStick);
 
-  backBtn.addEventListener("click", enterOverview);
-  prevBtn.addEventListener("click", () => stepGuided(-1));
-  nextBtn.addEventListener("click", () => stepGuided(1));
-  cardPlay.addEventListener("click", () => {
-    if (selected) openVideo(selected.event);
+  if (!window.__PLATE_UI__) backBtn.addEventListener("click", enterOverview);
+  prevBtn.addEventListener("click", () => {
+    if (document.body.classList.contains("plate-mode")) return;
+    stepGuided(-1);
   });
-  videosBtn.addEventListener("click", () => setVideos(videosPanel.hidden));
-  videosClose.addEventListener("click", () => setVideos(false));
-  playerClose.addEventListener("click", closeVideo);
-  playerBackdrop.addEventListener("click", closeVideo);
+  nextBtn.addEventListener("click", () => {
+    if (document.body.classList.contains("plate-mode")) return;
+    stepGuided(1);
+  });
+  cardPlay.addEventListener("click", () => {
+    if (!selected) return;
+    if (document.body.classList.contains("plate-mode")) return;
+    if (window.PlateVideo) window.PlateVideo.open(selected.event);
+    else openVideo(selected.event);
+  });
+  if (!window.__PLATE_UI__) {
+    videosBtn.addEventListener("click", () => setVideos(videosPanel.hidden));
+    videosClose.addEventListener("click", () => setVideos(false));
+    playerClose.addEventListener("click", closeVideo);
+    playerBackdrop.addEventListener("click", closeVideo);
+  }
   video.addEventListener("click", (event) => event.stopPropagation());
 
   function enterOverview() {
@@ -954,6 +965,11 @@ window.THREE = THREE;
     flight = null;
     mode = "overview";
     world.traveler.visible = false;
+    if (window.PlateMap && !new URLSearchParams(location.search).has("audit")) {
+      pauseRender();
+      window.PlateMap.show();
+      return;
+    }
     card.hidden = true;
     showChrome();
     applyOverview(0);
@@ -963,6 +979,8 @@ window.THREE = THREE;
     guide = null;
     flight = null;
     mode = "island";
+    document.body.classList.add("view-3d");
+    document.body.classList.remove("plate-mode");
     currentEra = stop.era;
     placeTraveler(stop, opts.back == null ? 3.05 : opts.back);
     if (opts.yaw != null) yaw = opts.yaw;
@@ -982,7 +1000,13 @@ window.THREE = THREE;
   resize();
   showChrome();
   buildVideoList();
-  applyOverview(0);
+  const bootEra = window.__ARCH_ENTER__;
+  if (bootEra) {
+    window.__ARCH_ENTER__ = "";
+    const bootStop = world.stops.find((s) => s.era.name === bootEra);
+    if (bootStop) enterIsland(bootStop, { back: 3.05 });
+    else applyOverview(0);
+  } else applyOverview(0);
   requestAnimationFrame(frame);
 
   async function probe(url) {
@@ -1002,6 +1026,10 @@ window.THREE = THREE;
     const notes = [];
     pauseRender();
     if (world.stops.length !== DT.ev.length) errors.push("Expected " + DT.ev.length + " landmarks, built " + world.stops.length);
+    for (const file of ["plates/overview-16x9.jpg", "plates/overview-9x16.jpg", "plates/early-civ-16x9.jpg"]) {
+      const status = await probe(new URL(file, document.baseURI).href);
+      if (status !== 200 && status !== 206) errors.push("Plate " + file + " returned " + status);
+    }
     const missingRecipes = DT.ev.map((e) => e.n).filter((name) => !ArchipelagoMarkers.recipeNames().includes(name));
     if (missingRecipes.length) errors.push("Missing marker art: " + missingRecipes.join(", "));
     for (const era of world.islands) {
@@ -1150,6 +1178,22 @@ window.THREE = THREE;
     camera,
     tier,
     fps: () => fpsValue,
+    toggleSound() { setSound(!audioOn); },
+    pause() { pauseRender(); },
+    resume() { if (pauses > 0) resumeRender(); },
+    sleep() { pauseRender(); },
+    wake() { while (pauses > 0) resumeRender(); },
+    enterEra(eraName) {
+      const stop = world.stops.find((s) => s.era.name === eraName);
+      if (!stop) return null;
+      const plateEl = document.getElementById("plate");
+      if (plateEl) plateEl.hidden = true;
+      document.body.classList.remove("plate-mode");
+      document.body.classList.add("view-3d");
+      while (pauses > 0) resumeRender();
+      enterIsland(stop, { back: 3.05 });
+      return stop;
+    },
   };
 
   const soundBtn = document.getElementById("sound-btn");
@@ -1197,8 +1241,8 @@ window.THREE = THREE;
     }
     audioCtx.resume();
   }
-  if (soundBtn) soundBtn.addEventListener("click", () => setSound(!audioOn));
-  if (creditsBtn && credits) {
+  if (soundBtn && !window.__PLATE_UI__) soundBtn.addEventListener("click", () => setSound(!audioOn));
+  if (!window.__PLATE_UI__ && creditsBtn && credits) {
     creditsBtn.addEventListener("click", () => {
       const open = credits.hidden;
       credits.hidden = !open;

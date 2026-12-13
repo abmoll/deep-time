@@ -22,14 +22,41 @@
         <a class="wordmark" href="../">DEEP TIME</a>
         <h1 id="era-title" hidden></h1>
         <button id="back" type="button" hidden>← Back to map</button>
+        <button id="walk-3d" type="button" hidden>Walk in 3D</button>
       </div>
-      <button id="sound-btn" type="button" aria-pressed="false" title="Era ambience, off until you turn it on">Sound off</button>
-      <button id="credits-btn" type="button" aria-expanded="false" aria-controls="credits">Credits</button>
-      <button id="videos-btn" type="button" aria-expanded="false" aria-controls="videos-panel">Videos</button>
+      <div class="hud-tools">
+        <button id="sound-btn" type="button" aria-pressed="false" title="Era ambience, off until you turn it on">Sound off</button>
+        <button id="credits-btn" type="button" aria-expanded="false" aria-controls="credits">Credits</button>
+        <button id="videos-btn" type="button" aria-expanded="false" aria-controls="videos-panel">Videos</button>
+      </div>
     </header>
 
     <div id="labels"></div>
     <div id="pin" hidden>you are here</div>
+
+    <div id="plate" hidden>
+      <img id="plate-back" alt="" />
+      <div id="plate-scene">
+        <img id="plate-img" alt="" />
+        <img id="plate-sky" alt="" />
+        <canvas id="plate-fx"></canvas>
+        <div id="plate-lifts"></div>
+        <svg id="plate-hot" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+      </div>
+      <div id="plate-labels"></div>
+      <div id="here-pin" hidden>you are here</div>
+    </div>
+
+    <aside id="teaser" hidden>
+      <p class="kicker"><i id="teaser-mark" aria-hidden="true"></i><span id="teaser-dates"></span></p>
+      <h2 id="teaser-name"></h2>
+      <p id="teaser-meta"></p>
+      <ul id="teaser-heads"></ul>
+      <div class="teaser-actions">
+        <button id="teaser-enter" type="button">Enter era →</button>
+        <button id="teaser-walk" type="button">Walk in 3D</button>
+      </div>
+    </aside>
 
     <article id="card" hidden aria-live="polite">
       <p class="kicker"><i id="card-mark" aria-hidden="true"></i><span id="card-date"></span><span id="card-episode" hidden>▶ Episode</span></p>
@@ -74,7 +101,8 @@
       <div class="panel-head"><strong>Credits</strong><button id="credits-close" type="button" aria-label="Close credits">×</button></div>
       <p>Ground, cliff, sand, and volcanic textures are CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: aerial_rocks_02, grass_ground, sand_01, volcanic_rock_tiles, and cracked_red_ground, by Poly Haven contributors.</p>
       <p>The Moon image is the public-domain NASA lunar map shipped with three.js examples.</p>
-      <p>Islands, landmarks, water, and the era ambience are original to this page. Ambience stays off until you turn Sound on.</p>
+      <p>The overview and the Early Civilizations close-up are original paintings made for this page. The other eras open the 3D walk.</p>
+      <p>Islands, landmarks, water, and the era ambience in the 3D walk are original to this page. Ambience stays off until you turn Sound on.</p>
     </div>
 
     <div id="loading">Entering the archipelago…</div>
@@ -90,6 +118,6 @@
       }
     </script>
     <script src="../js/timeline-data.js"></script>
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/boot.js"></script>
   </body>
 </html>
