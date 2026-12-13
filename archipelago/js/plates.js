@@ -104,70 +104,76 @@
   /* Normalized polygons, 0–1 of each plate. Tuned against a 10% grid on the paintings. */
   const WIDE = {
     src: "plates/overview-16x9.jpg",
-    alt: "Six islands in daylight: a crystal cosmos, two volcanoes, a dinosaur jungle, a savanna campfire, fields with a ziggurat, and an eco city with a rocket.",
+    alt: "Sunrise over six islands: grey spires, volcanoes, a jungle, a savanna campfire, a ziggurat, and an eco city with an observatory, a rocket, and a marina.",
     islands: {
-      Cosmos: [[0.0, 0.4], [0.04, 0.32], [0.12, 0.3], [0.2, 0.36], [0.22, 0.5], [0.14, 0.62], [0.04, 0.64], [0.0, 0.5]],
-      Earth: [[0.22, 0.38], [0.28, 0.22], [0.34, 0.18], [0.42, 0.22], [0.48, 0.34], [0.48, 0.5], [0.32, 0.52], [0.22, 0.44]],
-      Life: [[0.5, 0.3], [0.56, 0.14], [0.72, 0.12], [0.84, 0.22], [0.82, 0.4], [0.66, 0.46], [0.52, 0.38]],
-      "Hominid Era": [[0.78, 0.32], [0.86, 0.24], [0.98, 0.26], [1, 0.4], [0.94, 0.5], [0.82, 0.48], [0.76, 0.4]],
-      "Early Civilizations": [[0.5, 0.52], [0.62, 0.44], [0.86, 0.46], [0.98, 0.58], [0.96, 0.78], [0.68, 0.82], [0.5, 0.68]],
-      Modern: [[0.06, 0.58], [0.14, 0.44], [0.28, 0.4], [0.42, 0.42], [0.48, 0.56], [0.48, 0.7], [0.36, 0.88], [0.12, 0.86], [0.02, 0.68]],
+      Cosmos: [[0.0, 0.42], [0.05, 0.32], [0.16, 0.3], [0.24, 0.36], [0.26, 0.48], [0.18, 0.6], [0.06, 0.64], [0.0, 0.52]],
+      Earth: [[0.32, 0.42], [0.36, 0.22], [0.42, 0.18], [0.52, 0.26], [0.56, 0.4], [0.52, 0.54], [0.38, 0.56], [0.32, 0.46]],
+      Life: [[0.52, 0.34], [0.58, 0.18], [0.74, 0.16], [0.84, 0.26], [0.82, 0.44], [0.66, 0.5], [0.52, 0.4]],
+      "Hominid Era": [[0.78, 0.34], [0.86, 0.26], [0.98, 0.28], [1, 0.44], [0.94, 0.56], [0.82, 0.54], [0.76, 0.44]],
+      "Early Civilizations": [[0.5, 0.62], [0.62, 0.52], [0.84, 0.5], [0.98, 0.62], [0.96, 0.82], [0.66, 0.88], [0.5, 0.74]],
+      Modern: [[0.14, 0.7], [0.2, 0.6], [0.32, 0.58], [0.4, 0.62], [0.44, 0.7], [0.42, 0.8], [0.28, 0.88], [0.16, 0.84], [0.12, 0.76]],
     },
     bridges: [
-      { color: "#9aa8ff", pts: [[0.16, 0.5], [0.22, 0.46], [0.28, 0.44]] },
-      { color: "#7dffa8", pts: [[0.46, 0.4], [0.52, 0.36], [0.58, 0.34]] },
-      { color: "#e6ff70", pts: [[0.74, 0.36], [0.8, 0.36], [0.86, 0.38]] },
-      { color: "#e070ff", pts: [[0.88, 0.46], [0.82, 0.5], [0.76, 0.52]] },
-      { color: "#d070ff", pts: [[0.52, 0.64], [0.46, 0.64], [0.42, 0.66]] },
+      { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.14, 0.5], [0.24, 0.47], [0.34, 0.44]] },
+      { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.4, 0.4], [0.48, 0.37], [0.56, 0.34]] },
+      { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.68, 0.38], [0.78, 0.35], [0.87, 0.36]] },
+      { color: "#9acd32", label: "to 11,500 ya", pts: [[0.9, 0.44], [0.88, 0.54], [0.84, 0.64]] },
+      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.64, 0.66], [0.4, 0.62], [0.28, 0.68]] },
+    ],
+    landmarks: [
+      { event: "Galileo's telescope", pts: [[0.32, 0.62], [0.4, 0.61], [0.4, 0.7], [0.32, 0.71]] },
+      { event: "Moon landing", pts: [[0.39, 0.63], [0.45, 0.63], [0.45, 0.77], [0.39, 0.77]] },
     ],
     fx: {
-      nebula: [0.1, 0.36],
-      crystals: [[0.08, 0.48], [0.12, 0.42], [0.16, 0.52], [0.06, 0.56]],
-      lava: [0.32, 0.28],
-      caldera: [0.42, 0.36],
-      lavaFlow: [[0.36, 0.38], [0.38, 0.44], [0.36, 0.5]],
-      fire: [0.92, 0.4],
-      falls: [[0.58, 0.28], [0.64, 0.32]],
-      beaches: [[0.14, 0.8], [0.26, 0.86], [0.78, 0.72], [0.66, 0.4]],
-      clouds: [[0.78, 0.18], [0.9, 0.16]],
-      turbines: [[0.16, 0.78], [0.24, 0.88], [0.38, 0.88]],
-      rocket: [0.42, 0.66],
-      flyers: [[0.72, 0.1], [0.82, 0.08], [0.88, 0.12]],
+      mist: [[0.1, 0.46], [0.16, 0.4], [0.18, 0.52]],
+      lava: [0.38, 0.3],
+      caldera: [0.48, 0.38],
+      lavaFlow: [[0.42, 0.38], [0.44, 0.44], [0.42, 0.52]],
+      fire: [0.92, 0.42],
+      falls: [[0.58, 0.3], [0.64, 0.36]],
+      beaches: [[0.24, 0.84], [0.76, 0.8], [0.64, 0.46]],
+      clouds: [[0.78, 0.2], [0.9, 0.18]],
+      turbines: [[0.1, 0.76], [0.26, 0.94], [0.4, 0.9]],
+      rocket: [0.42, 0.72],
+      flyers: [[0.7, 0.14], [0.82, 0.12], [0.76, 0.18]],
       daylight: true,
       city: "Modern",
     },
   };
   const TALL = {
     src: "plates/overview-9x16.jpg",
-    alt: "Six islands in a tall daylight ocean: crystal cosmos, a smoking volcano, a jungle lagoon, a savanna campfire, a ziggurat, and an eco city with a rocket.",
+    alt: "Six islands in a tall daylight ocean with no painted bridges: grey spires, a volcano, a jungle lagoon, a savanna campfire, a ziggurat, and a small eco city with an observatory and a rocket.",
     islands: {
-      Cosmos: [[0.02, 0.16], [0.08, 0.06], [0.28, 0.04], [0.46, 0.1], [0.48, 0.22], [0.36, 0.32], [0.1, 0.32], [0.02, 0.24]],
-      Earth: [[0.48, 0.28], [0.54, 0.18], [0.64, 0.16], [0.78, 0.22], [0.88, 0.32], [0.86, 0.46], [0.62, 0.48], [0.48, 0.38]],
+      Cosmos: [[0.02, 0.16], [0.08, 0.08], [0.28, 0.06], [0.44, 0.12], [0.46, 0.22], [0.28, 0.3], [0.06, 0.28], [0.02, 0.2]],
+      Earth: [[0.5, 0.26], [0.56, 0.16], [0.66, 0.14], [0.8, 0.2], [0.9, 0.32], [0.86, 0.46], [0.62, 0.48], [0.5, 0.36]],
       Life: [[0.02, 0.38], [0.1, 0.28], [0.36, 0.26], [0.5, 0.34], [0.48, 0.56], [0.18, 0.58], [0.02, 0.48]],
       "Hominid Era": [[0.52, 0.5], [0.64, 0.42], [0.9, 0.44], [0.98, 0.56], [0.9, 0.68], [0.56, 0.64]],
-      "Early Civilizations": [[0.02, 0.64], [0.1, 0.54], [0.36, 0.52], [0.48, 0.6], [0.46, 0.78], [0.14, 0.8], [0.02, 0.72]],
-      Modern: [[0.28, 0.76], [0.42, 0.68], [0.62, 0.66], [0.8, 0.7], [0.94, 0.78], [0.96, 0.88], [0.7, 0.98], [0.32, 0.98], [0.22, 0.86]],
+      "Early Civilizations": [[0.02, 0.64], [0.1, 0.54], [0.36, 0.52], [0.48, 0.6], [0.46, 0.74], [0.16, 0.8], [0.02, 0.72]],
+      Modern: [[0.26, 0.74], [0.38, 0.68], [0.58, 0.66], [0.74, 0.68], [0.88, 0.76], [0.84, 0.88], [0.52, 0.96], [0.28, 0.92], [0.2, 0.82]],
     },
     bridges: [
-      { color: "#b7a6ff", pts: [[0.42, 0.22], [0.48, 0.24], [0.54, 0.26]] },
-      { color: "#8fd4ff", pts: [[0.58, 0.36], [0.5, 0.38], [0.42, 0.4]] },
-      { color: "#e6ff70", pts: [[0.36, 0.5], [0.46, 0.5], [0.56, 0.5]] },
-      { color: "#e070ff", pts: [[0.58, 0.6], [0.5, 0.62], [0.42, 0.64]] },
-      { color: "#d070ff", pts: [[0.32, 0.72], [0.4, 0.74], [0.48, 0.72]] },
+      { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.38, 0.2], [0.48, 0.18], [0.58, 0.22]] },
+      { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.54, 0.4], [0.5, 0.36], [0.46, 0.34]] },
+      { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.46, 0.5], [0.5, 0.48], [0.56, 0.52]] },
+      { color: "#9acd32", label: "to 11,500 ya", pts: [[0.56, 0.62], [0.5, 0.64], [0.46, 0.66]] },
+      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.36, 0.66], [0.32, 0.72], [0.28, 0.77]] },
+    ],
+    landmarks: [
+      { event: "Galileo's telescope", pts: [[0.6, 0.67], [0.73, 0.66], [0.74, 0.76], [0.6, 0.77]] },
+      { event: "Moon landing", pts: [[0.8, 0.7], [0.88, 0.7], [0.88, 0.84], [0.8, 0.84]] },
     ],
     fx: {
-      nebula: [0.24, 0.08],
-      crystals: [[0.18, 0.16], [0.28, 0.12], [0.22, 0.22], [0.34, 0.18]],
-      lava: [0.62, 0.26],
-      caldera: [0.74, 0.32],
-      lavaFlow: [[0.7, 0.3], [0.74, 0.36], [0.72, 0.44]],
+      mist: [[0.16, 0.18], [0.26, 0.14], [0.22, 0.24]],
+      lava: [0.64, 0.24],
+      caldera: [0.76, 0.32],
+      lavaFlow: [[0.7, 0.28], [0.74, 0.36], [0.72, 0.44]],
       fire: [0.74, 0.56],
       falls: [[0.14, 0.42], [0.12, 0.5]],
-      beaches: [[0.22, 0.46], [0.36, 0.94], [0.55, 0.97]],
+      beaches: [[0.2, 0.48], [0.45, 0.9]],
       clouds: [[0.72, 0.48]],
-      turbines: [[0.28, 0.92], [0.4, 0.98], [0.64, 0.98]],
-      rocket: [0.9, 0.82],
-      flyers: [[0.18, 0.32], [0.32, 0.3], [0.12, 0.48]],
+      turbines: [[0.32, 0.9], [0.5, 0.96], [0.78, 0.92]],
+      rocket: [0.84, 0.78],
+      flyers: [[0.22, 0.34], [0.34, 0.32], [0.16, 0.46]],
       daylight: true,
       city: "Modern",
     },
@@ -347,7 +353,8 @@
       spans.push(len);
       total += len;
     }
-    let d = (u % 1) * total;
+    const clamped = Math.min(1, Math.max(0, u));
+    let d = clamped * total;
     for (let i = 0; i < spans.length; i++) {
       if (d <= spans[i] || i === spans.length - 1) {
         const t = spans[i] ? d / spans[i] : 0;
@@ -363,7 +370,8 @@
     lifts.replaceChildren();
     labelLayer.replaceChildren();
   }
-  function addPoly(pts, key, label) {
+  function addPoly(pts, key, label, opts) {
+    opts = opts || {};
     const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
     poly.setAttribute("points", polyAttr(pts));
     poly.dataset.key = key;
@@ -371,14 +379,21 @@
     poly.setAttribute("tabindex", "0");
     poly.setAttribute("aria-label", label);
     poly.addEventListener("pointerenter", (event) => {
-      if (event.pointerType === "mouse" && view === "overview" && !busy) focusIsland(key, false);
-      if (event.pointerType === "mouse" && view === "detail" && !busy) previewLandmark(key);
+      if (event.pointerType !== "mouse" || busy) return;
+      if (opts.event) openLandmark(opts.event);
+      else if (view === "overview") focusIsland(key, false);
+      else if (view === "detail") previewLandmark(key);
     });
     poly.addEventListener("pointerdown", (event) => {
       poly.dataset.pointer = event.pointerType || "mouse";
     });
-    poly.addEventListener("click", () => {
+    poly.addEventListener("click", (event) => {
       if (busy) return;
+      if (opts.event) {
+        event.stopPropagation();
+        openLandmark(opts.event);
+        return;
+      }
       if (view === "overview") {
         if (hotName === key && poly.dataset.pointer !== "mouse") enterEra(key);
         else focusIsland(key, false);
@@ -401,7 +416,7 @@
     lift.style.backgroundImage = "url(\"" + spec.src + "\")";
     const box = bbox(pts);
     lift.style.transformOrigin = box.cx * 100 + "% " + box.cy * 100 + "%";
-    lift.style.setProperty("--glow", eraColor(view === "overview" ? key : hereEra));
+    lift.style.setProperty("--glow", opts.glow || eraColor(view === "overview" ? key : hereEra));
     lifts.appendChild(lift);
     return box;
   }
@@ -416,16 +431,66 @@
       lab.className = "plate-label";
       lab.dataset.key = name;
       lab.innerHTML = "<strong></strong><span></span>";
-      lab.querySelector("strong").textContent = name.toUpperCase();
+      const strong = lab.querySelector("strong");
+      strong.textContent = "";
+      const badge = document.createElement("b");
+      badge.className = "stop-num";
+      badge.textContent = String(["Cosmos", "Earth", "Life", "Hominid Era", "Early Civilizations", "Modern"].indexOf(name) + 1);
+      badge.style.background = eraColor(name);
+      strong.append(badge, document.createTextNode(" " + name.toUpperCase()));
       lab.querySelector("span").textContent = eraSpan(eraIndex(name));
       let nx = box.cx;
-      const ny = box.miny + (box.maxy - box.miny) * 0.16;
-      if (name === "Modern" && plateKey === "tall") nx += 0.02;
+      let ny = box.miny + (box.maxy - box.miny) * 0.12;
+      if (name === "Modern") {
+        nx = plateKey === "tall" ? 0.46 : 0.24;
+        ny = plateKey === "tall" ? 0.82 : 0.66;
+      }
       lab.dataset.nx = String(nx);
       lab.dataset.ny = String(ny);
       labelLayer.appendChild(lab);
     }
+    for (const mark of spec.landmarks || []) {
+      addPoly(mark.pts, mark.event, mark.event, { event: mark.event, glow: eraColor("Modern") });
+    }
     applyHotVisual();
+    renderBridgePills();
+  }
+  function renderBridgePills() {
+    labelLayer.querySelectorAll(".bridge-pill").forEach((el) => el.remove());
+    (spec.bridges || []).forEach((bridge, index) => {
+      const pill = document.createElement("div");
+      pill.className = "bridge-pill";
+      pill.dataset.index = String(index);
+      pill.textContent = bridge.label;
+      pill.style.borderColor = bridge.color;
+      pill.style.color = bridge.color;
+      labelLayer.appendChild(pill);
+    });
+  }
+  function buildTimeScale() {
+    let scale = document.getElementById("time-scale");
+    if (scale) return;
+    scale = document.createElement("div");
+    scale.id = "time-scale";
+    scale.innerHTML = "<p>Era lengths, log scale</p><div class=\"scale-bar\"></div>";
+    const parts = [
+      ["Cosmos", 9.97, "#5b6cff"],
+      ["Earth", 8.87, "#2fa3a8"],
+      ["Life", 9.58, "#4cc46a"],
+      ["Hominid", 6.59, "#ffb347"],
+      ["Early", 4.0, "#9acd32"],
+      ["Modern", 2.7, "#e06bc8"],
+    ];
+    const total = parts.reduce((sum, part) => sum + part[1], 0);
+    const bar = scale.querySelector(".scale-bar");
+    for (const part of parts) {
+      const seg = document.createElement("i");
+      seg.style.width = (part[1] / total) * 100 + "%";
+      seg.style.background = part[2];
+      seg.title = part[0];
+      bar.appendChild(seg);
+    }
+    plate.appendChild(scale);
   }
   function renderDetailHotspots() {
     clearHot();
@@ -451,8 +516,17 @@
   function focusIsland(name, pin) {
     hotName = name;
     if (pin) hereEra = name;
+    card.hidden = true;
     applyHotVisual();
     showTeaser(name);
+  }
+  function openLandmark(name) {
+    const event = DT.ev.find((row) => row.n === name);
+    if (!event) return;
+    hotName = name;
+    hideTeaser();
+    showCard(event);
+    applyHotVisual();
   }
   function showTeaser(name) {
     const events = eraEvents(name);
@@ -583,6 +657,8 @@
     card.hidden = true;
     herePin.hidden = false;
     labelLayer.hidden = false;
+    const scale = document.getElementById("time-scale");
+    if (scale) scale.hidden = false;
     hint.textContent = phone ? "Tap an island to preview it." : "Hover an island. Drag to look across the painting. Scroll to zoom.";
     renderEraBar();
   }
@@ -597,6 +673,8 @@
     walkBtn.hidden = false;
     hideTeaser();
     herePin.hidden = true;
+    const scale = document.getElementById("time-scale");
+    if (scale) scale.hidden = true;
     labelLayer.hidden = true;
     hint.textContent = "Arrows or the timeline step through this era. Walk in 3D opens the free walk.";
     renderEventBar();
@@ -741,6 +819,94 @@
     selectDetail(detailIndex + dir, true);
   }
 
+  function drawBridges(g, time, px, py) {
+    const liftPx = phone ? 5 : 7;
+    const deck = phone ? 5.5 : 7;
+    for (const bridge of spec.bridges || []) {
+      const samples = [];
+      for (let i = 0; i <= 16; i++) {
+        const u = i / 16;
+        const p = pointOn(bridge.pts, u);
+        samples.push([px(p[0]), py(p[1]) - Math.sin(u * Math.PI) * liftPx]);
+      }
+      const normals = samples.map((p, i) => {
+        const a = samples[Math.max(0, i - 1)];
+        const b = samples[Math.min(samples.length - 1, i + 1)];
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const len = Math.hypot(dx, dy) || 1;
+        return [-dy / len, dx / len];
+      });
+      const shifted = (dist, drop) => samples.map((p, i) => [p[0] + normals[i][0] * dist, p[1] + normals[i][1] * dist + drop]);
+      const trace = (pts, width, color, alpha) => {
+        g.save();
+        g.globalAlpha = alpha;
+        g.strokeStyle = color;
+        g.lineWidth = width;
+        g.lineCap = "round";
+        g.lineJoin = "round";
+        g.beginPath();
+        pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+        g.stroke();
+        g.restore();
+      };
+      const left = shifted(-deck * 0.5, 0);
+      const right = shifted(deck * 0.5, 0);
+      const ribbon = (edgeA, edgeB, color, alpha) => {
+        g.save();
+        g.globalAlpha = alpha;
+        g.fillStyle = color;
+        g.beginPath();
+        edgeA.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+        for (let i = edgeB.length - 1; i >= 0; i--) g.lineTo(edgeB[i][0], edgeB[i][1]);
+        g.closePath();
+        g.fill();
+        g.restore();
+      };
+      ribbon(left.map((p) => [p[0], p[1] + (phone ? 4 : 5)]), right.map((p) => [p[0], p[1] + (phone ? 4 : 5)]), "rgba(6, 18, 32, 0.45)", 0.65);
+      ribbon(left, right, "#e4cba8", 0.98);
+      ribbon(shifted(-deck * 0.22, 0), shifted(deck * 0.22, 0), "#a07c58", 0.96);
+      trace(left, 1.15, "rgba(52, 38, 26, 0.9)", 0.95);
+      trace(right, 1.15, "rgba(52, 38, 26, 0.9)", 0.95);
+      g.save();
+      g.strokeStyle = "rgba(62, 46, 32, 0.75)";
+      g.lineWidth = 1;
+      for (let i = 2; i < samples.length - 1; i += 4) {
+        const n = normals[i];
+        g.beginPath();
+        g.moveTo(samples[i][0] - n[0] * deck * 0.5, samples[i][1] - n[1] * deck * 0.5);
+        g.lineTo(samples[i][0] + n[0] * deck * 0.5, samples[i][1] + n[1] * deck * 0.5);
+        g.stroke();
+      }
+      g.restore();
+      trace(samples, phone ? 1.15 : 1.45, bridge.color, 0.95);
+      for (let k = 0; k < 2; k++) {
+        const u = reduced ? 0.35 + k * 0.3 : (time * 0.12 + k * 0.5) % 1;
+        const p = pointOn(bridge.pts, u);
+        const x = px(p[0]);
+        const y = py(p[1]) - Math.sin(u * Math.PI) * liftPx;
+        const ahead = pointOn(bridge.pts, Math.min(1, u + 0.08));
+        const ang = Math.atan2(py(ahead[1]) - Math.sin(Math.min(1, u + 0.08) * Math.PI) * liftPx - y, px(ahead[0]) - x);
+        g.save();
+        g.translate(x, y);
+        g.fillStyle = "#fff";
+        g.globalAlpha = 0.92;
+        g.beginPath();
+        g.arc(0, 0, phone ? 1.5 : 1.9, 0, 6.28);
+        g.fill();
+        g.rotate(ang);
+        g.strokeStyle = bridge.color;
+        g.lineWidth = 1.25;
+        g.beginPath();
+        g.moveTo(2.6, 0);
+        g.lineTo(-1.8, -2);
+        g.moveTo(2.6, 0);
+        g.lineTo(-1.8, 2);
+        g.stroke();
+        g.restore();
+      }
+    }
+  }
   function draw(time) {
     if (!fx.clientWidth || !fx.clientHeight) return;
     const w = fx.width;
@@ -766,11 +932,12 @@
         g.fillRect(0, 0, cw, ch);
       }
 
+      if (!day && spec.fx.nebula) {
       const neb = spec.fx.nebula;
       g.save();
       g.translate(px(neb[0]), py(neb[1]));
       g.rotate(time * 0.15);
-      g.strokeStyle = spec.fx.daylight ? "rgba(150, 120, 255, 0.22)" : "rgba(170, 140, 255, 0.35)";
+      g.strokeStyle = "rgba(170, 140, 255, 0.35)";
       g.lineWidth = 1.2;
       g.beginPath();
       for (let a = 0; a < 9; a += 0.15) {
@@ -786,6 +953,7 @@
       g.arc(0, 0, 5, 0, 6.28);
       g.fill();
       g.restore();
+      }
 
       const lava = spec.fx.lava;
       const pulse = 0.22 + Math.sin(time * 2.2) * 0.1;
@@ -906,18 +1074,23 @@
           g.fillRect(px(x), py(y), spec.fx.daylight ? 1.2 : 1.6, spec.fx.daylight ? 1.2 : 1.6);
         }
       }
-      for (const crystal of spec.fx.crystals || []) {
-        const pulse = 0.25 + 0.2 * Math.sin(time * 2.2 + crystal[0] * 12);
-        g.fillStyle = "rgba(186, 140, 255, " + pulse + ")";
+      for (const puff of spec.fx.mist || []) {
+        const drift = reduced ? 0 : Math.sin(time * 0.35 + puff[0] * 9) * 5;
+        const radius = phone ? 18 : 34;
+        const grd = g.createRadialGradient(px(puff[0]) + drift, py(puff[1]), 2, px(puff[0]) + drift, py(puff[1]), radius);
+        grd.addColorStop(0, "rgba(214, 218, 224, 0.32)");
+        grd.addColorStop(1, "rgba(150, 156, 164, 0)");
+        g.fillStyle = grd;
         g.beginPath();
-        g.arc(px(crystal[0]), py(crystal[1]), 2.2, 0, 6.28);
-        g.fill();
-        const orbit = time * 0.8 + crystal[1] * 10;
-        g.fillStyle = "rgba(150, 210, 255, 0.45)";
-        g.beginPath();
-        g.arc(px(crystal[0]) + Math.cos(orbit) * 6, py(crystal[1]) + Math.sin(orbit) * 3, 1.1, 0, 6.28);
+        g.arc(px(puff[0]) + drift, py(puff[1]), radius, 0, 6.28);
         g.fill();
       }
+      for (const speck of spec.fx.specks || []) {
+        const tw = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(time * 1.5 + speck[0] * 18));
+        g.fillStyle = "rgba(236, 242, 248, " + tw + ")";
+        g.fillRect(px(speck[0]), py(speck[1]), phone ? 1.3 : 1.7, phone ? 1.3 : 1.7);
+      }
+      drawBridges(g, time, px, py);
       if (spec.fx.caldera) {
         const c = spec.fx.caldera;
         const steam = 0.18 + 0.08 * Math.sin(time * 1.4);
@@ -947,6 +1120,7 @@
       g.fillStyle = "rgba(255,255,255," + a + ")";
       g.fillRect(px(star.x), py(star.y), star.s, star.s);
     }
+    if (!spec.fx || !spec.fx.daylight) {
     g.globalCompositeOperation = "lighter";
     for (const sp of sparkles) {
       const a = 0.15 + 0.45 * (0.5 + 0.5 * Math.sin(time * sp.v * 3 + sp.p));
@@ -954,15 +1128,6 @@
       g.fillStyle = "rgba(190, 220, 255, " + a + ")";
       g.fillRect(x, py(sp.y), 2.2, 1);
     }
-    for (const mote of motes) {
-      if (!reduced) mote.u = (mote.u + mote.speed * 0.016) % 1;
-      const p = pointOn(mote.bridge.pts, mote.u);
-      g.fillStyle = mote.bridge.color;
-      g.globalAlpha = 0.42;
-      g.beginPath();
-      g.arc(px(p[0]), py(p[1]), phone ? 1.15 : 1.5, 0, 6.28);
-      g.fill();
-      g.globalAlpha = 1;
     }
     g.restore();
     g.globalCompositeOperation = "source-over";
@@ -1002,6 +1167,15 @@
       const x = Math.max(70, Math.min(plate.clientWidth - 70, p.x));
       const y = Math.max(58, Math.min(plate.clientHeight - 96, p.y));
       lab.style.transform = "translate(-50%, -100%) translate(" + x + "px," + y + "px)";
+    });
+    labelLayer.querySelectorAll(".bridge-pill").forEach((pill) => {
+      pill.hidden = view !== "overview";
+      if (pill.hidden) return;
+      const bridge = spec.bridges[Number(pill.dataset.index)];
+      if (!bridge) return;
+      const mid = pointOn(bridge.pts, 0.5);
+      const p = imageToScreen(mid[0], mid[1]);
+      pill.style.transform = "translate(-50%, -140%) translate(" + p.x + "px," + p.y + "px)";
     });
     if (view === "overview" && !herePin.hidden) {
       const pts = spec.islands[hereEra];
@@ -1213,8 +1387,8 @@
   playerClose.addEventListener("click", closePlateVideo);
   playerBackdrop.addEventListener("click", closePlateVideo);
   cardPlay.addEventListener("click", () => {
-    if (!document.body.classList.contains("plate-mode") || view !== "detail") return;
-    const event = detailEvents[detailIndex];
+    if (!document.body.classList.contains("plate-mode")) return;
+    const event = view === "detail" ? detailEvents[detailIndex] : DT.ev.find((row) => row.n === cardName.textContent);
     if (event) openPlateVideo(event);
   });
   if (creditsBtn && credits) {
@@ -1254,6 +1428,15 @@
         videosPanel.hidden = true;
         videosBtn.setAttribute("aria-expanded", "false");
       } else if (view === "detail") PlateMap.back();
+      else if (view === "overview" && !card.hidden) {
+        card.hidden = true;
+        hotName = null;
+        applyHotVisual();
+      } else if (view === "overview" && !teaser.hidden) {
+        hideTeaser();
+        hotName = null;
+        applyHotVisual();
+      }
       return;
     }
     if (view !== "detail" || !player.hidden) return;
@@ -1293,6 +1476,7 @@
   window.PlateMap = PlateMap;
 
   loading.textContent = "Opening the map…";
+  buildTimeScale();
   showOverview();
   img.addEventListener("load", () => {
     loading.hidden = true;
