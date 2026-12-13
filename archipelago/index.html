@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Archipelago of Eras — Deep Time</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#03050d" />
+    <meta name="description" content="Walk the Deep Time timeline as an archipelago of eras, from the Big Bang to today." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="../icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Archipelago of Eras, a three-dimensional map of the Deep Time timeline"></canvas>
+    <div id="veil" aria-hidden="true"></div>
+
+    <header class="top">
+      <div class="brand">
+        <a class="wordmark" href="../">DEEP TIME</a>
+        <h1 id="era-title" hidden></h1>
+        <button id="back" type="button" hidden>← Back to map</button>
+      </div>
+      <button id="videos-btn" type="button" aria-expanded="false" aria-controls="videos-panel">Videos</button>
+    </header>
+
+    <div id="labels"></div>
+    <div id="pin" hidden>you are here</div>
+
+    <article id="card" hidden aria-live="polite">
+      <p class="kicker"><i id="card-mark" aria-hidden="true"></i><span id="card-date"></span></p>
+      <h2 id="card-name"></h2>
+      <p id="card-text"></p>
+      <button id="card-play" type="button" hidden>▶ Play episode</button>
+    </article>
+
+    <div id="bottom" class="bottom">
+      <div class="controls">
+        <button id="prev" type="button" aria-label="Previous event" hidden>‹</button>
+        <div id="bar" class="bar" role="group" aria-label="Timeline"></div>
+        <button id="next" type="button" aria-label="Next event" hidden>›</button>
+      </div>
+      <p id="hint"></p>
+    </div>
+
+    <div id="stick" aria-hidden="true">
+      <div id="knob"></div>
+    </div>
+
+    <div id="videos-panel" hidden role="region" aria-label="Episode videos">
+      <div class="panel-head">
+        <strong>Videos</strong>
+        <button id="videos-close" type="button" aria-label="Close video list">×</button>
+      </div>
+      <ul id="videos-list"></ul>
+    </div>
+
+    <div id="player" hidden>
+      <div id="player-backdrop" class="player-backdrop"></div>
+      <div class="player-frame" role="dialog" aria-modal="true" aria-labelledby="player-title">
+        <div class="player-head">
+          <h2 id="player-title"></h2>
+          <button id="player-close" type="button" aria-label="Close video">×</button>
+        </div>
+        <video id="player-video" controls playsinline webkit-playsinline preload="metadata"></video>
+      </div>
+    </div>
+
+    <div id="loading">Entering the archipelago…</div>
+    <div id="boot-error" hidden></div>
+    <pre id="audit" hidden></pre>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <script src="../js/timeline-data.js"></script>
+    <script src="js/markers.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/main.js"></script>
+  </body>
+</html>
