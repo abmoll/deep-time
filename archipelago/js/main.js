@@ -152,7 +152,7 @@ window.THREE = THREE;
   function eraSpan(i) {
     const eras = DT.eras;
     const start = eras[i][1];
-    if (i === eras.length - 1) return Math.round(DT.NOW - start) + " – today";
+    if (i === eras.length - 1) return Math.round(DT.NOW - start) + " CE – today";
     if (eras[i][3] != null) {
       const year = Math.round(DT.NOW - eras[i][3]);
       const a = endpoint(start);

@@ -68,7 +68,7 @@
   function eraSpan(i) {
     const eras = DT.eras;
     const start = eras[i][1];
-    if (i === eras.length - 1) return Math.round(DT.NOW - start).toLocaleString("en-US") + " years ago – today";
+    if (i === eras.length - 1) return Math.round(DT.NOW - start) + " CE – today";
     if (eras[i][3] != null) {
       const year = Math.round(DT.NOW - eras[i][3]);
       const a = endpoint(start);
@@ -129,8 +129,10 @@
       falls: [[0.62, 0.28], [0.68, 0.36]],
       beaches: [[0.02, 0.5], [0.1, 0.54], [0.12, 0.82], [0.26, 0.88], [0.74, 0.78], [0.9, 0.7], [0.62, 0.44]],
       clouds: [[0.74, 0.16], [0.9, 0.18], [0.56, 0.18]],
-      turbines: [[0.12, 0.78], [0.2, 0.9], [0.36, 0.9]],
-      rocket: [0.42, 0.64],
+      turbines: [[0.12, 0.78], [0.2, 0.9], [0.36, 0.92]],
+      rocket: [0.42, 0.62],
+      flyers: [[0.62, 0.1], [0.84, 0.08], [0.74, 0.16]],
+      daylight: true,
       city: "Modern",
     },
   };
@@ -163,6 +165,8 @@
       clouds: [[0.28, 0.36], [0.78, 0.48], [0.86, 0.16]],
       turbines: [[0.28, 0.9], [0.38, 0.97], [0.62, 0.98]],
       rocket: [0.9, 0.82],
+      flyers: [[0.55, 0.06], [0.78, 0.12], [0.18, 0.38], [0.08, 0.62]],
+      daylight: true,
       city: "Modern",
     },
   };
@@ -748,20 +752,23 @@
     const py = (ny) => ny * ch;
 
     if (view === "overview" && spec.fx) {
-      const milky = spec.fx.milky;
-      const drift = reduced ? 0 : Math.sin(time * 0.15) * cw * 0.03;
-      const grd = g.createRadialGradient(px(milky[0]) + drift, py(milky[1]), 8, px(milky[0]) + drift, py(milky[1]), cw * 0.28);
-      grd.addColorStop(0, "rgba(210, 220, 255, 0.16)");
-      grd.addColorStop(0.45, "rgba(120, 140, 220, 0.07)");
-      grd.addColorStop(1, "rgba(0,0,0,0)");
-      g.fillStyle = grd;
-      g.fillRect(0, 0, cw, ch);
+      const day = !!spec.fx.daylight;
+      if (!day && spec.fx.milky) {
+        const milky = spec.fx.milky;
+        const drift = reduced ? 0 : Math.sin(time * 0.15) * cw * 0.03;
+        const grd = g.createRadialGradient(px(milky[0]) + drift, py(milky[1]), 8, px(milky[0]) + drift, py(milky[1]), cw * 0.28);
+        grd.addColorStop(0, "rgba(210, 220, 255, 0.16)");
+        grd.addColorStop(0.45, "rgba(120, 140, 220, 0.07)");
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = grd;
+        g.fillRect(0, 0, cw, ch);
+      }
 
       const neb = spec.fx.nebula;
       g.save();
       g.translate(px(neb[0]), py(neb[1]));
       g.rotate(time * 0.15);
-      g.strokeStyle = "rgba(170, 140, 255, 0.35)";
+      g.strokeStyle = spec.fx.daylight ? "rgba(150, 120, 255, 0.22)" : "rgba(170, 140, 255, 0.35)";
       g.lineWidth = 1.2;
       g.beginPath();
       for (let a = 0; a < 9; a += 0.15) {
@@ -860,7 +867,7 @@
         g.save();
         g.translate(x, y);
         g.rotate(reduced ? 0.4 : time * 0.9 + turbine[0] * 6);
-        g.strokeStyle = "rgba(226, 236, 248, 0.55)";
+        g.strokeStyle = spec.fx.daylight ? "rgba(40, 55, 70, 0.4)" : "rgba(226, 236, 248, 0.55)";
         g.lineWidth = 1.1;
         for (let blade = 0; blade < 3; blade++) {
           const angle = blade * ((Math.PI * 2) / 3);
@@ -892,13 +899,29 @@
           if (tw < 0.35) continue;
           const x = box.minx + ((i * 37) % 100) / 100 * (box.maxx - box.minx);
           const y = box.miny + ((i * 53) % 100) / 100 * (box.maxy - box.miny);
-          g.fillStyle = "rgba(255, 214, 140, " + (0.25 + tw * 0.55) + ")";
-          g.fillRect(px(x), py(y), 1.6, 1.6);
+          const glow = spec.fx.daylight ? 0.08 + tw * 0.1 : 0.25 + tw * 0.55;
+          g.fillStyle = "rgba(255, 214, 140, " + glow + ")";
+          g.fillRect(px(x), py(y), spec.fx.daylight ? 1.2 : 1.6, spec.fx.daylight ? 1.2 : 1.6);
         }
+      }
+      for (const flyer of spec.fx.flyers || []) {
+        const travel = reduced ? flyer[0] : (flyer[0] + time * 0.015) % 1.2 - 0.08;
+        const x = px(travel);
+        const y = py(flyer[1] + Math.sin(time * 0.7 + flyer[0] * 8) * 0.012);
+        const flap = Math.sin(time * 7 + flyer[0] * 12) * 3;
+        g.save();
+        g.translate(x, y);
+        g.strokeStyle = "rgba(35, 28, 18, 0.62)";
+        g.lineWidth = 1.15;
+        g.beginPath();
+        g.moveTo(-7, flap);
+        g.quadraticCurveTo(0, -2 - Math.abs(flap), 7, flap);
+        g.stroke();
+        g.restore();
       }
     }
 
-    for (const star of stars) {
+    if (!spec.fx || !spec.fx.daylight) for (const star of stars) {
       const a = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(time * 1.7 + star.p));
       g.fillStyle = "rgba(255,255,255," + a + ")";
       g.fillRect(px(star.x), py(star.y), star.s, star.s);
