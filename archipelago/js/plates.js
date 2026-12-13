@@ -104,61 +104,65 @@
   /* Normalized polygons, 0–1 of each plate. Tuned against a 10% grid on the paintings. */
   const WIDE = {
     src: "plates/overview-16x9.jpg",
-    alt: "Six natural islands in a night ocean: a crystalline cosmos, volcanic Earth under the Moon, jungle waterfalls, a savanna campfire, fields with a ziggurat, and a harbor city with a rocket.",
+    alt: "Six islands in a night ocean: green hills under a galaxy, volcanic Earth and the Moon, jungle waterfalls, a savanna campfire, fields with a ziggurat, and a low garden city with wind turbines and a rocket.",
     islands: {
-      Cosmos: [[0.01, 0.4], [0.05, 0.24], [0.14, 0.2], [0.23, 0.3], [0.24, 0.48], [0.15, 0.58], [0.02, 0.54]],
-      Earth: [[0.23, 0.32], [0.3, 0.18], [0.34, 0.06], [0.46, 0.05], [0.49, 0.16], [0.51, 0.28], [0.5, 0.48], [0.3, 0.48], [0.22, 0.38]],
-      Life: [[0.54, 0.32], [0.58, 0.18], [0.66, 0.12], [0.76, 0.15], [0.82, 0.26], [0.8, 0.38], [0.7, 0.45], [0.58, 0.44], [0.52, 0.36]],
-      "Hominid Era": [[0.78, 0.32], [0.86, 0.2], [0.98, 0.24], [1, 0.42], [0.94, 0.52], [0.82, 0.48], [0.76, 0.38]],
-      "Early Civilizations": [[0.5, 0.56], [0.64, 0.46], [0.88, 0.48], [0.98, 0.62], [0.94, 0.84], [0.62, 0.86], [0.48, 0.7]],
-      Modern: [[0.08, 0.64], [0.16, 0.54], [0.32, 0.52], [0.46, 0.58], [0.48, 0.74], [0.34, 0.9], [0.14, 0.92], [0.04, 0.76]],
+      Cosmos: [[0.0, 0.38], [0.06, 0.28], [0.16, 0.26], [0.22, 0.34], [0.22, 0.46], [0.14, 0.56], [0.02, 0.54], [0.0, 0.44]],
+      Earth: [[0.24, 0.32], [0.3, 0.18], [0.33, 0.07], [0.43, 0.06], [0.46, 0.16], [0.48, 0.28], [0.46, 0.46], [0.3, 0.48], [0.22, 0.38]],
+      Life: [[0.52, 0.32], [0.58, 0.16], [0.7, 0.14], [0.8, 0.24], [0.78, 0.42], [0.64, 0.46], [0.52, 0.38]],
+      "Hominid Era": [[0.78, 0.34], [0.86, 0.26], [0.98, 0.28], [1, 0.42], [0.94, 0.52], [0.82, 0.5], [0.76, 0.42]],
+      "Early Civilizations": [[0.5, 0.54], [0.64, 0.46], [0.88, 0.48], [0.98, 0.6], [0.94, 0.8], [0.68, 0.84], [0.5, 0.7]],
+      Modern: [[0.04, 0.62], [0.12, 0.46], [0.28, 0.44], [0.42, 0.48], [0.48, 0.62], [0.44, 0.78], [0.28, 0.9], [0.08, 0.88], [0.02, 0.72]],
     },
     bridges: [
-      { color: "#8fd4ff", pts: [[0.2, 0.42], [0.26, 0.4], [0.3, 0.38]] },
-      { color: "#7dffa8", pts: [[0.48, 0.36], [0.54, 0.34], [0.58, 0.34]] },
-      { color: "#e6ff70", pts: [[0.76, 0.36], [0.8, 0.35], [0.85, 0.34]] },
-      { color: "#e070ff", pts: [[0.86, 0.48], [0.82, 0.52], [0.76, 0.54]] },
-      { color: "#c060ff", pts: [[0.52, 0.7], [0.48, 0.7], [0.42, 0.68]] },
+      { color: "#8fd4ff", pts: [[0.18, 0.4], [0.24, 0.38], [0.3, 0.36]] },
+      { color: "#7dffa8", pts: [[0.46, 0.36], [0.52, 0.34], [0.56, 0.34]] },
+      { color: "#e6ff70", pts: [[0.76, 0.38], [0.8, 0.36], [0.84, 0.36]] },
+      { color: "#e070ff", pts: [[0.86, 0.48], [0.8, 0.52], [0.74, 0.54]] },
+      { color: "#c060ff", pts: [[0.5, 0.66], [0.46, 0.64], [0.4, 0.62]] },
     ],
     fx: {
-      nebula: [0.1, 0.3],
-      lava: [0.38, 0.3],
-      lavaFlow: [[0.4, 0.34], [0.41, 0.4], [0.4, 0.45]],
-      fire: [0.9, 0.38],
-      milky: [0.16, 0.08],
-      falls: [[0.62, 0.26], [0.7, 0.36]],
-      beaches: [[0.16, 0.9], [0.3, 0.92], [0.72, 0.82], [0.9, 0.78], [0.36, 0.5], [0.58, 0.46]],
-      clouds: [[0.74, 0.14], [0.9, 0.16], [0.56, 0.18]],
+      nebula: [0.1, 0.32],
+      lava: [0.36, 0.28],
+      lavaFlow: [[0.38, 0.32], [0.4, 0.38], [0.38, 0.44]],
+      fire: [0.9, 0.4],
+      milky: [0.2, 0.08],
+      falls: [[0.62, 0.28], [0.68, 0.36]],
+      beaches: [[0.02, 0.5], [0.1, 0.54], [0.12, 0.82], [0.26, 0.88], [0.74, 0.78], [0.9, 0.7], [0.62, 0.44]],
+      clouds: [[0.74, 0.16], [0.9, 0.18], [0.56, 0.18]],
+      turbines: [[0.12, 0.78], [0.2, 0.9], [0.36, 0.9]],
+      rocket: [0.42, 0.64],
       city: "Modern",
     },
   };
   const TALL = {
     src: "plates/overview-9x16.jpg",
-    alt: "Six natural islands stacked in a night ocean, from the cosmos at the top to a harbor city with a rocket at the bottom.",
+    alt: "Six islands in a tall night ocean: green hills under a galaxy, a volcano and the Moon, a jungle lagoon, a savanna campfire, a ziggurat, and a garden city with a rocket.",
     islands: {
-      Cosmos: [[0.04, 0.22], [0.1, 0.12], [0.3, 0.11], [0.42, 0.18], [0.42, 0.32], [0.16, 0.34], [0.04, 0.28]],
-      Earth: [[0.52, 0.26], [0.64, 0.14], [0.72, 0.08], [0.86, 0.1], [0.92, 0.22], [0.94, 0.38], [0.74, 0.42], [0.54, 0.34]],
-      Life: [[0.02, 0.4], [0.08, 0.28], [0.32, 0.28], [0.5, 0.36], [0.5, 0.54], [0.22, 0.58], [0.02, 0.5]],
-      "Hominid Era": [[0.52, 0.48], [0.64, 0.42], [0.9, 0.44], [0.99, 0.56], [0.9, 0.68], [0.56, 0.64]],
-      "Early Civilizations": [[0.02, 0.62], [0.1, 0.52], [0.38, 0.52], [0.5, 0.62], [0.48, 0.82], [0.14, 0.86], [0.02, 0.74]],
-      Modern: [[0.42, 0.72], [0.56, 0.64], [0.8, 0.66], [0.94, 0.76], [0.92, 0.96], [0.56, 0.99], [0.4, 0.86]],
+      Cosmos: [[0.02, 0.2], [0.08, 0.1], [0.24, 0.08], [0.42, 0.14], [0.46, 0.24], [0.4, 0.34], [0.14, 0.36], [0.02, 0.28]],
+      Earth: [[0.52, 0.28], [0.62, 0.16], [0.68, 0.08], [0.82, 0.08], [0.88, 0.18], [0.94, 0.3], [0.88, 0.44], [0.62, 0.44], [0.52, 0.34]],
+      Life: [[0.02, 0.42], [0.1, 0.3], [0.34, 0.28], [0.5, 0.36], [0.48, 0.56], [0.2, 0.58], [0.02, 0.5]],
+      "Hominid Era": [[0.52, 0.52], [0.64, 0.44], [0.9, 0.46], [0.98, 0.56], [0.9, 0.68], [0.58, 0.64]],
+      "Early Civilizations": [[0.02, 0.64], [0.1, 0.56], [0.36, 0.54], [0.48, 0.62], [0.46, 0.8], [0.14, 0.82], [0.02, 0.72]],
+      Modern: [[0.18, 0.74], [0.32, 0.66], [0.62, 0.66], [0.9, 0.72], [0.96, 0.84], [0.72, 0.98], [0.28, 0.98], [0.16, 0.84]],
     },
     bridges: [
-      { color: "#8fd4ff", pts: [[0.4, 0.26], [0.48, 0.28], [0.56, 0.3]] },
-      { color: "#7ecbff", pts: [[0.58, 0.38], [0.5, 0.4], [0.42, 0.42]] },
-      { color: "#7dffa8", pts: [[0.42, 0.52], [0.5, 0.52], [0.58, 0.52]] },
-      { color: "#e6ff70", pts: [[0.56, 0.64], [0.48, 0.66], [0.4, 0.68]] },
-      { color: "#e070ff", pts: [[0.4, 0.78], [0.48, 0.78], [0.54, 0.76]] },
+      { color: "#7dffa8", pts: [[0.4, 0.24], [0.48, 0.26], [0.56, 0.28]] },
+      { color: "#8fd4ff", pts: [[0.58, 0.36], [0.5, 0.38], [0.42, 0.4]] },
+      { color: "#e6ff70", pts: [[0.4, 0.5], [0.52, 0.5], [0.62, 0.5]] },
+      { color: "#e070ff", pts: [[0.58, 0.62], [0.48, 0.64], [0.38, 0.66]] },
+      { color: "#9ecbff", pts: [[0.34, 0.74], [0.42, 0.76], [0.5, 0.74]] },
     ],
     fx: {
-      nebula: [0.22, 0.18],
-      lava: [0.74, 0.32],
-      lavaFlow: [[0.78, 0.36], [0.8, 0.42], [0.78, 0.48]],
-      fire: [0.74, 0.54],
-      milky: [0.55, 0.06],
-      falls: [[0.38, 0.4], [0.42, 0.46]],
-      beaches: [[0.22, 0.5], [0.28, 0.8], [0.64, 0.62], [0.7, 0.92]],
-      clouds: [[0.16, 0.32], [0.55, 0.4], [0.7, 0.48]],
+      nebula: [0.22, 0.08],
+      lava: [0.76, 0.3],
+      lavaFlow: [[0.76, 0.32], [0.78, 0.38], [0.74, 0.42]],
+      fire: [0.74, 0.56],
+      milky: [0.55, 0.04],
+      falls: [[0.16, 0.42], [0.14, 0.5]],
+      beaches: [[0.08, 0.3], [0.22, 0.48], [0.32, 0.94], [0.55, 0.97]],
+      clouds: [[0.28, 0.36], [0.78, 0.48], [0.86, 0.16]],
+      turbines: [[0.28, 0.9], [0.38, 0.97], [0.62, 0.98]],
+      rocket: [0.9, 0.82],
       city: "Modern",
     },
   };
@@ -203,7 +207,7 @@
   let videoHold = false;
 
   function plateForViewport() {
-    return innerWidth < innerHeight ? TALL : WIDE;
+    return innerWidth <= 720 ? TALL : WIDE;
   }
   function fitBox() {
     const iw = img.naturalWidth || 1280;
@@ -410,7 +414,7 @@
       lab.querySelector("span").textContent = eraSpan(eraIndex(name));
       let nx = box.cx;
       const ny = box.miny + (box.maxy - box.miny) * 0.16;
-      if (name === "Modern") nx += plateKey === "tall" ? 0.04 : 0.07;
+      if (name === "Modern" && plateKey === "tall") nx += 0.02;
       lab.dataset.nx = String(nx);
       lab.dataset.ny = String(ny);
       labelLayer.appendChild(lab);
@@ -848,6 +852,36 @@
         g.fillStyle = "rgba(255,255,255,0.85)";
         g.fillRect(x - 6 + Math.sin(time * 2 + beach[1]) * 4, y - 1, 3, 1.4);
         g.globalAlpha = 1;
+      }
+
+      for (const turbine of spec.fx.turbines || []) {
+        const x = px(turbine[0]);
+        const y = py(turbine[1]);
+        g.save();
+        g.translate(x, y);
+        g.rotate(reduced ? 0.4 : time * 0.9 + turbine[0] * 6);
+        g.strokeStyle = "rgba(226, 236, 248, 0.55)";
+        g.lineWidth = 1.1;
+        for (let blade = 0; blade < 3; blade++) {
+          const angle = blade * ((Math.PI * 2) / 3);
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(Math.cos(angle) * 8, Math.sin(angle) * 8);
+          g.stroke();
+        }
+        g.restore();
+      }
+      if (spec.fx.rocket) {
+        const rocket = spec.fx.rocket;
+        const burn = 0.35 + Math.sin(time * 2.4) * 0.12;
+        const rg = g.createRadialGradient(px(rocket[0]), py(rocket[1]), 2, px(rocket[0]), py(rocket[1]), 26);
+        rg.addColorStop(0, "rgba(255, 226, 170, " + burn + ")");
+        rg.addColorStop(0.45, "rgba(255, 140, 60, " + burn * 0.45 + ")");
+        rg.addColorStop(1, "rgba(255, 80, 20, 0)");
+        g.fillStyle = rg;
+        g.beginPath();
+        g.arc(px(rocket[0]), py(rocket[1]), 26, 0, 6.28);
+        g.fill();
       }
 
       const cityPts = spec.islands[spec.fx.city];
