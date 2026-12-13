@@ -162,6 +162,12 @@ button:focus-visible, a:focus-visible {
   color: var(--muted);
   font: 12px/1.3 system-ui;
 }
+#card-episode {
+  margin-left: auto;
+  color: #ffe3a3;
+  font: 600 11px/1 system-ui;
+  letter-spacing: 0.08em;
+}
 #card-mark {
   width: 9px;
   height: 9px;
@@ -415,8 +421,8 @@ body.show-stick.island #card { bottom: calc(148px + env(safe-area-inset-bottom))
   #era-title { font-size: 15px; }
   #card h2 { font-size: 22px; }
   #card-text { font-size: 14px; }
-  .era-label strong { font-size: 12px; letter-spacing: 0.1em; }
-  .era-label span { font-size: 10px; }
+  .era-label strong { font-size: 11px; letter-spacing: 0.08em; }
+  .era-label span { font-size: 9px; }
   .era-btn { min-width: 48px; font-size: 10px; }
   .player-frame { margin-top: 8vh; }
 }

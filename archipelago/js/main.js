@@ -9,6 +9,7 @@
   const cardDate = document.getElementById("card-date");
   const cardText = document.getElementById("card-text");
   const cardPlay = document.getElementById("card-play");
+  const cardEpisode = document.getElementById("card-episode");
   const cardMark = document.getElementById("card-mark");
   const eraTitle = document.getElementById("era-title");
   const backBtn = document.getElementById("back");
@@ -77,8 +78,8 @@
   let yaw = 0.4;
   let pitchAngle = 0.48;
   let followDist = coarseQuery.matches ? 13 : 12;
-  let overviewYaw = 0.42;
-  let overviewPitch = 0.36;
+  let overviewYaw = 0.18;
+  let overviewPitch = 0.5;
   let overviewDist = 220;
   let idle = 0;
   let guide = null;
@@ -250,8 +251,10 @@
       cardPlay.dataset.vtt = vtt;
       cardPlay.setAttribute("aria-label", "Play video: " + event.n);
       cardPlay.textContent = "▶ Play episode";
+      cardEpisode.hidden = false;
     } else {
       cardPlay.hidden = true;
+      cardEpisode.hidden = true;
       delete cardPlay.dataset.src;
       delete cardPlay.dataset.vtt;
     }
@@ -377,7 +380,7 @@
     const fz = Math.cos(yaw);
     const back = followDist * Math.cos(pitchAngle);
     outPos.set(pos.x - fx * back, pos.y + 1.5 + Math.sin(pitchAngle) * followDist * 0.9, pos.z - fz * back);
-    outLook.set(pos.x + fx * 1.15, pos.y + 1.35, pos.z + fz * 1.15);
+    outLook.set(pos.x + fx * 5.2, pos.y + 1.15, pos.z + fz * 5.2);
   }
   function applyFollow() {
     const pos = new THREE.Vector3();
@@ -415,7 +418,8 @@
     const endYaw = approachYaw(stop);
     const prevYaw = yaw;
     yaw = endYaw;
-    pitchAngle = 0.46;
+    pitchAngle = 0.3;
+    followDist = coarseQuery.matches ? 14 : 13;
     const destPos = new THREE.Vector3();
     const destLook = new THREE.Vector3();
     writeFollow(stop.position, destPos, destLook);
@@ -444,7 +448,7 @@
     const done = flight.done;
     const stop = flight.stop;
     yaw = flight.endYaw;
-    pitchAngle = 0.46;
+    pitchAngle = 0.3;
     mode = "island";
     currentEra = stop.era;
     world.traveler.position.copy(stop.position);
@@ -595,23 +599,53 @@
       return;
     }
     el.hidden = false;
-    const x = (v.x * 0.5 + 0.5) * canvas.clientWidth;
-    const y = (-v.y * 0.5 + 0.5) * canvas.clientHeight + (extraY || 0);
+    let x = (v.x * 0.5 + 0.5) * canvas.clientWidth;
+    let y = (-v.y * 0.5 + 0.5) * canvas.clientHeight + (extraY || 0);
+    x = Math.max(64, Math.min(canvas.clientWidth - 64, x));
+    y = Math.max(28, Math.min(canvas.clientHeight - 88, y));
     el.style.transform = "translate(-50%, -100%) translate(" + x + "px, " + y + "px)";
   }
   function layoutOverlays() {
     const showLabels = mode === "overview" || mode === "fly";
+    if (!showLabels) {
+      eraLabels.forEach((lab) => {
+        lab.hidden = true;
+      });
+      pin.hidden = true;
+      return;
+    }
+    const spots = [];
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
     for (const lab of eraLabels) {
-      if (!showLabels) {
+      const projected = new THREE.Vector3(lab.island.cx, world.SURFACE + lab.island.rockR * 0.08, lab.island.cz).project(camera);
+      if (projected.z > 1) {
         lab.hidden = true;
         continue;
       }
-      const lift = lab.island.index % 2 === 0 ? -8 : -42;
-      project(new THREE.Vector3(lab.island.cx, world.SURFACE + 6, lab.island.cz), lab, lift);
+      lab.hidden = false;
+      const bw = lab.offsetWidth || 140;
+      const bh = lab.offsetHeight || 34;
+      let x = (projected.x * 0.5 + 0.5) * w;
+      let y = (-projected.y * 0.5 + 0.5) * h - 6;
+      for (let guard = 0; guard < 10; guard++) {
+        let hit = false;
+        for (const spot of spots) {
+          if (Math.abs(x - spot.x) < (bw + spot.w) * 0.48 && Math.abs(y - spot.y) < (bh + spot.h) * 0.55) {
+            y = spot.y - bh - 8;
+            hit = true;
+          }
+        }
+        if (!hit) break;
+      }
+      x = Math.max(bw * 0.5 + 6, Math.min(w - bw * 0.5 - 6, x));
+      y = Math.max(bh + 36, Math.min(h - 78, y));
+      lab.style.transform = "translate(-50%, -100%) translate(" + x + "px, " + y + "px)";
+      spots.push({ x, y, w: bw, h: bh });
     }
     if (mode === "overview" && here) {
       pin.hidden = false;
-      project(new THREE.Vector3(here.position.x, world.SURFACE + 2.4, here.position.z), pin, 18);
+      project(new THREE.Vector3(here.position.x, world.SURFACE + 1.2, here.position.z), pin, 46);
     } else pin.hidden = true;
   }
 
@@ -714,8 +748,8 @@
     for (const stop of world.stops) {
       const d = Math.hypot(stop.position.x - world.traveler.position.x, stop.position.z - world.traveler.position.z);
       const proximity = THREE.MathUtils.clamp(1 - d / 22, 0, 1);
-      let scale = mode === "overview" ? 1 : 0.82 + proximity * 0.36;
-      if (stop === selected && mode !== "overview") scale = Math.max(scale, 1.24);
+      let scale = mode === "overview" ? 0.92 : 1.05 + proximity * 0.28;
+      if (stop === selected && mode !== "overview") scale = Math.max(scale, 1.5);
       stop.marker.scale.setScalar(THREE.MathUtils.damp(stop.marker.scale.x, scale, 5, dt));
       const ring = stop.marker.userData.selectRing;
       if (ring && ring.visible) {
@@ -768,7 +802,7 @@
     drag.moved += Math.abs(dx) + Math.abs(dy);
     if (mode === "overview") {
       overviewYaw = drag.oYaw - (event.clientX - drag.x) * 0.004;
-      overviewPitch = THREE.MathUtils.clamp(drag.oPitch - (event.clientY - drag.y) * 0.0025, 0.32, 0.78);
+      overviewPitch = THREE.MathUtils.clamp(drag.oPitch - (event.clientY - drag.y) * 0.0025, 0.16, 0.62);
     } else if (mode === "island" || mode === "fly") {
       yaw = drag.yaw - (event.clientX - drag.x) * 0.005;
       pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * 0.0035, 0.08, 1.12);
@@ -976,7 +1010,6 @@
         const src = cardPlay.dataset.src;
         const vtt = cardPlay.dataset.vtt;
         if (src !== mediaURL(rel, ".mp4")) errors.push("Play src mismatch for " + stop.event.n);
-        if (!stop.marker.userData.beacon) errors.push("No play badge for " + stop.event.n);
         openVideo(stop.event);
         const source = video.querySelector("source");
         const track = video.querySelector("track");
@@ -992,9 +1025,14 @@
 
       let dx = stop.position.x - stop.era.cx;
       let dz = stop.position.z - stop.era.cz;
-      const len = Math.hypot(dx, dz) || 1;
-      dx /= len;
-      dz /= len;
+      const len = Math.hypot(dx, dz);
+      if (len < 1.2) {
+        dx = 1;
+        dz = 0;
+      } else {
+        dx /= len;
+        dz /= len;
+      }
       let px = stop.position.x - dx * 4.2;
       let pz = stop.position.z - dz * 4.2;
       let minD = Infinity;

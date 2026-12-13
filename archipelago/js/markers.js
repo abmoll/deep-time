@@ -708,17 +708,9 @@
     addPart(group, q("cyl", [0.5, 0.64, 0.28, 8], 0, 0.14, 0, "#2c3038", 0.02));
 
     if (invention) {
-      const diamond = addPart(group, q("oct", [0.4], 0, 3.15, 0, shade(color, 0.25), 0.55));
+      const diamond = addPart(group, q("oct", [0.22], 0.55, 0.55, 0.15, shade(color, 0.15), 0.45));
       diamond.rotation.y = Math.PI / 4;
-      const wire = new THREE.Mesh(geo("oct", [0.48]), new THREE.MeshBasicMaterial({ color: tint(color, 0.55), wireframe: true }));
-      wire.position.y = 3.15;
-      wire.rotation.y = Math.PI / 4;
-      group.add(wire);
       group.userData.emblem = diamond;
-    } else {
-      const ring = addPart(group, q("torus", [0.36, 0.07, 8, 22], 0, 3.05, 0, color, 0.75, H, 0, 0));
-      addPart(group, q("sphere", [0.12, 12, 10], 0, 3.05, 0, "#ffffff", 0.9));
-      group.userData.emblem = ring;
     }
 
     const ring = new THREE.Mesh(
@@ -730,21 +722,6 @@
     ring.visible = false;
     group.add(ring);
     group.userData.selectRing = ring;
-
-    if (hasVideo) {
-      playBadgeTexture();
-      const sprite = new THREE.Sprite(playMaterial);
-      sprite.position.y = 4.25;
-      sprite.scale.set(1.35, 1.35, 1);
-      sprite.userData.beacon = true;
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.045, 0.2, 3.4, 6, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xfff6dc, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })
-      );
-      beam.position.y = 2.4;
-      group.add(sprite, beam);
-      group.userData.beacon = sprite;
-    }
 
     const hit = new THREE.Mesh(
       new THREE.SphereGeometry(2.05, 8, 6),
