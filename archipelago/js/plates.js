@@ -1014,11 +1014,6 @@
           g.fillRect(x - hw, beamY, hw * 2, drop);
           g.fillStyle = "rgba(20, 16, 14, 0.35)";
           g.fillRect(x - hw * 0.7, p.y + 1, hw * 1.4, phone ? 4 : 5);
-          g.strokeStyle = "rgba(210, 224, 232, 0.4)";
-          g.lineWidth = 1;
-          g.beginPath();
-          g.ellipse(x, p.y + 1, hw * 2.2, 1.4, 0, 0, 6.28);
-          g.stroke();
         });
       });
 
