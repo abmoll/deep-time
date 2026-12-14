@@ -548,31 +548,6 @@
     }
     applyHotVisual();
   }
-  function buildTimeScale() {
-    let scale = document.getElementById("time-scale");
-    if (scale) return;
-    scale = document.createElement("div");
-    scale.id = "time-scale";
-    scale.innerHTML = "<p>Era lengths, log scale</p><div class=\"scale-bar\"></div>";
-    const parts = [
-      ["Cosmos", 9.97, "#5b6cff"],
-      ["Earth", 8.87, "#2fa3a8"],
-      ["Life", 9.58, "#4cc46a"],
-      ["Hominid", 6.59, "#ffb347"],
-      ["Early", 4.0, "#9acd32"],
-      ["Modern", 2.7, "#e06bc8"],
-    ];
-    const total = parts.reduce((sum, part) => sum + part[1], 0);
-    const bar = scale.querySelector(".scale-bar");
-    for (const part of parts) {
-      const seg = document.createElement("i");
-      seg.style.width = (part[1] / total) * 100 + "%";
-      seg.style.background = part[2];
-      seg.title = part[0];
-      bar.appendChild(seg);
-    }
-    plate.appendChild(scale);
-  }
   function pinPoint(name, index) {
     const known = CIV.pins && CIV.pins[name];
     if (known) return known;
@@ -741,23 +716,6 @@
       bar.appendChild(btn);
     });
   }
-  function renderEraBar() {
-    bar.className = "bar eras";
-    bar.setAttribute("aria-label", "Eras");
-    bar.replaceChildren();
-    DT.eras.forEach((row, i) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "era-btn";
-      btn.innerHTML = "<i></i><span></span>";
-      btn.querySelector("i").style.background = row[2];
-      btn.querySelector("span").textContent = eraLabel(row[0]);
-      btn.setAttribute("aria-label", "Open " + eraLabel(row[0]));
-      if (row[0] === hereEra) btn.setAttribute("aria-current", "true");
-      btn.addEventListener("click", () => enterEra(row[0]));
-      bar.appendChild(btn);
-    });
-  }
   function chromeOverview() {
     document.body.classList.add("plate-mode");
     document.body.classList.remove("view-3d");
@@ -769,10 +727,9 @@
     card.hidden = true;
     herePin.hidden = false;
     labelLayer.hidden = false;
-    const scale = document.getElementById("time-scale");
-    if (scale) scale.hidden = false;
+    bar.hidden = true;
+    bar.replaceChildren();
     hint.textContent = phone ? "Tap an island to preview it." : "Hover an island. Drag to look across the painting. Scroll to zoom.";
-    renderEraBar();
   }
   function chromeDetail() {
     document.body.classList.add("plate-mode");
@@ -785,8 +742,7 @@
     walkBtn.hidden = false;
     hideTeaser();
     herePin.hidden = true;
-    const scale = document.getElementById("time-scale");
-    if (scale) scale.hidden = true;
+    bar.hidden = false;
     labelLayer.hidden = false;
     hint.textContent = phone ? "Tap a marker. Back to map returns to the islands." : "Click a marker for its story. Esc or Back to map returns to the islands.";
     renderEventBar();
@@ -1636,10 +1592,8 @@
 
   if (!new URLSearchParams(location.search).has("audit")) {
     loading.textContent = "Opening the map…";
-    buildTimeScale();
     showOverview();
   } else {
-    buildTimeScale();
     loading.hidden = true;
   }
   img.addEventListener("load", () => {
