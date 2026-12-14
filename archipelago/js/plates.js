@@ -42,6 +42,11 @@
   const credits = document.getElementById("credits");
   const creditsClose = document.getElementById("credits-close");
   const g = fx.getContext("2d", { alpha: true });
+  const photo = document.createElement("canvas");
+  photo.id = "plate-photo";
+  photo.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden;";
+  scene.insertBefore(photo, sky);
+  const photoG = photo.getContext("2d", { alpha: false });
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const phone = matchMedia("(pointer: coarse)").matches || innerWidth < 800;
 
@@ -109,6 +114,7 @@
   /* Normalized polygons, 0–1 of each plate. Tuned against a 10% grid on the paintings. */
   const WIDE = {
     src: "plates/overview-16x9.jpg",
+    hi: "plates/overview-16x9.webp",
     alt: "Sunrise over six islands: grey spires, volcanoes, a jungle, a savanna campfire, a ziggurat, and a learning village with an observatory, one rocket, and a glowing library.",
     islands: {
       Cosmos: [[0.0, 0.42], [0.05, 0.32], [0.16, 0.3], [0.24, 0.36], [0.26, 0.48], [0.18, 0.6], [0.06, 0.64], [0.0, 0.52]],
@@ -148,6 +154,7 @@
   };
   const TALL = {
     src: "plates/overview-9x16.jpg",
+    hi: "plates/overview-9x16.webp",
     alt: "Six islands in a tall sunrise ocean: grey spires, a volcano, a jungle lagoon, a savanna campfire, a ziggurat, and a learning village with an observatory, one rocket, and a glowing library.",
     islands: {
       Cosmos: [[0.02, 0.24], [0.06, 0.18], [0.2, 0.16], [0.36, 0.17], [0.48, 0.24], [0.44, 0.32], [0.24, 0.35], [0.06, 0.33], [0.02, 0.27]],
@@ -243,6 +250,12 @@
   let parallax = { x: 0, y: 0 };
   let look = { x: 0, y: 0 };
   let userZoom = 1;
+  let pan = { x: 0, y: 0 };
+  let dragged = false;
+  let sharp = null;
+  let hiToken = 0;
+  const ZOOM_MIN = 0.92;
+  const ZOOM_MAX = 4;
   let mask = null;
   let stars = [];
   let sparkles = [];
@@ -273,12 +286,79 @@
     scene.style.top = box.y + "px";
     scene.style.width = box.w + "px";
     scene.style.height = box.h + "px";
-    const dpr = Math.min(window.devicePixelRatio || 1, phone ? 1.25 : 1.5);
-    const pw = Math.max(2, Math.round(box.w * dpr));
-    const ph = Math.max(2, Math.round(box.h * dpr));
+    syncBuffers();
+  }
+  function zoomCap() {
+    return view === "overview" ? ZOOM_MAX : 1.35;
+  }
+  function clampPan(x, y, s) {
+    const box = fitBox();
+    const w = box.w;
+    const h = box.h;
+    const vw = plate.clientWidth || innerWidth;
+    const vh = plate.clientHeight || innerHeight;
+    const ox = 0.5 * w;
+    const oy = 0.5 * h;
+    let minX = vw - w * s - box.x - ox * (1 - s);
+    let maxX = -box.x - ox * (1 - s);
+    let minY = vh - h * s - box.y - oy * (1 - s);
+    let maxY = -box.y - oy * (1 - s);
+    if (minX > maxX) {
+      const c = (minX + maxX) / 2;
+      minX = maxX = c;
+    }
+    if (minY > maxY) {
+      const c = (minY + maxY) / 2;
+      minY = maxY = c;
+    }
+    if (s < 1.2) {
+      minX = Math.min(minX, -28);
+      maxX = Math.max(maxX, 28);
+      minY = Math.min(minY, -20);
+      maxY = Math.max(maxY, 20);
+    }
+    return {
+      x: Math.min(maxX, Math.max(minX, x)),
+      y: Math.min(maxY, Math.max(minY, y)),
+    };
+  }
+  function syncBuffers() {
+    const box = fitBox();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const zoomQ = Math.max(1, Math.round(Math.max(1, cam.s) * 4) / 4);
+    const source = sharp && sharp.complete && sharp.naturalWidth ? sharp : img;
+    const nw = source.naturalWidth || box.w;
+    const nh = source.naturalHeight || box.h;
+    let pw = Math.max(2, Math.round(box.w * dpr * zoomQ));
+    let ph = Math.max(2, Math.round(box.h * dpr * zoomQ));
+    const cap = Math.min(1, nw / pw, nh / ph);
+    if (cap < 1) {
+      pw = Math.max(2, Math.round(pw * cap));
+      ph = Math.max(2, Math.round(ph * cap));
+    }
     if (fx.width !== pw || fx.height !== ph) {
       fx.width = pw;
       fx.height = ph;
+    }
+    const useSharp = view === "overview" && zoomQ * dpr > 1.2 && pw > box.w * 1.15 && source.complete;
+    if (useSharp) {
+      lifts.querySelectorAll(".island-lift.hot").forEach((el) => el.classList.remove("hot"));
+      const srcId = source.src || "";
+      if (photo.width !== pw || photo.height !== ph || photo.dataset.src !== srcId) {
+        photo.width = pw;
+        photo.height = ph;
+        photo.dataset.src = srcId;
+        photoG.imageSmoothingEnabled = true;
+        photoG.imageSmoothingQuality = "high";
+        photoG.drawImage(source, 0, 0, pw, ph);
+      }
+      photo.style.visibility = "visible";
+      img.style.visibility = "hidden";
+      sky.style.visibility = "hidden";
+    } else if (photo.style.visibility !== "hidden") {
+      photo.style.visibility = "hidden";
+      img.style.visibility = "visible";
+      sky.style.visibility = "visible";
     }
   }
   function applyCam() {
@@ -457,7 +537,7 @@
       poly.dataset.pointer = event.pointerType || "mouse";
     });
     poly.addEventListener("click", (event) => {
-      if (busy) return;
+      if (busy || dragged) return;
       if (opts.event) {
         event.stopPropagation();
         openLandmark(opts.event);
@@ -793,11 +873,37 @@
     renderEventBar();
   }
 
+  function upgradeHi(next, token) {
+    if (!next.hi) return;
+    const el = new Image();
+    el.onload = () => {
+      if (token !== hiToken || spec !== next) return;
+      sharp = el;
+      img.src = next.hi;
+      sky.src = next.hi;
+      back.src = next.hi;
+      lifts.querySelectorAll(".island-lift").forEach((lift) => {
+        lift.style.backgroundImage = "url(\"" + next.hi + "\")";
+      });
+      photo.dataset.src = "";
+      syncBuffers();
+    };
+    el.onerror = () => {};
+    el.src = next.hi;
+  }
   async function useSpec(next, hotspotMode) {
-    const same = spec === next && img.getAttribute("src") === next.src && img.complete;
+    const showing = img.getAttribute("src") || "";
+    const same = spec === next && img.complete && (showing === next.src || showing === next.hi);
     spec = next;
     if (!same) {
+      const token = ++hiToken;
+      sharp = null;
+      photo.dataset.src = "";
+      photo.style.visibility = "hidden";
+      img.style.visibility = "visible";
+      sky.style.visibility = "visible";
       const el = await loadImage(next.src);
+      if (token !== hiToken) return;
       img.src = next.src;
       sky.src = next.src;
       back.src = next.src;
@@ -806,6 +912,7 @@
       mask = buildMask(el);
       layoutScene();
       loading.hidden = true;
+      upgradeHi(next, token);
     }
     if (hotspotMode === "detail") renderDetailHotspots();
     else renderOverviewHotspots();
@@ -818,10 +925,18 @@
     goal.s = breathe * userZoom;
     goal.ox = 0.5;
     goal.oy = 0.5;
-    goal.x = parallax.x + look.x;
-    goal.y = parallax.y + look.y;
     look.x = damp(look.x, 0, 1.4, 0.016);
     look.y = damp(look.y, 0, 1.4, 0.016);
+    if (userZoom <= 1.001) {
+      pan.x = damp(pan.x, 0, 3, 0.016);
+      pan.y = damp(pan.y, 0, 3, 0.016);
+    }
+    const held = clampPan(pan.x, pan.y, breathe * userZoom);
+    pan.x = held.x;
+    pan.y = held.y;
+    const placed = clampPan(pan.x + parallax.x + look.x, pan.y + parallax.y + look.y, breathe * userZoom);
+    goal.x = placed.x;
+    goal.y = placed.y;
   }
   function setZoomGoal(nx, ny, scale) {
     goal.ox = nx;
@@ -1422,6 +1537,7 @@
     cam.ox = damp(cam.ox, goal.ox, k, dt);
     cam.oy = damp(cam.oy, goal.oy, k, dt);
     applyCam();
+    if (view === "overview") syncBuffers();
     if (pose === "zoom" && Math.abs(cam.s - goal.s) < 0.02 && Math.hypot(cam.x - goal.x, cam.y - goal.y) < 8) {
       pose = "hold";
       if (poseDone) {
@@ -1436,8 +1552,8 @@
     labelLayer.querySelectorAll(".plate-label").forEach((lab) => {
       const p = imageToScreen(Number(lab.dataset.nx), Number(lab.dataset.ny));
       const half = lab.offsetWidth / 2 + 8;
-      const x = Math.max(half, Math.min(plate.clientWidth - half, p.x));
-      const y = Math.max(58, Math.min(plate.clientHeight - 96, p.y));
+      const x = userZoom > 1.2 ? p.x : Math.max(half, Math.min(plate.clientWidth - half, p.x));
+      const y = userZoom > 1.2 ? p.y : Math.max(58, Math.min(plate.clientHeight - 96, p.y));
       lab.style.transform = "translate(-50%, -100%) translate(" + x + "px," + y + "px)";
     });
     labelLayer.querySelectorAll(".bridge-pill").forEach((pill) => {
@@ -1484,9 +1600,36 @@
     });
   }
 
+  function zoomAt(screenX, screenY, factor) {
+    const cap = zoomCap();
+    const next = Math.max(ZOOM_MIN, Math.min(cap, userZoom * factor));
+    if (view !== "overview" || next === userZoom) {
+      userZoom = next;
+      return;
+    }
+    const w = scene.offsetWidth || 1;
+    const h = scene.offsetHeight || 1;
+    const s1 = cam.s || 1;
+    const s2 = (reduced ? 1.02 : 1.03) * next;
+    const ox = (cam.ox || 0.5) * w;
+    const oy = (cam.oy || 0.5) * h;
+    const left = scene.offsetLeft;
+    const top = scene.offsetTop;
+    const localX = (screenX - left - cam.x - ox) / s1;
+    const localY = (screenY - top - cam.y - oy) / s1;
+    const camX2 = screenX - left - ox - localX * s2;
+    const camY2 = screenY - top - oy - localY * s2;
+    const c = clampPan(camX2 - look.x - parallax.x, camY2 - look.y - parallax.y, s2);
+    pan.x = c.x;
+    pan.y = c.y;
+    userZoom = next;
+  }
   function onPointer(event) {
-    if (event.target.closest && event.target.closest("polygon, button, a, #teaser, #card")) return;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    dragged = false;
+    const zoomed = view === "overview" && userZoom > 1.12;
+    const blocked = event.target.closest && event.target.closest(zoomed ? "button, a, #teaser, #card" : "polygon, button, a, #teaser, #card");
+    if (blocked) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: 0 });
     if (pointers.size === 2) {
       const pts = [...pointers.values()];
       pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -1512,13 +1655,19 @@
     const dy = event.clientY - prev.y;
     prev.x = event.clientX;
     prev.y = event.clientY;
+    prev.moved += Math.abs(dx) + Math.abs(dy);
+    if (prev.moved > 5) dragged = true;
     if (pointers.size >= 2) {
       const pts = [...pointers.values()];
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (pinchDist) {
-        userZoom = Math.max(0.92, Math.min(1.35, userZoom * (dist / pinchDist)));
-      }
+      if (pinchDist) zoomAt((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2, dist / pinchDist);
       pinchDist = dist;
+    } else if (view === "overview" && userZoom > 1.12) {
+      pan.x += dx;
+      pan.y += dy;
+      const c = clampPan(pan.x, pan.y, Math.max(cam.s, userZoom));
+      pan.x = c.x;
+      pan.y = c.y;
     } else {
       look.x += dx * 0.35;
       look.y += dy * 0.35;
@@ -1540,9 +1689,9 @@
   });
   addEventListener("wheel", (event) => {
     if (!document.body.classList.contains("plate-mode") || busy) return;
-    if (event.target.closest("#card-text, #videos-panel, #credits, #teaser, #bottom, .hud-tools")) return;
+    if (event.target.closest("#card-text, #videos-panel, #credits, #bottom, .hud-tools")) return;
     event.preventDefault();
-    userZoom = Math.max(0.92, Math.min(1.35, userZoom * (event.deltaY > 0 ? 0.96 : 1.04)));
+    zoomAt(event.clientX, event.clientY, event.deltaY > 0 ? 0.96 : 1.04);
   }, { passive: false });
   addEventListener("deviceorientation", (event) => {
     if (!document.body.classList.contains("plate-mode") || busy) return;
