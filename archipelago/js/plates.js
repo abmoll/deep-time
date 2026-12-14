@@ -887,8 +887,9 @@
 
   function drawBridges(g, time, px, py) {
     const ch = fx.clientHeight || 1;
-    const archH = phone ? 8 : 12;
-    const steps = 36;
+    const steps = 42;
+    const deckBase = phone ? 24 : 38;
+    const fascia = phone ? 3.2 : 4.2;
     for (const bridge of spec.bridges || []) {
       const samples = [];
       for (let i = 0; i <= steps; i++) {
@@ -897,10 +898,10 @@
         const x = px(p[0]);
         const gy = py(p[1]);
         const depth = Math.max(0, Math.min(1, gy / ch));
-        const width = (phone ? 11 : 15) * (0.88 + 0.32 * depth);
-        samples.push({ x, y: gy - Math.sin(Math.PI * u) * archH, gy, u, width });
+        const width = deckBase * (0.9 + 0.22 * depth);
+        samples.push({ x, y: gy, gy, u, width });
       }
-      const normals = samples.map((p, i) => {
+      let normals = samples.map((p, i) => {
         const a = samples[Math.max(0, i - 1)];
         const b = samples[Math.min(samples.length - 1, i + 1)];
         const dx = b.x - a.x;
@@ -908,6 +909,8 @@
         const len = Math.hypot(dx, dy) || 1;
         return [-dy / len, dx / len];
       });
+      const facing = normals.reduce((sum, n) => sum + n[1], 0);
+      if (facing < 0) normals = normals.map((n) => [-n[0], -n[1]]);
       const edge = (side, drop) => samples.map((p, i) => [
         p.x + normals[i][0] * p.width * side,
         p.y + normals[i][1] * p.width * side + (drop || 0),
@@ -935,12 +938,13 @@
         g.stroke();
         g.restore();
       };
-      const left = edge(-0.5, 0);
-      const right = edge(0.5, 0);
-      const railL = edge(-0.62, 0);
-      const railR = edge(0.62, 0);
-      ribbon(edge(-0.55, phone ? 16 : 20), edge(0.55, phone ? 16 : 20), "rgba(255, 168, 64, 0.2)", 0.45);
-      ribbon(edge(-0.48, phone ? 8 : 10), edge(0.48, phone ? 8 : 10), "rgba(8, 16, 28, 0.78)", 0.55);
+      const far = edge(-0.5, 0);
+      const near = edge(0.5, 0);
+      const farRail = edge(-0.58, 0);
+      const nearRail = edge(0.5, 0);
+      const lip = near.map((pt, i) => [pt[0] + normals[i][0] * fascia * 0.35, pt[1] + fascia]);
+      ribbon(edge(-0.55, phone ? 16 : 22), edge(0.62, phone ? 16 : 22), "rgba(255, 170, 70, 0.16)", 0.4);
+      ribbon(edge(-0.5, phone ? 8 : 11), edge(0.58, phone ? 8 : 11), "rgba(6, 14, 26, 0.72)", 0.5);
 
       let span = 0;
       for (let i = 1; i < samples.length; i++) {
@@ -952,27 +956,47 @@
         const idx = Math.round(u * steps);
         const p = samples[idx];
         const n = normals[idx];
-        const hw = Math.max(1.8, p.width * 0.13);
+        const hw = Math.max(1.5, p.width * 0.045);
+        const drop = phone ? 12 : 16;
+        const footX = p.x + n[0] * p.width * 0.28;
+        const footY = p.y + n[1] * p.width * 0.28;
         g.save();
-        g.fillStyle = "#3e2c22";
+        g.fillStyle = "#3a2a22";
         g.beginPath();
-        g.moveTo(p.x - n[0] * hw, p.y + 1);
-        g.lineTo(p.x + n[0] * hw, p.y + 1);
-        g.lineTo(p.x + n[0] * hw * 0.7, p.gy + 8);
-        g.lineTo(p.x - n[0] * hw * 0.7, p.gy + 8);
+        g.moveTo(footX - hw, footY);
+        g.lineTo(footX + hw, footY);
+        g.lineTo(footX + hw * 0.75, footY + drop);
+        g.lineTo(footX - hw * 0.75, footY + drop);
         g.closePath();
         g.fill();
-        g.strokeStyle = "rgba(214, 228, 236, 0.38)";
+        g.strokeStyle = "rgba(210, 226, 234, 0.4)";
         g.lineWidth = 1;
         g.beginPath();
-        g.ellipse(p.x, p.gy + 9, hw * 2.1, 2.2, 0, 0, 6.28);
+        g.ellipse(footX, footY + drop + 1, hw * 2.4, 2.3, 0, 0, 6.28);
         g.stroke();
-        g.globalAlpha = 0.55;
+        g.globalAlpha = 0.5;
         g.beginPath();
-        g.ellipse(p.x, p.gy + 11, hw * 3.1, 3, 0, 0, 6.28);
+        g.ellipse(footX, footY + drop + 3, hw * 3.6, 3.2, 0, 0, 6.28);
         g.stroke();
         g.restore();
       });
+      trace(farRail, phone ? 1.5 : 1.8, "#5a3c28", 0.95);
+      g.save();
+      g.fillStyle = "#4a301f";
+      const postGap = phone ? 20 : 26;
+      const posts = [];
+      let posted = 0;
+      for (let i = 2; i < samples.length - 2; i++) {
+        posted += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+        if (posted < postGap) continue;
+        posted = 0;
+        posts.push(i);
+        g.beginPath();
+        g.arc(farRail[i][0], farRail[i][1], phone ? 1.5 : 1.8, 0, 6.28);
+        g.fill();
+      }
+      g.restore();
+      ribbon(near, lip, "#4a3124", 1);
 
       function stoneLanding(index, sign) {
         const p = samples[index];
@@ -1009,7 +1033,8 @@
       stoneLanding(0, -1);
       stoneLanding(steps, 1);
 
-      const gap = phone ? 7 : 8;
+      const tones = ["#7b5840", "#6e4e38", "#866246", "#74543c"];
+      const gap = phone ? 5 : 6;
       const cuts = [0];
       let walked = 0;
       for (let i = 1; i < samples.length; i++) {
@@ -1022,76 +1047,69 @@
       for (let c = 0; c < cuts.length - 1; c++) {
         const a = cuts[c];
         const b = cuts[c + 1];
-        ribbon(left.slice(a, b + 1), right.slice(a, b + 1), c % 2 ? "#b6783c" : "#e0aa68", 1);
+        ribbon(far.slice(a, b + 1), near.slice(a, b + 1), tones[c % tones.length], 1);
       }
-      let seam = 0;
       g.save();
-      g.strokeStyle = "rgba(92, 52, 28, 0.88)";
+      g.strokeStyle = "rgba(58, 36, 24, 0.72)";
       g.lineWidth = 1;
+      let seam = 0;
       for (let i = 1; i < samples.length; i++) {
         seam += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
         if (seam < gap) continue;
         seam = 0;
         g.beginPath();
-        g.moveTo(left[i][0], left[i][1]);
-        g.lineTo(right[i][0], right[i][1]);
+        g.moveTo(far[i][0], far[i][1]);
+        g.lineTo(near[i][0], near[i][1]);
         g.stroke();
+        const gx = far[i][0] + (near[i][0] - far[i][0]) * 0.35;
+        const gy = far[i][1] + (near[i][1] - far[i][1]) * 0.35;
+        const hx = far[i][0] + (near[i][0] - far[i][0]) * 0.72;
+        const hy = far[i][1] + (near[i][1] - far[i][1]) * 0.72;
+        g.strokeStyle = "rgba(214, 176, 132, 0.28)";
+        g.beginPath();
+        g.moveTo(gx, gy);
+        g.lineTo(hx, hy);
+        g.stroke();
+        g.strokeStyle = "rgba(58, 36, 24, 0.72)";
       }
       g.restore();
-      trace(railL, phone ? 1.6 : 1.9, "#5c3b24", 0.96);
-      trace(railR, phone ? 1.6 : 1.9, "#5c3b24", 0.96);
-
-      const posts = [];
-      let posted = 0;
-      const postGap = phone ? 18 : 22;
-      for (let i = 2; i < samples.length - 2; i++) {
-        posted += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
-        if (posted < postGap) continue;
-        posted = 0;
-        posts.push(i);
-      }
+      trace(nearRail, phone ? 2 : 2.4, "#5a3c28", 0.98);
       g.save();
-      g.fillStyle = "#4a301f";
+      g.fillStyle = "#3f2a1c";
       posts.forEach((i) => {
-        for (const pt of [railL[i], railR[i]]) {
-          g.beginPath();
-          g.arc(pt[0], pt[1], phone ? 1.7 : 2, 0, 6.28);
-          g.fill();
-        }
+        g.beginPath();
+        g.arc(nearRail[i][0], nearRail[i][1], phone ? 2.1 : 2.5, 0, 6.28);
+        g.fill();
       });
       g.restore();
-      const flicker = 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(time * 1.6));
+      const flicker = 0.84 + 0.16 * (0.5 + 0.5 * Math.sin(time * 1.4));
       posts.forEach((i, n) => {
+        if (n % 2) return;
         const p = samples[i];
-        for (const pt of [railL[i], railR[i]]) {
-          const glow = phone ? 6.5 : 8;
+        const lamps = n % 4 === 0 ? [nearRail[i], farRail[i]] : [nearRail[i]];
+        lamps.forEach((pt) => {
+          const glow = phone ? 6 : 7.5;
           const halo = g.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], glow);
-          halo.addColorStop(0, "rgba(255, 214, 140, " + (0.9 * flicker) + ")");
-          halo.addColorStop(0.28, "rgba(255, 164, 54, " + (0.34 * flicker) + ")");
+          halo.addColorStop(0, "rgba(255, 214, 140, " + (0.85 * flicker) + ")");
+          halo.addColorStop(0.3, "rgba(255, 160, 48, " + (0.28 * flicker) + ")");
           halo.addColorStop(1, "rgba(255, 140, 40, 0)");
           g.fillStyle = halo;
           g.beginPath();
           g.arc(pt[0], pt[1], glow, 0, 6.28);
           g.fill();
-          g.fillStyle = "#fff1c9";
+          g.fillStyle = "#fff0c4";
           g.beginPath();
-          g.arc(pt[0], pt[1], phone ? 1.15 : 1.35, 0, 6.28);
+          g.arc(pt[0], pt[1], phone ? 1.15 : 1.4, 0, 6.28);
           g.fill();
-          const ry = p.gy + (phone ? 7 : 9);
-          const reflex = g.createRadialGradient(pt[0], ry, 0, pt[0], ry, phone ? 5 : 7);
-          reflex.addColorStop(0, "rgba(255, 176, 72, " + (0.22 + (n % 2) * 0.06) + ")");
+          const ry = p.y + fascia + (phone ? 8 : 11);
+          const reflex = g.createRadialGradient(pt[0], ry, 0, pt[0], ry + 4, phone ? 6 : 8);
+          reflex.addColorStop(0, "rgba(255, 176, 72, 0.22)");
           reflex.addColorStop(1, "rgba(255, 176, 72, 0)");
           g.fillStyle = reflex;
           g.beginPath();
-          g.ellipse(pt[0], ry, phone ? 2.2 : 2.8, phone ? 5 : 6.5, 0, 0, 6.28);
+          g.ellipse(pt[0], ry, phone ? 2.4 : 3, phone ? 5 : 7, 0, 0, 6.28);
           g.fill();
-          g.strokeStyle = "rgba(255, 214, 150, 0.28)";
-          g.lineWidth = 1;
-          g.beginPath();
-          g.moveTo(pt[0] - 2, ry + 2);
-          g.lineTo(pt[0] + 2.5, ry + 1);
-          g.stroke();
-        }
+        });
       });
     }
   }
