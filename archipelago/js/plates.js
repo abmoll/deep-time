@@ -1022,18 +1022,11 @@
         });
       });
 
-      trace(far, 1, "#2c241e", 0.9);
       ribbon(near, sole, "#3e2c20", 1);
-      ribbon(far, near, "#cbbfa8", 1);
+      ribbon(far, near, "#b8956a", 1);
       g.save();
-      g.strokeStyle = "rgba(232, 214, 188, 0.55)";
+      g.strokeStyle = "rgba(110, 74, 42, 0.28)";
       g.lineWidth = 1;
-      if (far.length > 1) {
-        g.beginPath();
-        far.forEach((pt, i) => (i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])));
-        g.stroke();
-      }
-      g.strokeStyle = "rgba(92, 72, 52, 0.35)";
       let plank = 0;
       for (let i = 1; i < samples.length; i++) {
         if (!inSpan(i)) continue;
@@ -1049,12 +1042,14 @@
         g.stroke();
       }
       g.restore();
-      trace(near, 1, "#2c241e", 0.95);
+      trace(near, 1, "#6a4a30", 0.7);
 
       const lamps = [];
+      const rail = [];
       let sinceLamp = 1000;
       g.save();
-      g.fillStyle = "#2a221c";
+      g.strokeStyle = "#3a2a1e";
+      g.lineWidth = 1;
       samples.forEach((p, i) => {
         if (!inSpan(i)) return;
         sinceLamp += i ? spanIdx[i] : 0;
@@ -1062,16 +1057,18 @@
         sinceLamp = 0;
         const n = normals[i];
         const top = p.y - p.lift;
-        const farP = [p.x - n[0] * p.deck * 0.5, top - n[1] * p.deck * 0.5];
-        const nearP = [p.x + n[0] * p.deck * 0.5, top + n[1] * p.deck * 0.5];
-        [farP, nearP].forEach((pt) => {
-          g.beginPath();
-          g.arc(pt[0], pt[1], 0.8, 0, 6.28);
-          g.fill();
-        });
-        lamps.push({ x: nearP[0], y: nearP[1], water: p.y, scale: p.scale });
+        const rise = (phone ? 3.4 : 4.2) * p.scale;
+        const foot = [p.x - n[0] * p.deck * 0.5, top - n[1] * p.deck * 0.5];
+        const head = [foot[0], foot[1] - rise];
+        g.beginPath();
+        g.moveTo(foot[0], foot[1]);
+        g.lineTo(head[0], head[1]);
+        g.stroke();
+        rail.push(head);
+        lamps.push({ x: head[0], y: head[1], water: p.y, scale: p.scale });
       });
       g.restore();
+      trace(rail, 1, "#3a2a1e", 0.95);
       const flicker = 0.88 + 0.12 * (0.5 + 0.5 * Math.sin(time * 1.2));
       lamps.forEach((lamp) => {
         const glow = (phone ? 2.6 : 3.2) * lamp.scale;
@@ -1134,8 +1131,8 @@
         g.closePath();
         g.fill();
         g.restore();
-        const lx = p.x + n[0] * p.deck * 0.5 + ux * reach * 0.35;
-        const ly = top + n[1] * p.deck * 0.5 + uy * reach * 0.35 - p.deck * 0.15;
+        const lx = p.x - n[0] * p.deck * 0.5 + ux * reach * 0.35;
+        const ly = top - n[1] * p.deck * 0.5 - (phone ? 3.4 : 4.2) * p.scale + uy * reach * 0.2;
         const glow = (phone ? 2.4 : 3) * p.scale;
         const halo = g.createRadialGradient(lx, ly, 0, lx, ly, glow);
         halo.addColorStop(0, "rgba(255, 226, 176, 0.9)");
