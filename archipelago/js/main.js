@@ -173,12 +173,17 @@ window.THREE = THREE;
     return world.stops.find((stop) => stop.event.n === name) || null;
   }
 
+  function eraLabel(name) {
+    if (name === "Hominid Era") return "Hominids";
+    if (name === "Early Civilizations") return "Early Civs";
+    return name;
+  }
   const eraLabels = world.islands.map((isl) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "era-label";
     btn.innerHTML = "<strong></strong><span></span>";
-    btn.querySelector("strong").textContent = isl.name.toUpperCase();
+    btn.querySelector("strong").textContent = eraLabel(isl.name).toUpperCase();
     btn.querySelector("span").textContent = eraSpan(isl.index);
     btn.addEventListener("click", () => flyTo(firstStop(isl)));
     btn.island = isl;
@@ -203,7 +208,7 @@ window.THREE = THREE;
     nextBtn.hidden = onMap;
     hint.textContent = hintText();
     if (!onMap && currentEra) {
-      eraTitle.textContent = currentEra.name.toUpperCase();
+      eraTitle.textContent = eraLabel(currentEra.name).toUpperCase();
       eraTitle.style.color = currentEra.color;
     }
     if (onMap) {
@@ -227,8 +232,8 @@ window.THREE = THREE;
       btn.className = "era-btn";
       btn.innerHTML = "<i></i><span></span>";
       btn.querySelector("i").style.background = isl.color;
-      btn.querySelector("span").textContent = isl.name;
-      btn.setAttribute("aria-label", "Travel to " + isl.name);
+      btn.querySelector("span").textContent = eraLabel(isl.name);
+      btn.setAttribute("aria-label", "Travel to " + eraLabel(isl.name));
       if (here && here.era === isl) btn.setAttribute("aria-current", "true");
       btn.addEventListener("click", () => flyTo(firstStop(isl)));
       bar.appendChild(btn);
@@ -237,7 +242,7 @@ window.THREE = THREE;
   function renderEventBar() {
     if (!currentEra) return;
     bar.className = "bar events";
-    bar.setAttribute("aria-label", currentEra.name + " events");
+    bar.setAttribute("aria-label", eraLabel(currentEra.name) + " events");
     bar.replaceChildren();
     const mine = world.stops.filter((stop) => stop.era === currentEra);
     for (const stop of mine) {
@@ -371,7 +376,7 @@ window.THREE = THREE;
         btn.className = "v-item";
         btn.innerHTML = "<span></span><small></small>";
         btn.querySelector("span").textContent = stop.event.n;
-        btn.querySelector("small").textContent = era.name;
+        btn.querySelector("small").textContent = eraLabel(era.name);
         btn.setAttribute("aria-label", "Go to video: " + stop.event.n);
         btn.addEventListener("click", () => {
           setVideos(false);

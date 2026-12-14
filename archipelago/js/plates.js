@@ -56,6 +56,11 @@
 
   const ERAS = DT.eras.map((e) => e[0]);
   const DETAIL_ERA = "Early Civilizations";
+  function eraLabel(name) {
+    if (name === "Hominid Era") return "Hominids";
+    if (name === "Early Civilizations") return "Early Civs";
+    return name;
+  }
 
   function trimNum(n) {
     return String(n).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
@@ -145,12 +150,12 @@
     src: "plates/overview-9x16.jpg",
     alt: "Six islands in a tall sunrise ocean: grey spires, a volcano, a jungle lagoon, a savanna campfire, a ziggurat, and a learning village with an observatory, one rocket, and a glowing library.",
     islands: {
-      Cosmos: [[0.02, 0.16], [0.08, 0.08], [0.28, 0.06], [0.44, 0.12], [0.46, 0.22], [0.28, 0.3], [0.06, 0.28], [0.02, 0.2]],
-      Earth: [[0.5, 0.26], [0.56, 0.16], [0.66, 0.14], [0.8, 0.2], [0.9, 0.32], [0.86, 0.46], [0.62, 0.48], [0.5, 0.36]],
-      Life: [[0.02, 0.38], [0.1, 0.28], [0.36, 0.26], [0.5, 0.34], [0.48, 0.56], [0.18, 0.58], [0.02, 0.48]],
-      "Hominid Era": [[0.52, 0.5], [0.64, 0.42], [0.9, 0.44], [0.98, 0.56], [0.9, 0.68], [0.56, 0.64]],
-      "Early Civilizations": [[0.02, 0.64], [0.1, 0.54], [0.36, 0.52], [0.48, 0.6], [0.46, 0.74], [0.16, 0.8], [0.02, 0.72]],
-      Modern: [[0.36, 0.755], [0.52, 0.725], [0.68, 0.73], [0.8, 0.78], [0.91, 0.82], [0.88, 0.9], [0.74, 0.97], [0.5, 0.978], [0.32, 0.93], [0.24, 0.86], [0.3, 0.78]],
+      Cosmos: [[0.02, 0.24], [0.06, 0.18], [0.2, 0.16], [0.36, 0.17], [0.48, 0.24], [0.44, 0.32], [0.24, 0.35], [0.06, 0.33], [0.02, 0.27]],
+      Earth: [[0.5, 0.32], [0.56, 0.2], [0.68, 0.16], [0.8, 0.18], [0.94, 0.28], [0.98, 0.4], [0.82, 0.47], [0.6, 0.42], [0.5, 0.36]],
+      Life: [[0.0, 0.44], [0.08, 0.36], [0.28, 0.35], [0.46, 0.36], [0.5, 0.42], [0.5, 0.54], [0.34, 0.59], [0.1, 0.58], [0.0, 0.5]],
+      "Hominid Era": [[0.52, 0.5], [0.64, 0.41], [0.84, 0.4], [0.99, 0.48], [0.99, 0.64], [0.76, 0.69], [0.54, 0.62], [0.5, 0.54]],
+      "Early Civilizations": [[0.0, 0.66], [0.08, 0.57], [0.26, 0.55], [0.46, 0.6], [0.48, 0.72], [0.3, 0.745], [0.08, 0.76], [0.0, 0.7]],
+      Modern: [[0.2, 0.8], [0.34, 0.7], [0.56, 0.69], [0.78, 0.74], [0.94, 0.8], [0.92, 0.94], [0.6, 0.99], [0.34, 0.97], [0.2, 0.88]],
     },
     bridges: [
       { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.38, 0.19], [0.64, 0.24]], nudge: [0, 0.045] },
@@ -490,7 +495,7 @@
     for (const name of ERAS) {
       const pts = spec.islands[name];
       if (!pts) continue;
-      const box = addPoly(pts, name, name + ", " + eraSpan(eraIndex(name)));
+      const box = addPoly(pts, name, eraLabel(name) + ", " + eraSpan(eraIndex(name)));
       const lab = document.createElement("div");
       lab.className = "plate-label";
       lab.dataset.key = name;
@@ -501,13 +506,26 @@
       badge.className = "stop-num";
       badge.textContent = String(["Cosmos", "Earth", "Life", "Hominid Era", "Early Civilizations", "Modern"].indexOf(name) + 1);
       badge.style.background = eraColor(name);
-      strong.append(badge, document.createTextNode(" " + name.toUpperCase()));
+      strong.append(badge, document.createTextNode(" " + eraLabel(name).toUpperCase()));
       lab.querySelector("span").textContent = eraSpan(eraIndex(name));
       let nx = box.cx;
       let ny = box.miny + (box.maxy - box.miny) * 0.12;
-      if (name === "Modern") {
-        nx = plateKey === "tall" ? 0.42 : 0.26;
-        ny = plateKey === "tall" ? 0.8 : 0.78;
+      if (plateKey === "tall") {
+        const phoneLabel = {
+          Cosmos: [0.24, 0.175],
+          Earth: [0.74, 0.155],
+          Life: [0.22, 0.355],
+          "Hominid Era": [0.76, 0.46],
+          "Early Civilizations": [0.22, 0.555],
+          Modern: [0.6, 0.72],
+        };
+        if (phoneLabel[name]) {
+          nx = phoneLabel[name][0];
+          ny = phoneLabel[name][1];
+        }
+      } else if (name === "Modern") {
+        nx = 0.26;
+        ny = 0.78;
       }
       lab.dataset.nx = String(nx);
       lab.dataset.ny = String(ny);
@@ -627,7 +645,7 @@
     teaser.hidden = false;
     teaser.style.setProperty("--mark", eraColor(name));
     document.getElementById("teaser-dates").textContent = eraSpan(eraIndex(name));
-    document.getElementById("teaser-name").textContent = name;
+    document.getElementById("teaser-name").textContent = eraLabel(name);
     document.getElementById("teaser-meta").textContent = events.length + " events · " + inventions + " invention" + (inventions === 1 ? "" : "s");
     const ul = document.getElementById("teaser-heads");
     ul.replaceChildren();
@@ -709,7 +727,7 @@
   }
   function renderEventBar() {
     bar.className = "bar events";
-    bar.setAttribute("aria-label", DETAIL_ERA + " events");
+    bar.setAttribute("aria-label", eraLabel(DETAIL_ERA) + " events");
     bar.replaceChildren();
     detailEvents.forEach((event, i) => {
       const btn = document.createElement("button");
@@ -734,8 +752,8 @@
       btn.className = "era-btn";
       btn.innerHTML = "<i></i><span></span>";
       btn.querySelector("i").style.background = row[2];
-      btn.querySelector("span").textContent = row[0];
-      btn.setAttribute("aria-label", "Open " + row[0]);
+      btn.querySelector("span").textContent = eraLabel(row[0]);
+      btn.setAttribute("aria-label", "Open " + eraLabel(row[0]));
       if (row[0] === hereEra) btn.setAttribute("aria-current", "true");
       btn.addEventListener("click", () => enterEra(row[0]));
       bar.appendChild(btn);
@@ -761,7 +779,7 @@
     document.body.classList.add("plate-mode");
     backBtn.hidden = false;
     eraTitle.hidden = false;
-    eraTitle.textContent = DETAIL_ERA.toUpperCase();
+    eraTitle.textContent = eraLabel(DETAIL_ERA).toUpperCase();
     eraTitle.style.color = eraColor(DETAIL_ERA);
     prevBtn.hidden = false;
     nextBtn.hidden = false;
@@ -1417,7 +1435,8 @@
     sky.style.transform = "translate(" + skyShift.toFixed(1) + "px," + skyShiftY.toFixed(1) + "px)";
     labelLayer.querySelectorAll(".plate-label").forEach((lab) => {
       const p = imageToScreen(Number(lab.dataset.nx), Number(lab.dataset.ny));
-      const x = Math.max(70, Math.min(plate.clientWidth - 70, p.x));
+      const half = lab.offsetWidth / 2 + 8;
+      const x = Math.max(half, Math.min(plate.clientWidth - half, p.x));
       const y = Math.max(58, Math.min(plate.clientHeight - 96, p.y));
       lab.style.transform = "translate(-50%, -100%) translate(" + x + "px," + y + "px)";
     });
@@ -1555,7 +1574,7 @@
         btn.className = "v-item";
         btn.innerHTML = "<span></span><small></small>";
         btn.querySelector("span").textContent = event.n;
-        btn.querySelector("small").textContent = era;
+        btn.querySelector("small").textContent = eraLabel(era);
         btn.addEventListener("click", () => {
           videosPanel.hidden = true;
           videosBtn.setAttribute("aria-expanded", "false");
