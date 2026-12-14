@@ -41,12 +41,16 @@
   const creditsBtn = document.getElementById("credits-btn");
   const credits = document.getElementById("credits");
   const creditsClose = document.getElementById("credits-close");
-  const g = fx.getContext("2d", { alpha: true });
+  let g = fx.getContext("2d", { alpha: true });
   const photo = document.createElement("canvas");
   photo.id = "plate-photo";
-  photo.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden;";
-  scene.insertBefore(photo, sky);
-  const photoG = photo.getContext("2d", { alpha: false });
+  photo.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden;z-index:1;";
+  scene.insertBefore(photo, img);
+  img.style.zIndex = "2";
+  sky.style.zIndex = "3";
+  fx.style.zIndex = "4";
+  lifts.style.zIndex = "5";
+  svg.style.zIndex = "6";
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const phone = matchMedia("(pointer: coarse)").matches || innerWidth < 800;
 
@@ -339,6 +343,9 @@
     if (fx.width !== pw || fx.height !== ph) {
       fx.width = pw;
       fx.height = ph;
+      fx.style.width = "100%";
+      fx.style.height = "100%";
+      g = fx.getContext("2d", { alpha: true });
     }
     const useSharp = view === "overview" && zoomQ * dpr > 1.2 && pw > box.w * 1.15 && source.complete;
     if (useSharp) {
@@ -348,9 +355,10 @@
         photo.width = pw;
         photo.height = ph;
         photo.dataset.src = srcId;
-        photoG.imageSmoothingEnabled = true;
-        photoG.imageSmoothingQuality = "high";
-        photoG.drawImage(source, 0, 0, pw, ph);
+        const pg = photo.getContext("2d", { alpha: false });
+        pg.imageSmoothingEnabled = true;
+        pg.imageSmoothingQuality = "high";
+        pg.drawImage(source, 0, 0, pw, ph);
       }
       photo.style.visibility = "visible";
       img.style.visibility = "hidden";
@@ -1277,14 +1285,15 @@
     }
   }
   function draw(time) {
-    if (!fx.clientWidth || !fx.clientHeight) return;
+    const box = fitBox();
+    const cw = box.w;
+    const ch = box.h;
+    if (cw < 2 || ch < 2) return;
     const w = fx.width;
     const h = fx.height;
-    g.clearRect(0, 0, w, h);
+    g.setTransform(w / cw, 0, 0, h / ch, 0, 0);
+    g.clearRect(0, 0, cw, ch);
     g.save();
-    g.scale(w / fx.clientWidth || 1, h / fx.clientHeight || 1);
-    const cw = fx.clientWidth || w;
-    const ch = fx.clientHeight || h;
     const px = (nx) => nx * cw;
     const py = (ny) => ny * ch;
 
