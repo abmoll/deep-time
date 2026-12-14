@@ -259,6 +259,7 @@ button:focus-visible, a:focus-visible {
   padding: 6px 2px 2px;
 }
 .bar::-webkit-scrollbar { display: none; }
+.bar[hidden] { display: none; }
 .era-btn {
   display: flex;
   flex-direction: column;
@@ -614,25 +615,6 @@ body.plate-mode #pin { visibility: hidden; }
 @media (min-width: 900px) {
   .era-pin span { display: block; }
 }
-#time-scale {
-  position: absolute;
-  left: 16px;
-  bottom: 96px;
-  z-index: 5;
-  width: min(260px, 34vw);
-  padding: 6px 8px 7px;
-  border-radius: 10px;
-  background: rgba(48, 26, 16, 0.62);
-  pointer-events: none;
-}
-#time-scale p {
-  margin: 0 0 5px;
-  color: #d7deea;
-  font: 600 10px/1.2 system-ui, sans-serif;
-  letter-spacing: 0.04em;
-}
-.scale-bar { display: flex; height: 5px; overflow: hidden; border-radius: 99px; gap: 1px; }
-.scale-bar i { display: block; height: 100%; }
 .plate-label span {
   display: block;
   margin-top: 2px;
@@ -731,7 +713,6 @@ body.plate-mode .brand {
   .plate-label strong { font-size: 11px; letter-spacing: 0.06em; }
   .plate-label span { font-size: 9px; }
   .stop-num { width: 14px; height: 14px; font-size: 9px; }
-  #time-scale { top: auto; bottom: 78px; left: 8px; right: auto; width: 148px; }
   #teaser { left: 12px; right: 12px; width: auto; }
   #teaser h2 { font-size: 22px; }
   #videos-btn, #sound-btn, #credits-btn { padding: 7px 10px; font-size: 12px; }
