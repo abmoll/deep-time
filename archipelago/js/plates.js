@@ -524,8 +524,8 @@
           ny = phoneLabel[name][1];
         }
       } else if (name === "Modern") {
-        nx = 0.24;
-        ny = 0.83;
+        nx = 0.275;
+        ny = 0.765;
       }
       lab.dataset.nx = String(nx);
       lab.dataset.ny = String(ny);
