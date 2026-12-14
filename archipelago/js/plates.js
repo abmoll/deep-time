@@ -411,6 +411,8 @@
       }
       bow = Math.max(0.1 * len, Math.min(0.2 * len, Math.hypot(vx, vy) || bow));
     }
+    nx = -nx;
+    ny = -ny;
     return {
       a: a,
       b: b,
