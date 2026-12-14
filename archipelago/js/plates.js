@@ -136,6 +136,7 @@
       turbines: [[0.1, 0.76], [0.26, 0.94], [0.4, 0.9]],
       rocket: [0.42, 0.72],
       flyers: [[0.7, 0.14], [0.82, 0.12], [0.76, 0.18]],
+      seam: [0.56, 0.1, 0.74],
       daylight: true,
       city: "Modern",
     },
@@ -152,11 +153,11 @@
       Modern: [[0.26, 0.74], [0.38, 0.68], [0.58, 0.66], [0.74, 0.68], [0.88, 0.76], [0.84, 0.88], [0.52, 0.96], [0.28, 0.92], [0.2, 0.82]],
     },
     bridges: [
-      { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.38, 0.2], [0.48, 0.18], [0.58, 0.22]] },
-      { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.54, 0.4], [0.5, 0.36], [0.46, 0.34]] },
-      { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.46, 0.5], [0.5, 0.48], [0.56, 0.52]] },
-      { color: "#9acd32", label: "to 11,500 ya", pts: [[0.56, 0.62], [0.5, 0.64], [0.46, 0.66]] },
-      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.36, 0.66], [0.32, 0.72], [0.28, 0.77]] },
+      { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.38, 0.19], [0.64, 0.24]], nudge: [0, 0.045] },
+      { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.7, 0.3], [0.42, 0.39]], nudge: [0.02, 0.03] },
+      { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.36, 0.52], [0.56, 0.53]], nudge: [0, -0.04] },
+      { color: "#9acd32", label: "to 11,500 ya", pts: [[0.64, 0.58], [0.46, 0.67]], nudge: [0.05, 0.01] },
+      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.28, 0.7], [0.4, 0.77]], nudge: [-0.08, 0] },
     ],
     landmarks: [
       { event: "Galileo's telescope", pts: [[0.6, 0.67], [0.73, 0.66], [0.74, 0.76], [0.6, 0.77]] },
@@ -1090,6 +1091,23 @@
         g.fillStyle = "rgba(236, 242, 248, " + tw + ")";
         g.fillRect(px(speck[0]), py(speck[1]), phone ? 1.3 : 1.7, phone ? 1.3 : 1.7);
       }
+      if (spec.fx.seam) {
+        const seam = spec.fx.seam;
+        const sy = py(seam[0]);
+        const x0 = px(seam[1]);
+        const x1 = px(seam[2]);
+        const band = 22;
+        const wash = g.createLinearGradient(0, sy - band, 0, sy + band);
+        wash.addColorStop(0, "rgba(5, 34, 74, 0)");
+        wash.addColorStop(0.18, "rgba(6, 36, 78, 0.72)");
+        wash.addColorStop(0.5, "rgba(7, 46, 98, 0.88)");
+        wash.addColorStop(0.82, "rgba(8, 52, 110, 0.72)");
+        wash.addColorStop(1, "rgba(8, 54, 112, 0)");
+        g.save();
+        g.fillStyle = wash;
+        g.fillRect(x0, sy - band, x1 - x0, band * 2);
+        g.restore();
+      }
       drawBridges(g, time, px, py);
       if (spec.fx.caldera) {
         const c = spec.fx.caldera;
@@ -1173,7 +1191,8 @@
       if (pill.hidden) return;
       const bridge = spec.bridges[Number(pill.dataset.index)];
       if (!bridge) return;
-      const mid = pointOn(bridge.pts, 0.5);
+      const at = pointOn(bridge.pts, 0.5);
+      const mid = bridge.nudge ? [at[0] + bridge.nudge[0], at[1] + bridge.nudge[1]] : at;
       const p = imageToScreen(mid[0], mid[1]);
       pill.style.transform = "translate(-50%, -140%) translate(" + p.x + "px," + p.y + "px)";
     });
