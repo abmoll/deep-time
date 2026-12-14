@@ -1,0 +1,1105 @@
+/* Ocean, islands, bridges, and the traveler. */
+import * as THREE from "three";
+import { Sky } from "three/addons/objects/Sky.js";
+import { ArchipelagoMarkers } from "./markers.js";
+import { createRockMaterial, createTerrainMaterial, createSandMaterial, rememberMoon, loadSurfaces } from "./materials.js";
+let ArchipelagoWorld;
+(function () {
+  const SURFACE = 11.2;
+  const SLOTS = [
+    { x: -1.4, z: 0.05 },
+    { x: -0.62, z: -1.05 },
+    { x: 0.42, z: -1.35 },
+    { x: 1.42, z: -0.12 },
+    { x: 0.72, z: 1.02 },
+    { x: -0.48, z: 1.2 },
+  ];
+  const TOPS = {
+    Cosmos: ["#14182e", 0.18],
+    Earth: ["#8a4030", 0.2],
+    Life: ["#3c9a4e", 0.16],
+    "Hominid Era": ["#c4924e", 0.12],
+    "Early Civilizations": ["#5aaa3a", 0.14],
+    Modern: ["#161822", 0.08],
+  };
+
+  function layoutPoints(n) {
+    const gap = 8.4;
+    const cols = Math.max(3, Math.ceil(Math.sqrt(n * 0.9)));
+    const rows = Math.ceil(n / cols);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / cols);
+      const colIn = i % cols;
+      const colsThis = Math.min(cols, n - row * cols);
+      const col = row % 2 ? colsThis - 1 - colIn : colIn;
+      const x = (col - (colsThis - 1) / 2) * gap;
+      const z = (row - (rows - 1) / 2) * gap;
+      pts.push(new THREE.Vector3(x, SURFACE, z));
+    }
+    const min = 7.6;
+    for (let iter = 0; iter < 18; iter++) {
+      let moved = false;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          let dx = pts[j].x - pts[i].x;
+          let dz = pts[j].z - pts[i].z;
+          const d = Math.hypot(dx, dz) || 0.0001;
+          if (d < min) {
+            const push = (min - d) / 2 + 0.02;
+            dx /= d;
+            dz /= d;
+            pts[i].x -= dx * push;
+            pts[i].z -= dz * push;
+            pts[j].x += dx * push;
+            pts[j].z += dz * push;
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    return pts;
+  }
+
+  function rockMaterial() {
+    return createRockMaterial();
+  }
+
+  function makeRock(radius, seed) {
+    const pts = [
+      new THREE.Vector2(radius * 0.16, -16),
+      new THREE.Vector2(radius * 0.42, -6),
+      new THREE.Vector2(radius * 0.62, -0.4),
+      new THREE.Vector2(radius * 0.88, 2.8),
+      new THREE.Vector2(radius * 1.05, 6.4),
+      new THREE.Vector2(radius * 0.98, SURFACE - 2.2),
+      new THREE.Vector2(radius * 0.86, SURFACE - 0.15),
+      new THREE.Vector2(radius * 0.45, SURFACE - 1.4),
+      new THREE.Vector2(0.01, SURFACE - 2.2),
+    ];
+    const geo = new THREE.LatheGeometry(pts, 40);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const a = Math.atan2(z, x);
+      const wobble = 1 + 0.16 * Math.sin(a * 3 + seed) + 0.08 * Math.sin(a * 5.5 - seed * 1.3) + 0.04 * Math.sin(a * 9 + seed);
+      const edge = Math.min(1, Math.hypot(x, z) / radius);
+      pos.setX(i, x * (1 + (wobble - 1) * edge));
+      pos.setZ(i, z * (1 + (wobble - 1) * edge));
+      if (y < SURFACE - 0.2) pos.setY(i, y + 0.25 * Math.sin(a * 4 + seed) * edge);
+    }
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const a = Math.atan2(pos.getZ(i), pos.getX(i));
+      const band = y < 0.5 ? 0.45 : y < 3.2 ? 0.7 : y < SURFACE - 3 ? 1 : 1.25;
+      const grit = 0.92 + 0.12 * Math.sin(a * 6 + y);
+      colors[i * 3] = Math.min(1.2, (0.62 + band * 0.28) * grit);
+      colors[i * 3 + 1] = Math.min(1.15, (0.58 + band * 0.26) * grit);
+      colors[i * 3 + 2] = Math.min(1.1, (0.55 + band * 0.22) * grit);
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function windowTexture() {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#12141c";
+    g.fillRect(0, 0, 64, 128);
+    for (let y = 6; y < 124; y += 14) {
+      for (let x = 5; x < 60; x += 12) {
+        const on = ((x * 13 + y * 7) % 10) > 2;
+        g.fillStyle = on ? (y % 28 === 6 ? "#ffd28a" : "#ffbf6a") : "#1a1c26";
+        g.fillRect(x, y, 6, 8);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function puffTexture() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grd.addColorStop(0, "rgba(230,230,235,0.75)");
+    grd.addColorStop(1, "rgba(230,230,235,0)");
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function flowMaterial(colorA, colorB) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uA: { value: new THREE.Color(colorA) },
+        uB: { value: new THREE.Color(colorB) },
+        uTime: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uA;
+        uniform vec3 uB;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float dash = 0.35 + 0.65 * smoothstep(0.25, 0.75, fract(vUv.y * 7.0 - uTime * 0.18));
+          vec3 col = mix(uA, uB, clamp(vUv.y, 0.0, 1.0)) * dash;
+          gl_FragColor = vec4(col, 0.95);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+  }
+
+  function addRibbon(scene, points, colorA, colorB, radius, flowMats, tension) {
+    if (points.length < 2) return null;
+    const curve = new THREE.CatmullRomCurve3(points, false, "catmullrom", tension == null ? 0.5 : tension);
+    const geo = new THREE.TubeGeometry(curve, Math.max(12, points.length * 8), radius, 5, false);
+    const mat = flowMaterial(colorA, colorB);
+    flowMats.push(mat);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 2;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  function rand(seed) {
+    let s = (Math.floor(seed * 9973) || 1) >>> 0;
+    return function () {
+      s = (Math.imul(s, 16807) + 1) >>> 0;
+      return s / 4294967296;
+    };
+  }
+  function clearSpot(local, radius, next, minDist) {
+    for (let t = 0; t < 48; t++) {
+      const a = next() * Math.PI * 2;
+      const r = Math.sqrt(next()) * radius * 0.7;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      let ok = true;
+      for (const p of local) {
+        if (Math.hypot(p.x - x, p.z - z) < minDist) ok = false;
+      }
+      if (ok) return { x, z };
+    }
+    return null;
+  }
+  function makeTerrain(radius, hex, seed, era) {
+    const geo = new THREE.CircleGeometry(radius * 0.78, 56);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const base = new THREE.Color(hex);
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const n = Math.sin(x * 0.33 + seed) * Math.cos(z * 0.29 - seed) * 0.32 + Math.sin((x + z) * 0.85 + seed) * 0.12;
+      const edge = Math.min(1, Math.hypot(x, z) / (radius * 0.78));
+      pos.setY(i, SURFACE + 0.12 + n * (1 - edge * edge));
+      let shade = 0.95 + 0.4 * (0.5 + 0.5 * Math.sin(x * 1.4 + z * 1.1 + seed));
+      const col = base.clone();
+      if (era === "Earth" && Math.sin(x * 0.8 + seed) * Math.cos(z * 0.7) > 0.45) col.set("#ff6a22");
+      if (era === "Cosmos") col.lerp(new THREE.Color("#6d7dff"), 0.35);
+      if (era === "Hominid Era" && shade > 1.02) col.lerp(new THREE.Color("#c4a15a"), 0.45);
+      col.multiplyScalar(shade);
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    return new THREE.Mesh(geo, createTerrainMaterial(era, hex));
+  }
+  const grassMats = [];
+  function addGrass(group, local, radius, count, era) {
+    const geo = new THREE.PlaneGeometry(0.07, 0.36, 1, 2);
+    geo.translate(0, 0.18, 0);
+    const mat = new THREE.MeshStandardMaterial({
+      color: era === "Hominid Era" ? 0xd2b15a : 0x3f9a3e,
+      roughness: 0.9,
+      side: THREE.DoubleSide,
+      emissive: era === "Hominid Era" ? 0x5a4010 : 0x143010,
+      emissiveIntensity: 0.12,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = { value: 0 };
+      shader.vertexShader = "uniform float uTime;\n" + shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\ntransformed.x += sin(uTime * 1.7 + transformed.y * 4.0) * transformed.y * 0.22;"
+      );
+      mat.userData.shader = shader;
+    };
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    mesh.userData.scenery = true;
+    const dummy = new THREE.Object3D();
+    let placed = 0;
+    let s = count * 19 + 5;
+    const rnd = () => {
+      s = (Math.imul(s, 16807) + 3) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < count * 4 && placed < count; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(rnd()) * radius;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      let ok = true;
+      for (const p of local) if (Math.hypot(p.x - x, p.z - z) < 1.7) ok = false;
+      if (!ok) continue;
+      dummy.position.set(x, SURFACE, z);
+      dummy.rotation.y = rnd() * Math.PI;
+      dummy.scale.set(0.8 + rnd() * 0.4, 0.55 + rnd() * 0.7, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(placed++, dummy.matrix);
+    }
+    mesh.count = Math.max(1, placed);
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+    grassMats.push(mat);
+  }
+  function hero(isl, group, tier) {
+    const coarse = tier === "phone" || tier === true;
+    const name = isl.name;
+    const local = isl.local;
+    const R = isl.rockR;
+    const next = rand(isl.index * 17 + 3);
+    const add = (mesh) => {
+      mesh.traverse((o) => {
+        o.userData.scenery = true;
+      });
+      group.add(mesh);
+      return mesh;
+    };
+    const treeMat = new THREE.MeshLambertMaterial({ color: 0x2f8a3a, emissive: 0x123818, emissiveIntensity: 0.25 });
+    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a3a24 });
+    function tree(x, z, s) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.14 * s, 1.5 * s, 6), trunkMat);
+      trunk.position.set(x, SURFACE + 0.75 * s, z);
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.7 * s, 10, 8), treeMat);
+      canopy.position.set(x, SURFACE + 1.7 * s, z);
+      canopy.scale.y = 0.55;
+      add(trunk);
+      add(canopy);
+    }
+    function fern(x, z, s) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.38 * s, 1.15 * s, 6), treeMat);
+      f.position.set(x, SURFACE + 0.55 * s, z);
+      add(f);
+    }
+    if (name === "Cosmos") {
+      const count = coarse ? 520 : 980;
+      const pos = new Float32Array(count * 3);
+      const col = new Float32Array(count * 3);
+      const c = new THREE.Color(isl.color);
+      const spread = Math.min(R * 0.62, 16);
+      for (let i = 0; i < count; i++) {
+        const t = i / count;
+        const a = t * Math.PI * 8.5;
+        const r = 0.6 + t * spread;
+        pos[i * 3] = Math.cos(a) * r;
+        pos[i * 3 + 1] = SURFACE + 1.6 + Math.sin(a * 2) * 0.45;
+        pos[i * 3 + 2] = Math.sin(a) * r * 0.78;
+        const w = 0.4 + (1 - t) * 0.8;
+        col[i * 3] = Math.min(1, c.r * w + 0.35);
+        col[i * 3 + 1] = Math.min(1, c.g * w + 0.4);
+        col[i * 3 + 2] = Math.min(1, c.b * w + 0.55);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      add(new THREE.Points(geo, new THREE.PointsMaterial({ size: coarse ? 0.28 : 0.34, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, fog: false })));
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14), new THREE.MeshBasicMaterial({ color: 0xf4f7ff }));
+      core.position.y = SURFACE + 2.4;
+      add(core);
+    } else if (name === "Earth") {
+      const vol = new THREE.Mesh(new THREE.ConeGeometry(3.2, 4.4, 8), new THREE.MeshLambertMaterial({ color: 0x3a241c, emissive: 0x4a180c, emissiveIntensity: 0.25 }));
+      vol.position.set(-1.2, SURFACE + 2.1, 0.4);
+      add(vol);
+      const crater = new THREE.Mesh(new THREE.CircleGeometry(0.7, 10), new THREE.MeshBasicMaterial({ color: 0xff5a18 }));
+      crater.rotation.x = -Math.PI / 2;
+      crater.position.set(-1.2, SURFACE + 4.35, 0.4);
+      add(crater);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const len = 4 + (i % 3);
+        const crack = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.18), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xff4a12 : 0xffb15a }));
+        crack.position.set(Math.cos(a) * 2.4, SURFACE + 0.12, Math.sin(a) * 2.4);
+        crack.rotation.y = -a;
+        add(crack);
+      }
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(2.6, 28, 20), new THREE.MeshStandardMaterial({ color: 0xd9dde6, roughness: 0.95 }));
+      moon.position.set(2.2, SURFACE + 11.5, -1.4);
+      moon.name = "hero-moon";
+      rememberMoon(moon);
+      add(moon);
+    } else if (name === "Life") {
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(2.4, 22), new THREE.MeshBasicMaterial({ color: 0x1a6e86, transparent: true, opacity: 0.9 }));
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(-2.2, SURFACE + 0.08, 1.4);
+      add(pool);
+      const nTrees = coarse ? 5 : 9;
+      for (let i = 0; i < nTrees; i++) {
+        const spot = clearSpot(local, R, next, 3.2);
+        if (!spot) continue;
+        if (i % 2) fern(spot.x, spot.z, 1.3 + next());
+        else tree(spot.x, spot.z, 1.1 + next() * 0.8);
+      }
+      const dino = ArchipelagoMarkers.buildMarker({ n: "First dinosaurs" }, isl.color, false, false);
+      dino.position.set(1.6, SURFACE, -1.4);
+      dino.scale.setScalar(2.6);
+      dino.rotation.y = 0.7;
+      dino.traverse((o) => {
+        o.userData.event = null;
+        o.userData.scenery = true;
+        if (o.userData.pick) o.visible = false;
+        if (o.userData.selectRing) o.visible = false;
+      });
+      group.add(dino);
+    } else if (name === "Hominid Era") {
+      const spots = [];
+      for (let i = 0; i < (coarse ? 3 : 5); i++) {
+        const spot = clearSpot(local, R, next, 3.4);
+        if (spot) spots.push(spot);
+      }
+      for (const spot of spots) tree(spot.x, spot.z, 1.4);
+      const logs = new THREE.Group();
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 7), new THREE.MeshBasicMaterial({ color: 0xff7a22 }));
+      flame.position.y = SURFACE + 0.85;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 6), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+      inner.position.y = SURFACE + 1.05;
+      const log = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.22), trunkMat);
+      log.position.y = SURFACE + 0.2;
+      log.rotation.y = 0.5;
+      logs.add(flame, inner, log);
+      group.add(logs);
+      group.userData.flame = flame;
+    } else if (name === "Early Civilizations") {
+      const stone = new THREE.MeshLambertMaterial({ color: 0xd2c2a2, emissive: 0x3a3018, emissiveIntensity: 0.08 });
+      for (const [x, z] of [[-2.4, -1.6], [-1.2, -1.6], [-2.4, -0.5], [-1.2, -0.5]]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.3, 0.22), stone);
+        p.position.set(x, SURFACE + 1.15, z);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.32), stone);
+        cap.position.set(x, SURFACE + 2.4, z);
+        add(p);
+        add(cap);
+      }
+      const zig = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 3.2), new THREE.MeshLambertMaterial({ color: 0xd8bc8e }));
+      zig.position.set(2.2, SURFACE + 0.4, -1.6);
+      const zig2 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.6, 2.1), new THREE.MeshLambertMaterial({ color: 0xc4a46e }));
+      zig2.position.set(2.2, SURFACE + 1.05, -1.6);
+      const zig3 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 1.1), new THREE.MeshLambertMaterial({ color: 0xb89258 }));
+      zig3.position.set(2.2, SURFACE + 1.6, -1.6);
+      const pyr = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0xe7d3a4, emissive: 0x6a5428, emissiveIntensity: 0.15 }));
+      pyr.position.set(0.4, SURFACE + 1.35, 2.2);
+      pyr.rotation.y = Math.PI / 4;
+      add(zig); add(zig2); add(zig3); add(pyr);
+      const wheat = new THREE.MeshLambertMaterial({ color: 0xe2c15a, emissive: 0x6a4e10, emissiveIntensity: 0.2 });
+      for (let i = 0; i < (coarse ? 16 : 28); i++) {
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.85, 4), wheat);
+        stalk.position.set(-3.2 + (i % 7) * 0.38, SURFACE + 0.42, 2.0 + Math.floor(i / 7) * 0.36);
+        add(stalk);
+      }
+    } else if (name === "Modern") {
+      const tex = windowTexture();
+      const bmat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffcc88, emissiveMap: tex, emissiveIntensity: 0.9 });
+      const specs = [[-2.2, 0.2, 1.1, 4.2], [-0.6, -0.8, 0.9, 2.6], [0.8, 0.6, 0.85, 5.4], [2.0, -0.4, 0.7, 3.3], [-1.2, 1.6, 0.75, 2.2]];
+      for (const [x, z, w, h] of specs) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.85), bmat);
+        b.position.set(x, SURFACE + h / 2, z);
+        add(b);
+      }
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 2.2, 8), new THREE.MeshLambertMaterial({ color: 0x5a534c }));
+      stack.position.set(-2.4, SURFACE + 3.4, -1.8);
+      const stack2 = stack.clone();
+      stack2.position.set(-1.7, SURFACE + 2.6, -1.8);
+      add(stack);
+      add(stack2);
+      const rocket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 2.8, 12), new THREE.MeshLambertMaterial({ color: 0xf4f7fb, emissive: 0x667788, emissiveIntensity: 0.25 }));
+      rocket.position.set(2.6, SURFACE + 2.0, -2.2);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 12), new THREE.MeshLambertMaterial({ color: 0xe06bc8, emissive: 0xe06bc8, emissiveIntensity: 0.4 }));
+      nose.position.set(2.6, SURFACE + 3.7, -2.2);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 8), new THREE.MeshBasicMaterial({ color: 0xffb15a }));
+      flame.position.set(2.6, SURFACE + 0.35, -2.2);
+      flame.rotation.x = Math.PI;
+      add(rocket); add(nose); add(flame);
+      group.userData.flame = flame;
+    }
+    const blades = tier === "ultra" ? 900 : tier === "phone" || tier === true ? 140 : 420;
+    if (name === "Life" || name === "Hominid Era" || name === "Early Civilizations") {
+      addGrass(group, local, Math.min(R * 0.62, 16), blades, name);
+    }
+  }
+
+  function createOcean(renderer, islands, coarse) {
+    const seg = coarse ? 90 : 160;
+    const geo = new THREE.PlaneGeometry(coarse ? 1400 : 1800, coarse ? 1400 : 1800, seg, seg);
+    geo.rotateX(-Math.PI / 2);
+    const rt = new THREE.WebGLRenderTarget(coarse ? 384 : 640, coarse ? 384 : 640, {
+      samples: 0,
+      depthBuffer: true,
+    });
+    rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    const islandUniforms = islands.map((isl) => new THREE.Vector3(isl.cx, isl.cz, isl.rockR * 0.92));
+    while (islandUniforms.length < 6) islandUniforms.push(new THREE.Vector3(0, 0, -1));
+    const sunDir = new THREE.Vector3(-0.45, 0.72, 0.35).normalize();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uReflect: { value: rt.texture },
+        uTexMatrix: { value: new THREE.Matrix4() },
+        uCam: { value: new THREE.Vector3() },
+        uSun: { value: sunDir },
+        uMix: { value: 1 },
+        uDay: { value: 0 },
+        uFogNear: { value: 160 },
+        uFogFar: { value: 520 },
+        uIslands: { value: islandUniforms },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorld;
+        varying vec3 vNormal;
+        varying float vHeight;
+        varying vec4 vReflect;
+        uniform mat4 uTexMatrix;
+        void wave(vec2 xz, float t, out float h, out vec3 n) {
+          vec2 d1 = normalize(vec2(1.0, 0.25));
+          vec2 d2 = normalize(vec2(-0.35, 1.0));
+          vec2 d3 = normalize(vec2(0.15, -1.0));
+          vec2 d4 = normalize(vec2(-0.8, -0.4));
+          float k1 = 6.28318 / 46.0;
+          float k2 = 6.28318 / 23.0;
+          float k3 = 6.28318 / 13.0;
+          float k4 = 6.28318 / 7.5;
+          float p1 = dot(d1, xz) * k1 + t * 0.7;
+          float p2 = dot(d2, xz) * k2 + t * 0.95;
+          float p3 = dot(d3, xz) * k3 + t * 1.2;
+          float p4 = dot(d4, xz) * k4 + t * 1.45;
+          h = 0.42 * sin(p1) + 0.22 * sin(p2) + 0.1 * sin(p3) + 0.04 * sin(p4);
+          float dx = 0.42 * k1 * d1.x * cos(p1) + 0.22 * k2 * d2.x * cos(p2) + 0.1 * k3 * d3.x * cos(p3) + 0.04 * k4 * d4.x * cos(p4);
+          float dz = 0.42 * k1 * d1.y * cos(p1) + 0.22 * k2 * d2.y * cos(p2) + 0.1 * k3 * d3.y * cos(p3) + 0.04 * k4 * d4.y * cos(p4);
+          n = normalize(vec3(-dx, 1.0, -dz));
+        }
+        void main() {
+          float h; vec3 n;
+          wave(position.xz, uTime, h, n);
+          vec3 pos = position;
+          pos.y += h;
+          vec4 world = modelMatrix * vec4(pos, 1.0);
+          vWorld = world.xyz;
+          vNormal = normalize(mat3(modelMatrix) * n);
+          vHeight = h;
+          vReflect = uTexMatrix * vec4(world.x, 0.0, world.z, 1.0);
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uReflect;
+        uniform vec3 uCam;
+        uniform vec3 uSun;
+        uniform float uMix;
+        uniform float uDay;
+        uniform float uFogNear;
+        uniform float uFogFar;
+        uniform vec3 uIslands[6];
+        varying vec3 vWorld;
+        varying vec3 vNormal;
+        varying float vHeight;
+        varying vec4 vReflect;
+        void main() {
+          vec3 N = normalize(vNormal);
+          vec3 V = normalize(uCam - vWorld);
+          float ndv = max(dot(N, V), 0.0);
+          float fres = pow(1.0 - ndv, 3.4);
+          vec3 deep = mix(vec3(0.015, 0.055, 0.11), vec3(0.02, 0.15, 0.2), uDay);
+          vec3 midc = mix(vec3(0.03, 0.2, 0.28), vec3(0.22, 0.55, 0.56), uDay);
+          vec3 col = mix(deep, midc, fres);
+          vec3 R = reflect(-uSun, N);
+          float spec = pow(max(dot(R, V), 0.0), 28.0);
+          col += spec * vec3(0.7, 0.82, 1.0);
+          vec2 uv = vReflect.xy / max(vReflect.w, 0.0001);
+          uv += N.xz * 0.035;
+          vec3 refl = vec3(0.02, 0.045, 0.08);
+          if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 && uMix > 0.5) {
+            refl = texture2D(uReflect, uv).rgb;
+          }
+          col = mix(col, refl, (0.22 + fres * 0.62) * uMix);
+          float foam = smoothstep(0.68, 0.82, vHeight);
+          col = mix(col, vec3(0.78, 0.88, 0.94), foam * 0.28);
+          float shore = 0.0;
+          for (int i = 0; i < 6; i++) {
+            if (uIslands[i].z < 0.0) continue;
+            float d = distance(vWorld.xz, uIslands[i].xy);
+            shore += smoothstep(1.15, 0.05, abs(d - uIslands[i].z));
+          }
+          col = mix(col, vec3(0.78, 0.9, 0.94), clamp(shore, 0.0, 1.0) * 0.32);
+          float distC = distance(vWorld.xz, uCam.xz);
+          float haze = smoothstep(uFogNear, uFogFar, distC);
+          vec3 sky = vec3(0.012, 0.02, 0.045);
+          col = mix(col, sky, haze);
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+    let reach = 120;
+    for (const isl of islands) reach = Math.max(reach, Math.hypot(isl.cx, isl.cz) + isl.rockR);
+    mat.uniforms.uFogNear.value = reach * 0.85;
+    mat.uniforms.uFogFar.value = reach * 1.85;
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = "ocean";
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = false;
+
+    const anchor = new THREE.Object3D();
+    anchor.rotation.x = -Math.PI / 2;
+    anchor.updateMatrixWorld(true);
+    const virtualCamera = new THREE.PerspectiveCamera();
+    const reflectorPlane = new THREE.Plane();
+    const normal = new THREE.Vector3();
+    const reflectorWorldPosition = new THREE.Vector3();
+    const cameraWorldPosition = new THREE.Vector3();
+    const rotationMatrix = new THREE.Matrix4();
+    const lookAtPosition = new THREE.Vector3();
+    const clipPlane = new THREE.Vector4();
+    const view = new THREE.Vector3();
+    const target = new THREE.Vector3();
+    const q = new THREE.Vector4();
+    const textureMatrix = new THREE.Matrix4();
+    let reflectOff = false;
+    let frame = 0;
+
+    function renderReflection(renderer, scene, camera) {
+      if (reflectOff) return;
+      frame++;
+      if (coarse && frame % 2 === 1) return;
+      anchor.updateMatrixWorld(true);
+      reflectorWorldPosition.setFromMatrixPosition(anchor.matrixWorld);
+      cameraWorldPosition.setFromMatrixPosition(camera.matrixWorld);
+      rotationMatrix.extractRotation(anchor.matrixWorld);
+      normal.set(0, 0, 1);
+      normal.applyMatrix4(rotationMatrix);
+      view.subVectors(reflectorWorldPosition, cameraWorldPosition);
+      if (view.dot(normal) > 0) return;
+      view.reflect(normal).negate();
+      view.add(reflectorWorldPosition);
+      rotationMatrix.extractRotation(camera.matrixWorld);
+      lookAtPosition.set(0, 0, -1);
+      lookAtPosition.applyMatrix4(rotationMatrix);
+      lookAtPosition.add(cameraWorldPosition);
+      target.subVectors(reflectorWorldPosition, lookAtPosition);
+      target.reflect(normal).negate();
+      target.add(reflectorWorldPosition);
+      virtualCamera.position.copy(view);
+      virtualCamera.up.set(0, 1, 0);
+      virtualCamera.up.applyMatrix4(rotationMatrix);
+      virtualCamera.up.reflect(normal);
+      virtualCamera.lookAt(target);
+      virtualCamera.updateMatrixWorld(true);
+      virtualCamera.fov = camera.fov;
+      virtualCamera.aspect = camera.aspect;
+      virtualCamera.near = camera.near;
+      virtualCamera.far = camera.far;
+      virtualCamera.updateProjectionMatrix();
+      virtualCamera.layers.mask = camera.layers.mask;
+      textureMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+      textureMatrix.multiply(virtualCamera.projectionMatrix);
+      textureMatrix.multiply(virtualCamera.matrixWorldInverse);
+      mat.uniforms.uTexMatrix.value.copy(textureMatrix);
+      reflectorPlane.setFromNormalAndCoplanarPoint(normal, reflectorWorldPosition);
+      reflectorPlane.applyMatrix4(virtualCamera.matrixWorldInverse);
+      clipPlane.set(reflectorPlane.normal.x, reflectorPlane.normal.y, reflectorPlane.normal.z, reflectorPlane.constant);
+      const projectionMatrix = virtualCamera.projectionMatrix;
+      q.x = (Math.sign(clipPlane.x) + projectionMatrix.elements[8]) / projectionMatrix.elements[0];
+      q.y = (Math.sign(clipPlane.y) + projectionMatrix.elements[9]) / projectionMatrix.elements[5];
+      q.z = -1;
+      q.w = (1 + projectionMatrix.elements[10]) / projectionMatrix.elements[14];
+      clipPlane.multiplyScalar(2 / clipPlane.dot(q));
+      projectionMatrix.elements[2] = clipPlane.x;
+      projectionMatrix.elements[6] = clipPlane.y;
+      projectionMatrix.elements[10] = clipPlane.z + 1;
+      projectionMatrix.elements[14] = clipPlane.w;
+      mesh.visible = false;
+      const prevTarget = renderer.getRenderTarget();
+      const prevTM = renderer.toneMapping;
+      const size = new THREE.Vector2();
+      renderer.getDrawingBufferSize(size);
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.setRenderTarget(rt);
+      renderer.clear();
+      renderer.render(scene, virtualCamera);
+      renderer.toneMapping = prevTM;
+      renderer.setRenderTarget(prevTarget);
+      renderer.setViewport(0, 0, size.x, size.y);
+      mesh.visible = true;
+    }
+
+    return {
+      mesh,
+      renderReflection,
+      update(time, camera) {
+        mat.uniforms.uTime.value = time;
+        mat.uniforms.uCam.value.copy(camera.position);
+      },
+      setDay(v) {
+        mat.uniforms.uDay.value = v;
+      },
+      disableReflection() {
+        reflectOff = true;
+        mat.uniforms.uMix.value = 0;
+      },
+    };
+  }
+
+  function create(scene, renderer, camera, opts) {
+    const coarse = !!opts.coarse;
+    const DT = window.DeepTime;
+    const flowMats = [];
+    const islands = DT.eras.map((era, index) => {
+      const events = DT.ev.filter((e) => e.era === era[0]);
+      const local = layoutPoints(events.length);
+      let maxR = 8;
+      for (const p of local) maxR = Math.max(maxR, Math.hypot(p.x, p.z));
+      const walk = maxR + 5.5;
+      const rockR = walk + 1.1;
+      return {
+        index,
+        name: era[0],
+        color: era[2],
+        events,
+        local,
+        walk,
+        rockR,
+        cx: 0,
+        cz: 0,
+      };
+    });
+
+    let scale = 42;
+    for (let iter = 0; iter < 24; iter++) {
+      let ok = true;
+      for (let i = 0; i < islands.length; i++) {
+        for (let j = i + 1; j < islands.length; j++) {
+          const dx = (SLOTS[i].x - SLOTS[j].x) * scale;
+          const dz = (SLOTS[i].z - SLOTS[j].z) * scale;
+          const need = islands[i].rockR + islands[j].rockR + 26;
+          if (dx * dx + dz * dz < need * need) ok = false;
+        }
+      }
+      if (ok) break;
+      scale *= 1.08;
+    }
+    islands.forEach((isl, i) => {
+      isl.cx = SLOTS[i].x * scale;
+      isl.cz = SLOTS[i].z * scale;
+    });
+
+    const rockMat = rockMaterial();
+    const sandMat = createSandMaterial();
+    const stops = [];
+    islands.forEach((isl, eraIndex) => {
+      const group = new THREE.Group();
+      group.position.set(isl.cx, 0, isl.cz);
+      group.name = "island:" + isl.name;
+      const rock = new THREE.Mesh(makeRock(isl.rockR, eraIndex * 1.7 + 0.4), rockMat);
+      rock.userData.island = isl;
+      group.add(rock);
+      const topSpec = TOPS[isl.name] || ["#244", 0.05];
+      const top = makeTerrain(isl.rockR, topSpec[0], eraIndex * 2.1 + 0.6, isl.name);
+      top.userData.island = isl;
+      group.add(top);
+      hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
+      if (isl.name !== "Cosmos") {
+        const beach = new THREE.Mesh(new THREE.RingGeometry(isl.rockR * 0.9, isl.rockR * 1.06, 40), sandMat);
+        beach.rotation.x = -Math.PI / 2;
+        beach.position.y = 0.12;
+        beach.userData.island = isl;
+        group.add(beach);
+      }
+      const worldPts = [];
+      isl.events.forEach((event, i) => {
+        const local = isl.local[i];
+        const marker = ArchipelagoMarkers.buildMarker(event, isl.color, DT.INV.has(event.n), !!DT.VIDEOS[event.n]);
+        marker.position.copy(local);
+        marker.position.y = SURFACE + 0.22;
+        const ang = Math.atan2(local.x, local.z);
+        marker.rotation.y = ang;
+        group.add(marker);
+        const position = new THREE.Vector3(isl.cx + local.x, SURFACE, isl.cz + local.z);
+        const stop = { event, era: isl, position, marker, index: stops.length, eraIndex, localIndex: i };
+        marker.userData.stop = stop;
+        stops.push(stop);
+        worldPts.push(position.clone().setY(SURFACE + 0.42));
+      });
+      addRibbon(scene, worldPts, isl.color, isl.color, 0.1, flowMats, 0.72);
+      isl.group = group;
+      isl.mesh = rock;
+      scene.add(group);
+    });
+
+    const bridges = [];
+    for (let i = 0; i < islands.length - 1; i++) {
+      const a = islands[i];
+      const b = islands[i + 1];
+      const dir = new THREE.Vector3(b.cx - a.cx, 0, b.cz - a.cz);
+      const len = dir.length() || 1;
+      dir.multiplyScalar(1 / len);
+      const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(Math.min(18, len * 0.08));
+      const start = new THREE.Vector3(a.cx, SURFACE, a.cz).add(dir.clone().multiplyScalar(a.walk - 2));
+      const end = new THREE.Vector3(b.cx, SURFACE, b.cz).add(dir.clone().multiplyScalar(-(b.walk - 2)));
+      const arch = Math.min(16, 7 + len * 0.07);
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y = SURFACE + arch;
+      mid.add(side);
+      const c1 = start.clone().lerp(mid, 0.5);
+      c1.y = SURFACE + arch * 0.62;
+      const c2 = end.clone().lerp(mid, 0.5);
+      c2.y = c1.y;
+      const curve = new THREE.CatmullRomCurve3([start, c1, mid, c2, end]);
+      const samples = curve.getPoints(48);
+      bridges.push({ from: a, to: b, samples, curve });
+      const glowPts = samples.map((p) => p.clone().setY(p.y + 0.2));
+      addRibbon(scene, glowPts, a.color, b.color, 0.55, flowMats, 0.35);
+      addRibbon(scene, glowPts, a.color, b.color, 0.18, flowMats, 0.35);
+    }
+
+    const ocean = createOcean(renderer, islands, coarse);
+    scene.add(ocean.mesh);
+
+    const starCount = coarse ? 900 : 1700;
+    const starPos = new Float32Array(starCount * 3);
+    const starCol = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const r = 780 + Math.random() * 180;
+      const theta = Math.random() * Math.PI * 2;
+      const y = Math.random() * 0.85 + 0.05;
+      const ring = Math.sqrt(Math.max(0, 1 - y * y));
+      starPos[i * 3] = Math.cos(theta) * ring * r;
+      starPos[i * 3 + 1] = y * r * 0.75 + 40;
+      starPos[i * 3 + 2] = Math.sin(theta) * ring * r;
+      const tint = 0.75 + Math.random() * 0.25;
+      const warm = Math.random();
+      starCol[i * 3] = tint * (warm > 0.85 ? 1 : 0.85);
+      starCol[i * 3 + 1] = tint * (warm > 0.85 ? 0.9 : 0.92);
+      starCol[i * 3 + 2] = tint * (warm < 0.1 ? 1 : 1);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    starGeo.setAttribute("color", new THREE.BufferAttribute(starCol, 3));
+    const stars = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({
+        size: coarse ? 1.6 : 2.1,
+        vertexColors: true,
+        sizeAttenuation: true,
+        fog: false,
+        transparent: true,
+        opacity: 0.95,
+      })
+    );
+    scene.add(stars);
+
+    const center = new THREE.Vector3();
+    islands.forEach((isl) => center.add(new THREE.Vector3(isl.cx, 0, isl.cz)));
+    center.multiplyScalar(1 / islands.length);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.6;
+      const dist = scale * 1.15 + 30;
+      const islet = new THREE.Mesh(makeRock(7 + i * 2, i + 2), rockMat);
+      islet.position.set(center.x + Math.cos(a) * dist, -1.5, center.z + Math.sin(a) * dist);
+      islet.scale.y = 0.7;
+      scene.add(islet);
+    }
+
+    const traveler = new THREE.Group();
+    traveler.name = "traveler";
+    const cloak = new THREE.Mesh(
+      new THREE.ConeGeometry(0.42, 0.95, 8),
+      new THREE.MeshLambertMaterial({ color: 0x221c38, emissive: 0x3a2a68, emissiveIntensity: 0.4 })
+    );
+    cloak.position.y = 0.55;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshLambertMaterial({ color: 0xe0c2a4 }));
+    head.position.set(0, 1.12, 0.06);
+    const hood = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 12, 8),
+      new THREE.MeshLambertMaterial({ color: 0x2a2148, emissive: 0x4a3480, emissiveIntensity: 0.35 })
+    );
+    hood.position.set(0, 1.18, -0.02);
+    hood.scale.set(1, 0.78, 1.05);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe1a8 }));
+    lamp.position.set(0, 0.85, 0.28);
+    traveler.add(cloak, head, hood, lamp);
+    traveler.position.copy(stops[0].position);
+    traveler.visible = false;
+    scene.add(traveler);
+
+    const puffs = [];
+    const puffMat = new THREE.SpriteMaterial({ map: puffTexture(), transparent: true, depthWrite: false, opacity: 0.45 });
+    const modern = islands.find((i) => i.name === "Modern");
+    if (modern) {
+      for (let i = 0; i < 5; i++) {
+        const s = new THREE.Sprite(puffMat.clone());
+        s.position.set(modern.cx - 1.6, SURFACE + 2.8 + i * 0.4, modern.cz - 1.2);
+        s.scale.setScalar(0.8 + i * 0.25);
+        s.userData.base = s.position.y;
+        s.userData.seed = i;
+        scene.add(s);
+        puffs.push(s);
+      }
+    }
+
+    const halfWidth = 2.9;
+    function closestOnPolyline(x, z, samples) {
+      let best = null;
+      for (let i = 0; i < samples.length - 1; i++) {
+        const a = samples[i];
+        const b = samples[i + 1];
+        const abx = b.x - a.x;
+        const abz = b.z - a.z;
+        const len2 = abx * abx + abz * abz || 1;
+        let t = ((x - a.x) * abx + (z - a.z) * abz) / len2;
+        t = Math.max(0, Math.min(1, t));
+        const px = a.x + abx * t;
+        const pz = a.z + abz * t;
+        const dx = x - px;
+        const dz = z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (!best || d2 < best.d2) best = { d2, x: px, z: pz, y: a.y + (b.y - a.y) * t };
+      }
+      return best;
+    }
+    function islandAt(x, z) {
+      let best = null;
+      for (const isl of islands) {
+        const dx = x - isl.cx;
+        const dz = z - isl.cz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 <= isl.walk * isl.walk && (!best || d2 < best.d2)) best = { isl, d2 };
+      }
+      return best && best.isl;
+    }
+    function nearestIsland(x, z) {
+      let best = islands[0];
+      let bestD = Infinity;
+      for (const isl of islands) {
+        const d = Math.hypot(x - isl.cx, z - isl.cz);
+        if (d < bestD) {
+          bestD = d;
+          best = isl;
+        }
+      }
+      return best;
+    }
+    function bridgeAt(x, z) {
+      let best = null;
+      for (const bridge of bridges) {
+        const c = closestOnPolyline(x, z, bridge.samples);
+        if (!best || c.d2 < best.d2) best = c;
+      }
+      if (!best || best.d2 > (halfWidth + 0.8) * (halfWidth + 0.8)) return null;
+      const d = Math.sqrt(best.d2);
+      if (d > halfWidth) {
+        const k = halfWidth / d;
+        return { x: best.x + (x - best.x) * k, z: best.z + (z - best.z) * k, y: best.y };
+      }
+      return { x, y: best.y, z };
+    }
+    function constrain(desired) {
+      const onIsland = islandAt(desired.x, desired.z);
+      if (onIsland) return { x: desired.x, y: SURFACE, z: desired.z, island: onIsland };
+      const onBridge = bridgeAt(desired.x, desired.z);
+      if (onBridge) return { x: onBridge.x, y: onBridge.y, z: onBridge.z, bridge: true };
+      const home = nearestIsland(desired.x, desired.z);
+      const dx = desired.x - home.cx;
+      const dz = desired.z - home.cz;
+      const d = Math.hypot(dx, dz) || 1;
+      const r = home.walk;
+      return { x: home.cx + (dx / d) * r, y: SURFACE, z: home.cz + (dz / d) * r, island: home };
+    }
+
+    const box = new THREE.Box3();
+    islands.forEach((isl) => {
+      box.expandByPoint(new THREE.Vector3(isl.cx - isl.rockR, 0, isl.cz - isl.rockR));
+      box.expandByPoint(new THREE.Vector3(isl.cx + isl.rockR, SURFACE + 14, isl.cz + isl.rockR));
+    });
+    const overviewCenter = box.getCenter(new THREE.Vector3());
+    overviewCenter.y = SURFACE * 0.42;
+    const size = box.getSize(new THREE.Vector3());
+
+    scene.background = new THREE.Color(0x02040c);
+    const reach = Math.max(size.x, size.z) * 0.5;
+    scene.fog = new THREE.Fog(0x02040c, reach * 1.6, reach * 3.4);
+    const hemi = new THREE.HemisphereLight(0xc5d0f5, 0x3a2a1c, 0.85);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xeef2ff, 2.15);
+    key.position.set(-80, 140, 60);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffc48a, 0.42);
+    fill.position.set(70, 40, -50);
+    scene.add(fill);
+
+    const sky = new Sky();
+    sky.scale.setScalar(1600);
+    scene.add(sky);
+    const skyU = sky.material.uniforms;
+    skyU.mieCoefficient.value = 0.004;
+    skyU.mieDirectionalG.value = 0.78;
+    const mood = (spec) => ({
+      fog: new THREE.Color(spec.fog),
+      hemiSky: new THREE.Color(spec.hemiSky),
+      hemiGround: new THREE.Color(spec.hemiGround),
+      key: new THREE.Color(spec.key),
+      keyI: spec.keyI,
+      fill: spec.fill,
+      fillI: spec.fillI,
+      exposure: spec.exposure,
+      night: spec.night,
+      turbidity: spec.turbidity || 5,
+      rayleigh: spec.rayleigh || 2,
+      sun: spec.sun || [40, 24, -30],
+    });
+    const MOODS = {
+      overview: mood({ fog: 0x071422, hemiSky: 0xb7c6ee, hemiGround: 0x24180f, key: 0xe7eeff, keyI: 1.85, fill: 0x88a0c8, fillI: 0.28, exposure: 1.05, night: true }),
+      Cosmos: mood({ fog: 0x070818, hemiSky: 0x8890e8, hemiGround: 0x100818, key: 0xc6d0ff, keyI: 1.45, fill: 0x5560c0, fillI: 0.4, exposure: 1.18, night: true }),
+      Earth: mood({ fog: 0x3a140e, hemiSky: 0xff8a55, hemiGround: 0x2a0c08, key: 0xffc09a, keyI: 1.7, fill: 0xff4a20, fillI: 0.62, exposure: 1.02, night: false, turbidity: 14, rayleigh: 1.1, sun: [140, 5, 16] }),
+      Life: mood({ fog: 0x9eb8b4, hemiSky: 0xd7ecff, hemiGround: 0x3d522c, key: 0xfff3d8, keyI: 2.25, fill: 0x8aaa62, fillI: 0.42, exposure: 1.02, night: false, turbidity: 3.5, rayleigh: 2.2, sun: [24, 32, -50] }),
+      "Hominid Era": mood({ fog: 0xc9a06a, hemiSky: 0xffe2b4, hemiGround: 0x6a4a22, key: 0xffd7a4, keyI: 2.35, fill: 0xff8a3a, fillI: 0.5, exposure: 1.06, night: false, turbidity: 6.5, rayleigh: 1.5, sun: [100, 9, -18] }),
+      "Early Civilizations": mood({ fog: 0xd2b48c, hemiSky: 0xffecd2, hemiGround: 0x6e5830, key: 0xfff0d0, keyI: 2.15, fill: 0xe0a060, fillI: 0.42, exposure: 1.04, night: false, turbidity: 7, rayleigh: 1.7, sun: [80, 16, 24] }),
+      Modern: mood({ fog: 0x070816, hemiSky: 0x7080b0, hemiGround: 0x121018, key: 0xb8c6ee, keyI: 1.35, fill: 0x334455, fillI: 0.22, exposure: 0.96, night: true }),
+    };
+    const curFog = new THREE.Color(0x071422);
+    const curSky = new THREE.Color(0xb7c6ee);
+    const curGround = new THREE.Color(0x24180f);
+    const curKey = new THREE.Color(0xe7eeff);
+    function applyMood(dt) {
+      let name = "overview";
+      if (traveler.visible) {
+        const stood = islandAt(traveler.position.x, traveler.position.z);
+        if (stood) name = stood.name;
+        else if (traveler.position.y > SURFACE + 0.6) {
+          let best = islands[0];
+          let bestD = Infinity;
+          for (const isl of islands) {
+            const d = Math.hypot(isl.cx - traveler.position.x, isl.cz - traveler.position.z);
+            if (d < bestD) {
+              bestD = d;
+              best = isl;
+            }
+          }
+          name = best.name;
+        }
+      }
+      const m = MOODS[name] || MOODS.overview;
+      const k = 1 - Math.exp(-Math.max(0.016, dt || 0.016) * 1.25);
+      curFog.lerp(m.fog, k);
+      curSky.lerp(m.hemiSky, k);
+      curGround.lerp(m.hemiGround, k);
+      curKey.lerp(m.key, k);
+      scene.fog.color.copy(curFog);
+      hemi.color.copy(curSky);
+      hemi.groundColor.copy(curGround);
+      key.color.copy(curKey);
+      key.intensity = THREE.MathUtils.damp(key.intensity, m.keyI, 2, dt || 0.016);
+      fill.color.set(m.fill);
+      fill.intensity = THREE.MathUtils.damp(fill.intensity, m.fillI, 2, dt || 0.016);
+      sky.visible = !m.night;
+      stars.visible = !!m.night;
+      if (!m.night) {
+        skyU.turbidity.value = m.turbidity;
+        skyU.rayleigh.value = m.rayleigh;
+        skyU.sunPosition.value.set(m.sun[0], m.sun[1], m.sun[2]);
+        scene.background = null;
+      } else scene.background = curFog;
+      const day = m.night ? 0 : name === "Earth" ? 0.28 : 0.82;
+      ocean.setDay(THREE.MathUtils.damp(ocean.mesh.material.uniforms.uDay.value, day, 1.6, dt || 0.016));
+      renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, m.exposure, 1.6, dt || 0.016);
+    }
+    loadSurfaces(opts.tier || (coarse ? "phone" : "high"));
+
+    let reflectFailed = false;
+    return {
+      SURFACE,
+      islands,
+      stops,
+      bridges,
+      traveler,
+      ocean,
+      overviewCenter,
+      overviewSize: size,
+      stars,
+      constrain,
+      islandAt,
+      frameDistance(camera) {
+        const fov = (camera.fov * Math.PI) / 180;
+        const halfH = Math.tan(fov / 2);
+        const halfW = halfH * Math.max(camera.aspect, 0.6);
+        const distW = (size.x * 0.62) / halfW;
+        const distD = (size.z * 0.62) / halfH;
+        const distY = ((SURFACE + 18) * 0.85) / halfH;
+        const pad = camera.aspect < 0.95 ? 0.98 : 0.9;
+        return Math.max(distW, distD, distY, 140) * pad;
+      },
+      update(time, camera, dt) {
+        applyMood(dt);
+        for (const mat of flowMats) mat.uniforms.uTime.value = time;
+        for (const mat of grassMats) if (mat.userData.shader) mat.userData.shader.uniforms.uTime.value = time;
+        ocean.update(time, camera);
+        if (traveler.visible) {
+          const bob = Math.sin(time * 7) * 0.04;
+          cloak.position.y = 0.55 + bob;
+          head.position.y = 1.12 + bob;
+          hood.position.y = 1.18 + bob;
+        }
+        islands.forEach((isl) => {
+          if (isl.group.userData.flame) {
+            const f = isl.group.userData.flame;
+            const s = 0.85 + Math.sin(time * 9 + isl.index) * 0.18;
+            f.scale.set(s, 1.05 + Math.sin(time * 11) * 0.15, s);
+          }
+        });
+        for (const puff of puffs) {
+          const t = (time * 0.35 + puff.userData.seed * 0.37) % 1;
+          puff.position.y = puff.userData.base + t * 2.4;
+          puff.material.opacity = 0.4 * (1 - t);
+          puff.scale.setScalar(0.7 + t * 1.4);
+        }
+        if (!reflectFailed) {
+          try {
+            ocean.renderReflection(renderer, scene, camera);
+          } catch (err) {
+            reflectFailed = true;
+            ocean.disableReflection();
+            console.warn("Reflection disabled", err);
+          }
+        }
+      },
+    };
+  }
+
+  ArchipelagoWorld = { create, SURFACE };
+  window.ArchipelagoWorld = ArchipelagoWorld;
+})();
+export { ArchipelagoWorld };

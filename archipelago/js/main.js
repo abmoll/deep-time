@@ -1,0 +1,1278 @@
+/* Archipelago of Eras. Overview, free walk, and guided travel over the shared timeline. */
+import * as THREE from "three";
+import { ArchipelagoWorld } from "./world.js";
+import { ArchipelagoMarkers } from "./markers.js";
+window.THREE = THREE;
+(function () {
+  const DT = window.DeepTime;
+  const canvas = document.getElementById("view");
+  const loading = document.getElementById("loading");
+  const bootError = document.getElementById("boot-error");
+  const card = document.getElementById("card");
+  const cardName = document.getElementById("card-name");
+  const cardDate = document.getElementById("card-date");
+  const cardText = document.getElementById("card-text");
+  const cardPlay = document.getElementById("card-play");
+  const cardEpisode = document.getElementById("card-episode");
+  const cardMark = document.getElementById("card-mark");
+  const eraTitle = document.getElementById("era-title");
+  const backBtn = document.getElementById("back");
+  const prevBtn = document.getElementById("prev");
+  const nextBtn = document.getElementById("next");
+  const bar = document.getElementById("bar");
+  const hint = document.getElementById("hint");
+  const videosBtn = document.getElementById("videos-btn");
+  const videosPanel = document.getElementById("videos-panel");
+  const videosList = document.getElementById("videos-list");
+  const videosClose = document.getElementById("videos-close");
+  const player = document.getElementById("player");
+  const playerBackdrop = document.getElementById("player-backdrop");
+  const playerTitle = document.getElementById("player-title");
+  const playerClose = document.getElementById("player-close");
+  const video = document.getElementById("player-video");
+  const stick = document.getElementById("stick");
+  const knob = document.getElementById("knob");
+  const pin = document.getElementById("pin");
+  const labelLayer = document.getElementById("labels");
+  const auditEl = document.getElementById("audit");
+
+  function fail(message) {
+    loading.hidden = true;
+    bootError.hidden = false;
+    bootError.classList.add("show");
+    bootError.textContent = message;
+  }
+  window.addEventListener("error", (event) => {
+    if (!window.ARCH) fail(String(event.message || event.error || "Something went wrong."));
+  });
+  if (!window.THREE) return fail("Three.js did not load. Check the network and reload.");
+  if (!DT || !DT.ev || !DT.eras) return fail("Timeline data did not load.");
+
+  const coarseQuery = matchMedia("(pointer: coarse)");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function detectTier() {
+    const asked = new URLSearchParams(location.search).get("tier");
+    if (asked === "ultra" || asked === "high" || asked === "phone") return asked;
+    const mem = navigator.deviceMemory || 8;
+    const cores = navigator.hardwareConcurrency || 8;
+    if (coarseQuery.matches || innerWidth < 900 || mem <= 4 || cores <= 4) return "phone";
+    if (innerWidth >= 1400 && mem >= 8 && cores >= 8) return "ultra";
+    return "high";
+  }
+  const tier = detectTier();
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !coarseQuery.matches,
+      alpha: false,
+      powerPreference: "high-performance",
+      stencil: false,
+    });
+  } catch (err) {
+    return fail("This browser could not start WebGL.\n" + err.message);
+  }
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.setClearColor(0x03050d, 1);
+
+  const camera = new THREE.PerspectiveCamera(tier === "phone" ? 60 : 46, 1, 0.12, 4000);
+  const scene = new THREE.Scene();
+  const world = ArchipelagoWorld.create(scene, renderer, camera, { coarse: tier === "phone", tier });
+  let composer = null;
+  if (tier !== "phone") {
+    Promise.all([
+      import("three/addons/postprocessing/EffectComposer.js"),
+      import("three/addons/postprocessing/RenderPass.js"),
+      import("three/addons/postprocessing/UnrealBloomPass.js"),
+      import("three/addons/postprocessing/OutputPass.js"),
+    ]).then(([composerMod, renderMod, bloomMod, outputMod]) => {
+      composer = new composerMod.EffectComposer(renderer);
+      composer.addPass(new renderMod.RenderPass(scene, camera));
+      const bloom = new bloomMod.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), tier === "ultra" ? 0.38 : 0.18, 0.4, 0.88);
+      composer.addPass(bloom);
+      composer.addPass(new outputMod.OutputPass());
+      composer.setSize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
+    }).catch((err) => console.warn("Postprocessing unavailable", err));
+  }
+
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  const keys = new Set();
+  const stickVec = { x: 0, y: 0 };
+  let mode = "overview";
+  let selected = null;
+  let currentEra = world.islands[0];
+  let here = world.stops[0];
+  let yaw = 0.4;
+  let pitchAngle = 0.2;
+  let followDist = tier === "phone" ? 7.6 : 6.1;
+  let overviewYaw = 0.18;
+  let overviewPitch = 0.5;
+  let overviewDist = 220;
+  let idle = 0;
+  let guide = null;
+  let flight = null;
+  let running = true;
+  let pauses = 0;
+  let returnFocus = null;
+  const clock = new THREE.Clock();
+  let readyResolve;
+  const ready = new Promise((resolve) => {
+    readyResolve = resolve;
+  });
+  let booted = false;
+
+  function showStick() {
+    return coarseQuery.matches || navigator.maxTouchPoints > 0 && innerWidth <= 900 || innerWidth <= 760;
+  }
+  function syncChromeClass() {
+    document.body.classList.toggle("island", mode === "island" || mode === "fly");
+    document.body.classList.toggle("overview", mode === "overview");
+    document.body.classList.toggle("show-stick", showStick());
+  }
+
+  function eventDate(event) {
+    if (event.date) return event.date;
+    const t = event.t;
+    const num = (v, d) => v.toLocaleString("en-US", { maximumFractionDigits: d });
+    if (t >= 1e9) return num(t / 1e9, 2) + " billion years ago";
+    if (t >= 1e6) return num(t / 1e6, 1) + " million years ago";
+    return num(t, 0) + " years ago";
+  }
+  function trimNum(n) {
+    return String(n).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  }
+  function endpoint(t) {
+    if (t >= 1e9) return { n: Math.round((t / 1e9) * 100) / 100, unit: "billion" };
+    if (t >= 1e6) return { n: Math.round((t / 1e6) * 10) / 10, unit: "million" };
+    return { n: Math.round(t).toLocaleString("en-US"), unit: "years" };
+  }
+  function eraSpan(i) {
+    const eras = DT.eras;
+    const start = eras[i][1];
+    if (i === eras.length - 1) return Math.round(DT.NOW - start) + " CE – today";
+    if (eras[i][3] != null) {
+      const year = Math.round(DT.NOW - eras[i][3]);
+      const a = endpoint(start);
+      const left = a.unit === "years" ? a.n : trimNum(a.n) + " " + a.unit;
+      return left + " years ago – " + year + " CE";
+    }
+    const a = endpoint(start);
+    const b = endpoint(eras[i + 1][1]);
+    if (a.unit === b.unit && a.unit !== "years") return trimNum(a.n) + " – " + trimNum(b.n) + " " + a.unit + " years ago";
+    const left = a.unit === "years" ? a.n : trimNum(a.n) + " " + a.unit;
+    const right = b.unit === "years" ? b.n : trimNum(b.n) + " " + b.unit;
+    return left + " – " + right + " years ago";
+  }
+  function mediaURL(rel, ext) {
+    return new URL("../" + rel + ext, document.baseURI).href;
+  }
+  function findStop(name) {
+    return world.stops.find((stop) => stop.event.n === name) || null;
+  }
+
+  function eraLabel(name) {
+    if (name === "Hominid Era") return "Hominids";
+    if (name === "Early Civilizations") return "Early Civs";
+    return name;
+  }
+  const eraLabels = world.islands.map((isl) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "era-label";
+    btn.innerHTML = "<strong></strong><span></span>";
+    btn.querySelector("strong").textContent = eraLabel(isl.name).toUpperCase();
+    btn.querySelector("span").textContent = eraSpan(isl.index);
+    btn.addEventListener("click", () => flyTo(firstStop(isl)));
+    btn.island = isl;
+    labelLayer.appendChild(btn);
+    return btn;
+  });
+
+  function firstStop(era) {
+    return world.stops.find((stop) => stop.era === era);
+  }
+  function hintText() {
+    if (mode === "overview") return "Click an island, or choose an era along the bottom.";
+    if (showStick()) return "Drag the joystick to walk. Drag the view to look. Tap a landmark, or use the arrows.";
+    return "WASD or arrows walk. Drag to look. Buttons, scroll, or a swipe follow the path.";
+  }
+  function showChrome() {
+    syncChromeClass();
+    const onMap = mode === "overview";
+    backBtn.hidden = onMap;
+    eraTitle.hidden = onMap;
+    prevBtn.hidden = onMap;
+    nextBtn.hidden = onMap;
+    hint.textContent = hintText();
+    if (!onMap && currentEra) {
+      eraTitle.textContent = eraLabel(currentEra.name).toUpperCase();
+      eraTitle.style.color = currentEra.color;
+    }
+    if (onMap) {
+      card.hidden = true;
+      renderEraBar();
+    } else renderEventBar();
+    updateEnds();
+  }
+  function updateEnds() {
+    if (!selected) return;
+    prevBtn.disabled = selected.index <= 0;
+    nextBtn.disabled = selected.index >= world.stops.length - 1;
+  }
+  function renderEraBar() {
+    bar.className = "bar eras";
+    bar.setAttribute("aria-label", "Eras");
+    bar.replaceChildren();
+    for (const isl of world.islands) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "era-btn";
+      btn.innerHTML = "<i></i><span></span>";
+      btn.querySelector("i").style.background = isl.color;
+      btn.querySelector("span").textContent = eraLabel(isl.name);
+      btn.setAttribute("aria-label", "Travel to " + eraLabel(isl.name));
+      if (here && here.era === isl) btn.setAttribute("aria-current", "true");
+      btn.addEventListener("click", () => flyTo(firstStop(isl)));
+      bar.appendChild(btn);
+    }
+  }
+  function renderEventBar() {
+    if (!currentEra) return;
+    bar.className = "bar events";
+    bar.setAttribute("aria-label", eraLabel(currentEra.name) + " events");
+    bar.replaceChildren();
+    const mine = world.stops.filter((stop) => stop.era === currentEra);
+    for (const stop of mine) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dot";
+      if (DT.INV.has(stop.event.n)) btn.classList.add("inv");
+      if (DT.VIDEOS[stop.event.n]) btn.classList.add("vid");
+      btn.style.background = currentEra.color;
+      const kind = DT.INV.has(stop.event.n) ? "Invention" : "Event";
+      const vid = DT.VIDEOS[stop.event.n] ? ", has video" : "";
+      btn.setAttribute("aria-label", kind + ": " + stop.event.n + vid);
+      if (selected === stop) btn.setAttribute("aria-current", "true");
+      btn.addEventListener("click", () => {
+        if (mode !== "island") flyTo(stop);
+        else startGuide(stop);
+      });
+      bar.appendChild(btn);
+      stop.dot = btn;
+    }
+    const current = bar.querySelector('[aria-current="true"]');
+    if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
+  }
+
+  function updateCard(stop) {
+    const event = stop.event;
+    card.hidden = false;
+    cardName.textContent = event.n;
+    cardDate.textContent = eventDate(event);
+    cardText.textContent = event.txt;
+    const invention = DT.INV.has(event.n);
+    cardMark.classList.toggle("inv", invention);
+    cardMark.style.setProperty("--mark", stop.era.color);
+    card.style.setProperty("--mark", stop.era.color);
+    const rel = DT.VIDEOS[event.n];
+    if (rel) {
+      const src = mediaURL(rel, ".mp4");
+      const vtt = mediaURL(rel, ".vtt");
+      cardPlay.hidden = false;
+      cardPlay.dataset.src = src;
+      cardPlay.dataset.vtt = vtt;
+      cardPlay.setAttribute("aria-label", "Play video: " + event.n);
+      cardPlay.textContent = "▶ Play episode";
+      cardEpisode.hidden = false;
+    } else {
+      cardPlay.hidden = true;
+      cardEpisode.hidden = true;
+      delete cardPlay.dataset.src;
+      delete cardPlay.dataset.vtt;
+    }
+  }
+  function selectStop(stop, opts) {
+    opts = opts || {};
+    selected = stop;
+    here = stop;
+    currentEra = stop.era;
+    if (!opts.quiet) updateCard(stop);
+    if (mode !== "overview") renderEventBar();
+    else renderEraBar();
+    updateEnds();
+    for (const s of world.stops) {
+      if (s.marker.userData.selectRing) s.marker.userData.selectRing.visible = s === stop;
+    }
+  }
+
+  function armCaptions() {
+    const tracks = video.textTracks;
+    for (let i = 0; i < tracks.length; i++) tracks[i].mode = "showing";
+  }
+  function openVideo(event) {
+    const rel = DT.VIDEOS[event.n];
+    if (!rel) return;
+    returnFocus = document.activeElement;
+    playerTitle.textContent = event.n;
+    video.pause();
+    video.innerHTML = "";
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.setAttribute("webkit-playsinline", "");
+    const source = document.createElement("source");
+    source.src = mediaURL(rel, ".mp4");
+    source.type = "video/mp4";
+    const track = document.createElement("track");
+    track.kind = "captions";
+    track.srclang = "en";
+    track.label = "English";
+    track.default = true;
+    track.src = mediaURL(rel, ".vtt");
+    video.append(source, track);
+    video.load();
+    player.hidden = false;
+    pauseRender();
+    const playPromise = video.play();
+    if (playPromise && playPromise.catch) playPromise.catch(() => {});
+    armCaptions();
+    video.addEventListener("loadedmetadata", armCaptions, { once: true });
+    track.addEventListener("load", armCaptions, { once: true });
+    window.setTimeout(armCaptions, 300);
+    playerClose.focus();
+  }
+  function closeVideo() {
+    if (player.hidden) return;
+    video.pause();
+    player.hidden = true;
+    video.innerHTML = "";
+    resumeRender();
+    if (returnFocus && returnFocus.focus) returnFocus.focus();
+  }
+  function setVideos(open) {
+    videosPanel.hidden = !open;
+    videosBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      const first = videosList.querySelector("button");
+      if (first) first.focus();
+    }
+  }
+
+  function buildVideoList() {
+    const byEra = new Map();
+    for (const stop of world.stops) {
+      if (!DT.VIDEOS[stop.event.n]) continue;
+      if (!byEra.has(stop.era)) byEra.set(stop.era, []);
+      byEra.get(stop.era).push(stop);
+    }
+    videosList.replaceChildren();
+    for (const [era, stops] of byEra) {
+      for (const stop of stops) {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "v-item";
+        btn.innerHTML = "<span></span><small></small>";
+        btn.querySelector("span").textContent = stop.event.n;
+        btn.querySelector("small").textContent = eraLabel(era.name);
+        btn.setAttribute("aria-label", "Go to video: " + stop.event.n);
+        btn.addEventListener("click", () => {
+          setVideos(false);
+          if (mode === "island" && currentEra === stop.era) startGuide(stop);
+          else flyTo(stop);
+        });
+        li.appendChild(btn);
+        videosList.appendChild(li);
+      }
+    }
+  }
+
+  function lookToward(stop) {
+    const dx = stop.position.x - travelerX();
+    const dz = stop.position.z - travelerZ();
+    yaw = Math.atan2(dx, dz);
+  }
+  function travelerX() { return world.traveler.position.x; }
+  function travelerZ() { return world.traveler.position.z; }
+
+  function placeTraveler(stop, back) {
+    const era = stop.era;
+    let dx = stop.position.x - era.cx;
+    let dz = stop.position.z - era.cz;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    const dist = back == null ? 0 : back;
+    world.traveler.position.set(stop.position.x - dx * dist, world.SURFACE, stop.position.z - dz * dist);
+    world.traveler.visible = true;
+    yaw = Math.atan2(dx, dz);
+    world.traveler.rotation.y = yaw;
+  }
+  function writeFollow(pos, outPos, outLook) {
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const back = followDist * Math.cos(pitchAngle);
+    const rx = fz;
+    const rz = -fx;
+    const shoulder = 1.45;
+    outPos.set(pos.x - fx * back + rx * shoulder, pos.y + 1.55 + Math.sin(pitchAngle) * followDist * 0.35, pos.z - fz * back + rz * shoulder);
+    outLook.set(pos.x + fx * 8 + rx * 0.3, pos.y + 2.4, pos.z + fz * 8 + rz * 0.3);
+  }
+  function applyFollow() {
+    const pos = new THREE.Vector3();
+    const look = new THREE.Vector3();
+    writeFollow(world.traveler.position, pos, look);
+    if (pos.y < 1.4) pos.y = 1.4;
+    camera.position.copy(pos);
+    camera.lookAt(look);
+  }
+  function applyOverview(dt) {
+    idle += dt;
+    const yawNow = overviewYaw + Math.sin(idle * 0.07) * 0.045;
+    const dist = overviewDist;
+    const pitch = overviewPitch;
+    const c = world.overviewCenter;
+    camera.position.set(
+      c.x + Math.sin(yawNow) * dist * Math.cos(pitch),
+      c.y + Math.sin(pitch) * dist,
+      c.z + Math.cos(yawNow) * dist * Math.cos(pitch)
+    );
+    camera.lookAt(c);
+  }
+  function approachYaw(stop) {
+    const next = world.stops[stop.index + 1];
+    const aim = next && next.era === stop.era ? next.position : stop.position;
+    const dx = aim.x - stop.position.x || stop.position.x - stop.era.cx;
+    const dz = aim.z - stop.position.z || stop.position.z - stop.era.cz;
+    return Math.atan2(dx, dz);
+  }
+  function flyTo(stop, done) {
+    if (!stop) return;
+    guide = null;
+    const fromPos = camera.position.clone();
+    const fromLook = mode === "overview" ? world.overviewCenter.clone() : world.traveler.position.clone().setY(world.traveler.position.y + 1.3);
+    const endYaw = approachYaw(stop);
+    const prevYaw = yaw;
+    yaw = endYaw;
+    pitchAngle = 0.2;
+    followDist = tier === "phone" ? 7.6 : 6.1;
+    const destPos = new THREE.Vector3();
+    const destLook = new THREE.Vector3();
+    writeFollow(stop.position, destPos, destLook);
+    yaw = prevYaw;
+    world.traveler.visible = true;
+    world.traveler.position.copy(stop.position);
+    world.traveler.rotation.y = endYaw;
+    flight = {
+      t: 0,
+      dur: reducedMotion ? 0.4 : 2.6,
+      fromPos,
+      fromLook,
+      destPos,
+      destLook,
+      stop,
+      endYaw,
+      done,
+    };
+    mode = "fly";
+    currentEra = stop.era;
+    showChrome();
+    selectStop(stop, { quiet: true });
+    card.hidden = true;
+  }
+  function finishFlight() {
+    const done = flight.done;
+    const stop = flight.stop;
+    yaw = flight.endYaw;
+    pitchAngle = 0.2;
+    mode = "island";
+    currentEra = stop.era;
+    world.traveler.position.copy(stop.position);
+    world.traveler.rotation.y = yaw;
+    flight = null;
+    showChrome();
+    selectStop(stop);
+    applyFollow();
+    if (done) done();
+  }
+
+  function pointOnPath(pts, t) {
+    let total = 0;
+    const seg = [];
+    for (let i = 1; i < pts.length; i++) {
+      const d = pts[i].distanceTo(pts[i - 1]);
+      seg.push(d);
+      total += d;
+    }
+    if (!total) return pts[0].clone();
+    let remain = Math.max(0, Math.min(1, t)) * total;
+    for (let i = 0; i < seg.length; i++) {
+      if (remain <= seg[i] || i === seg.length - 1) {
+        const k = seg[i] ? Math.min(1, remain / seg[i]) : 0;
+        return pts[i].clone().lerp(pts[i + 1], k);
+      }
+      remain -= seg[i];
+    }
+    return pts[pts.length - 1].clone();
+  }
+  function startGuide(stop) {
+    if (!stop) return;
+    if (mode !== "island") {
+      flyTo(stop);
+      return;
+    }
+    const pts = [world.traveler.position.clone()];
+    if (currentEra && stop.era !== currentEra) {
+      const forward = stop.era.index > currentEra.index;
+      const bridge = world.bridges.find((br) => (forward ? br.from === currentEra && br.to === stop.era : br.to === currentEra && br.from === stop.era));
+      if (bridge) {
+        const samples = forward ? bridge.samples : bridge.samples.slice().reverse();
+        for (const sample of samples) pts.push(sample.clone());
+      }
+    }
+    pts.push(stop.position.clone());
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += pts[i].distanceTo(pts[i - 1]);
+    guide = { pts, stop, u: 0, dur: reducedMotion ? 0.35 : Math.min(7, Math.max(0.7, len / 15)) };
+  }
+  function stepGuided(dir) {
+    if (playerOpen() || !videosPanel.hidden) return;
+    const index = selected ? selected.index : here ? here.index : 0;
+    const stop = world.stops[index + dir];
+    if (!stop) return;
+    if (mode === "overview") flyTo(stop);
+    else startGuide(stop);
+  }
+
+  function playerOpen() {
+    return !player.hidden;
+  }
+  function nearestStop(x, z, radius) {
+    let best = null;
+    let bestD = radius;
+    for (const stop of world.stops) {
+      const d = Math.hypot(stop.position.x - x, stop.position.z - z);
+      if (d < bestD) {
+        bestD = d;
+        best = stop;
+      }
+    }
+    return best;
+  }
+  function readMove() {
+    let x = 0;
+    let y = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) y += 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) y -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) x += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) x -= 1;
+    x += stickVec.x;
+    y += -stickVec.y;
+    const mag = Math.hypot(x, y);
+    if (mag > 1) {
+      x /= mag;
+      y /= mag;
+    }
+    return { x, y, mag: Math.min(1, mag) };
+  }
+
+  function eventOf(object) {
+    let node = object;
+    while (node) {
+      if (node.userData && node.userData.event) return node.userData.event;
+      node = node.parent;
+    }
+    return null;
+  }
+  function islandOf(object) {
+    let node = object;
+    while (node) {
+      if (node.userData && node.userData.island) return node.userData.island;
+      node = node.parent;
+    }
+    return null;
+  }
+  function pick(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    pointerNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointerNdc, camera);
+    raycaster.layers.set(0);
+    if (mode === "island" || mode === "fly") raycaster.layers.enable(2);
+    const markerHits = raycaster.intersectObjects(world.stops.map((stop) => stop.marker), true);
+    for (const hit of markerHits) {
+      const event = eventOf(hit.object);
+      if (!event) continue;
+      const stop = world.stops.find((item) => item.event === event);
+      if (stop) return { type: "event", stop };
+    }
+    raycaster.layers.set(0);
+    const islandHits = raycaster.intersectObjects(world.islands.map((isl) => isl.group), true);
+    for (const hit of islandHits) {
+      if (eventOf(hit.object)) continue;
+      const island = islandOf(hit.object);
+      if (island) return { type: "island", island };
+    }
+    return null;
+  }
+  function activate(hit) {
+    if (!hit || playerOpen()) return;
+    if (hit.type === "event") {
+      if (mode === "island" && hit.stop.era === currentEra) {
+        guide = null;
+        selectStop(hit.stop);
+        lookToward(hit.stop);
+      } else flyTo(hit.stop);
+      return;
+    }
+    if (hit.type === "island") flyTo(firstStop(hit.island));
+  }
+
+  function project(vec, el, extraY) {
+    const v = vec.clone().project(camera);
+    if (v.z > 1) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    let x = (v.x * 0.5 + 0.5) * canvas.clientWidth;
+    let y = (-v.y * 0.5 + 0.5) * canvas.clientHeight + (extraY || 0);
+    x = Math.max(64, Math.min(canvas.clientWidth - 64, x));
+    y = Math.max(28, Math.min(canvas.clientHeight - 88, y));
+    el.style.transform = "translate(-50%, -100%) translate(" + x + "px, " + y + "px)";
+  }
+  function layoutOverlays() {
+    const showLabels = mode === "overview" || mode === "fly";
+    if (!showLabels) {
+      eraLabels.forEach((lab) => {
+        lab.hidden = true;
+      });
+      pin.hidden = true;
+      return;
+    }
+    const spots = [];
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    for (const lab of eraLabels) {
+      const projected = new THREE.Vector3(lab.island.cx, world.SURFACE + lab.island.rockR * 0.08, lab.island.cz).project(camera);
+      if (projected.z > 1) {
+        lab.hidden = true;
+        continue;
+      }
+      lab.hidden = false;
+      const bw = lab.offsetWidth || 140;
+      const bh = lab.offsetHeight || 34;
+      let x = (projected.x * 0.5 + 0.5) * w;
+      let y = (-projected.y * 0.5 + 0.5) * h - 6;
+      for (let guard = 0; guard < 10; guard++) {
+        let hit = false;
+        for (const spot of spots) {
+          if (Math.abs(x - spot.x) < (bw + spot.w) * 0.48 && Math.abs(y - spot.y) < (bh + spot.h) * 0.55) {
+            y = spot.y - bh - 8;
+            hit = true;
+          }
+        }
+        if (!hit) break;
+      }
+      x = Math.max(bw * 0.5 + 6, Math.min(w - bw * 0.5 - 6, x));
+      y = Math.max(bh + 36, Math.min(h - 78, y));
+      lab.style.transform = "translate(-50%, -100%) translate(" + x + "px, " + y + "px)";
+      spots.push({ x, y, w: bw, h: bh });
+    }
+    if (mode === "overview" && here) {
+      pin.hidden = false;
+      project(new THREE.Vector3(here.position.x, world.SURFACE + 1.2, here.position.z), pin, 46);
+    } else pin.hidden = true;
+  }
+
+  function resize() {
+    const w = Math.max(1, canvas.clientWidth || innerWidth);
+    const h = Math.max(1, canvas.clientHeight || innerHeight);
+    const cap = tier === "ultra" ? 1.5 : tier === "high" ? 1.25 : 1.05;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+    renderer.setSize(w, h, false);
+    if (composer) composer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.fov = tier === "phone" ? 58 : w < h ? 54 : 46;
+    camera.updateProjectionMatrix();
+    overviewDist = world.frameDistance(camera);
+    syncChromeClass();
+    if (mode === "island") hint.textContent = hintText();
+  }
+
+  function pauseRender() {
+    pauses++;
+    running = false;
+  }
+  function resumeRender() {
+    pauses = Math.max(0, pauses - 1);
+    if (pauses > 0 || running) return;
+    running = true;
+    clock.getDelta();
+    requestAnimationFrame(frame);
+  }
+
+  function tick(dt) {
+    const time = clock.elapsedTime;
+    if (mode === "overview") applyOverview(dt);
+    else if (mode === "fly" && flight) {
+      flight.t += dt / flight.dur;
+      const t = Math.min(1, flight.t);
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      camera.position.lerpVectors(flight.fromPos, flight.destPos, e);
+      const look = flight.fromLook.clone().lerp(flight.destLook, e);
+      camera.lookAt(look);
+      if (t >= 1) finishFlight();
+    } else if (mode === "island") {
+      const input = readMove();
+      if (input.mag > 0.08 && guide) guide = null;
+      if (guide) {
+        guide.u += dt / guide.dur;
+        const t = Math.min(1, guide.u);
+        const pos = pointOnPath(guide.pts, t);
+        world.traveler.position.copy(pos);
+        const ahead = pointOnPath(guide.pts, Math.min(1, t + 0.03));
+        const fdx = ahead.x - pos.x;
+        const fdz = ahead.z - pos.z;
+        if (fdx * fdx + fdz * fdz > 1e-6) {
+          yaw = Math.atan2(fdx, fdz);
+          world.traveler.rotation.y = yaw;
+        }
+        const near = world.traveler.position.distanceTo(guide.stop.position);
+        if (near < 4.5 || t >= 1) selectStop(guide.stop);
+        const stood = world.islandAt(pos.x, pos.z);
+        if (stood && stood !== currentEra) {
+          currentEra = stood;
+          showChrome();
+        }
+        if (t >= 1) {
+          world.traveler.position.copy(guide.stop.position);
+          currentEra = guide.stop.era;
+          guide = null;
+          showChrome();
+          selectStop(selected);
+        }
+      } else if (input.mag > 0.04) {
+        let slow = 1;
+        if (nearestStop(world.traveler.position.x, world.traveler.position.z, 1.45)) slow = 0.78;
+        const fx = Math.sin(yaw);
+        const fz = Math.cos(yaw);
+        const rx = fz;
+        const rz = -fx;
+        const speed = 12 * slow * input.mag;
+        const desired = {
+          x: world.traveler.position.x + (fx * input.y + rx * input.x) * speed * dt,
+          z: world.traveler.position.z + (fz * input.y + rz * input.x) * speed * dt,
+        };
+        const next = world.constrain(desired);
+        const moved = Math.hypot(next.x - world.traveler.position.x, next.z - world.traveler.position.z);
+        world.traveler.position.set(next.x, next.y, next.z);
+        if (moved > 0.001) {
+          world.traveler.rotation.y = Math.atan2(fx * input.y + rx * input.x, fz * input.y + rz * input.x);
+        }
+        const stood = world.islandAt(next.x, next.z);
+        if (stood && stood !== currentEra) {
+          currentEra = stood;
+          showChrome();
+        }
+        const close = nearestStop(next.x, next.z, 3.45);
+        if (close && close !== selected) selectStop(close);
+      }
+      if (mode === "island") applyFollow();
+    }
+
+    const now = clock.elapsedTime;
+    for (const stop of world.stops) {
+      const d = Math.hypot(stop.position.x - world.traveler.position.x, stop.position.z - world.traveler.position.z);
+      const proximity = THREE.MathUtils.clamp(1 - d / 22, 0, 1);
+      let scale = mode === "overview" ? 0.92 : 1.05 + proximity * 0.28;
+      if (stop === selected && mode !== "overview") scale = Math.max(scale, 1.5);
+      stop.marker.scale.setScalar(THREE.MathUtils.damp(stop.marker.scale.x, scale, 5, dt));
+      const ring = stop.marker.userData.selectRing;
+      if (ring && ring.visible) {
+        const pulse = 1 + Math.sin(now * 3 + stop.index) * 0.06;
+        ring.scale.setScalar(pulse);
+      }
+    }
+    world.update(now, camera, dt);
+    layoutOverlays();
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+  }
+
+  let fpsFrames = 0;
+  let fpsStamp = performance.now();
+  let fpsValue = 0;
+  function frame() {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    fpsFrames++;
+    const stamp = performance.now();
+    if (stamp - fpsStamp >= 1000) {
+      fpsValue = Math.round((fpsFrames * 1000) / (stamp - fpsStamp));
+      fpsFrames = 0;
+      fpsStamp = stamp;
+    }
+    const dt = Math.min(0.05, clock.getDelta());
+    tick(dt);
+    if (!booted) {
+      booted = true;
+      loading.hidden = true;
+      readyResolve();
+    }
+  }
+
+  let drag = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button != null && event.button !== 0) return;
+    if (playerOpen()) return;
+    drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      lx: event.clientX,
+      ly: event.clientY,
+      moved: 0,
+      t: performance.now(),
+      yaw: yaw,
+      pitch: pitchAngle,
+      oYaw: overviewYaw,
+      oPitch: overviewPitch,
+    };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.lx;
+    const dy = event.clientY - drag.ly;
+    drag.lx = event.clientX;
+    drag.ly = event.clientY;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (mode === "overview") {
+      overviewYaw = drag.oYaw - (event.clientX - drag.x) * 0.004;
+      overviewPitch = THREE.MathUtils.clamp(drag.oPitch - (event.clientY - drag.y) * 0.0025, 0.16, 0.62);
+    } else if (mode === "island" || mode === "fly") {
+      yaw = drag.yaw - (event.clientX - drag.x) * 0.005;
+      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * 0.0035, 0.08, 1.12);
+    }
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    const dt = performance.now() - drag.t;
+    const flick = mode === "island" && Math.abs(dx) > 88 && Math.abs(dx) > Math.abs(dy) * 1.7 && dt < 480;
+    if (flick) {
+      yaw = drag.yaw;
+      pitchAngle = drag.pitch;
+      stepGuided(dx < 0 ? 1 : -1);
+    } else if (drag.moved < 8) activate(pick(event.clientX, event.clientY));
+    drag = null;
+  });
+  canvas.addEventListener("pointercancel", () => {
+    drag = null;
+  });
+
+  addEventListener("wheel", (event) => {
+    if (mode !== "island" || playerOpen() || !videosPanel.hidden) return;
+    if (event.target.closest("#card-text, #videos-panel")) return;
+    event.preventDefault();
+    wheelAcc += event.deltaY;
+    if (Math.abs(wheelAcc) > 70) {
+      stepGuided(wheelAcc > 0 ? 1 : -1);
+      wheelAcc = 0;
+    }
+  }, { passive: false });
+  let wheelAcc = 0;
+
+  addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      if (playerOpen()) closeVideo();
+      else if (!videosPanel.hidden) setVideos(false);
+      else if (mode !== "overview") enterOverview();
+      return;
+    }
+    if (playerOpen() || !videosPanel.hidden) return;
+    if (event.key === "PageDown" || event.key === "]" || event.key === ".") {
+      stepGuided(1);
+      event.preventDefault();
+    } else if (event.key === "PageUp" || event.key === "[" || event.key === ",") {
+      stepGuided(-1);
+      event.preventDefault();
+    }
+    if (event.key === " " && event.target.closest("button, a")) return;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+    keys.add(event.code || event.key);
+  });
+  addEventListener("keyup", (event) => keys.delete(event.code || event.key));
+  addEventListener("blur", () => keys.clear());
+
+  let stickId = null;
+  function moveStick(event) {
+    const rect = stick.getBoundingClientRect();
+    let x = (event.clientX - (rect.left + rect.width / 2)) / (rect.width * 0.36);
+    let y = (event.clientY - (rect.top + rect.height / 2)) / (rect.height * 0.36);
+    const mag = Math.hypot(x, y) || 1;
+    if (mag > 1) {
+      x /= mag;
+      y /= mag;
+    }
+    stickVec.x = x;
+    stickVec.y = y;
+    knob.style.transform = "translate(" + x * 30 + "px, " + y * 30 + "px)";
+  }
+  stick.addEventListener("pointerdown", (event) => {
+    stickId = event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    moveStick(event);
+    event.stopPropagation();
+  });
+  stick.addEventListener("pointermove", (event) => {
+    if (event.pointerId === stickId) moveStick(event);
+  });
+  function endStick(event) {
+    if (event.pointerId !== stickId) return;
+    stickId = null;
+    stickVec.x = 0;
+    stickVec.y = 0;
+    knob.style.transform = "translate(0, 0)";
+  }
+  stick.addEventListener("pointerup", endStick);
+  stick.addEventListener("pointercancel", endStick);
+
+  if (!window.__PLATE_UI__) backBtn.addEventListener("click", enterOverview);
+  prevBtn.addEventListener("click", () => {
+    if (document.body.classList.contains("plate-mode")) return;
+    stepGuided(-1);
+  });
+  nextBtn.addEventListener("click", () => {
+    if (document.body.classList.contains("plate-mode")) return;
+    stepGuided(1);
+  });
+  cardPlay.addEventListener("click", () => {
+    if (!selected) return;
+    if (document.body.classList.contains("plate-mode")) return;
+    if (window.PlateVideo) window.PlateVideo.open(selected.event);
+    else openVideo(selected.event);
+  });
+  if (!window.__PLATE_UI__) {
+    videosBtn.addEventListener("click", () => setVideos(videosPanel.hidden));
+    videosClose.addEventListener("click", () => setVideos(false));
+    playerClose.addEventListener("click", closeVideo);
+    playerBackdrop.addEventListener("click", closeVideo);
+  }
+  video.addEventListener("click", (event) => event.stopPropagation());
+
+  function enterOverview() {
+    guide = null;
+    flight = null;
+    mode = "overview";
+    world.traveler.visible = false;
+    if (window.PlateMap && !new URLSearchParams(location.search).has("audit")) {
+      pauseRender();
+      window.PlateMap.show();
+      return;
+    }
+    card.hidden = true;
+    showChrome();
+    applyOverview(0);
+  }
+  function enterIsland(stop, opts) {
+    opts = opts || {};
+    guide = null;
+    flight = null;
+    mode = "island";
+    document.body.classList.add("view-3d");
+    document.body.classList.remove("plate-mode");
+    currentEra = stop.era;
+    placeTraveler(stop, opts.back == null ? 3.05 : opts.back);
+    if (opts.yaw != null) yaw = opts.yaw;
+    if (opts.pitch != null) pitchAngle = opts.pitch;
+    if (opts.dist != null) followDist = opts.dist;
+    world.traveler.rotation.y = yaw;
+    showChrome();
+    selectStop(stop);
+    applyFollow();
+  }
+
+  function resizeAndStick() {
+    resize();
+  }
+  addEventListener("resize", resizeAndStick);
+  coarseQuery.addEventListener("change", resizeAndStick);
+  resize();
+  showChrome();
+  buildVideoList();
+  const bootEra = window.__ARCH_ENTER__;
+  if (bootEra) {
+    window.__ARCH_ENTER__ = "";
+    const bootStop = world.stops.find((s) => s.era.name === bootEra);
+    if (bootStop) enterIsland(bootStop, { back: 3.05 });
+    else applyOverview(0);
+  } else applyOverview(0);
+  requestAnimationFrame(frame);
+
+  async function probe(url) {
+    try {
+      let res = await fetch(url, { method: "HEAD" });
+      if (res.ok) return res.status;
+      res = await fetch(url, { headers: { Range: "bytes=0-1" } });
+      if (res.ok || res.status === 206) return res.status;
+      return res.status;
+    } catch (err) {
+      return String(err.message || err);
+    }
+  }
+
+  async function runAudit() {
+    const errors = [];
+    const notes = [];
+    pauseRender();
+    if (world.stops.length !== DT.ev.length) errors.push("Expected " + DT.ev.length + " landmarks, built " + world.stops.length);
+    for (const file of ["plates/overview-16x9.jpg", "plates/overview-9x16.jpg", "plates/early-civ-16x9.jpg"]) {
+      const status = await probe(new URL(file, document.baseURI).href);
+      if (status !== 200 && status !== 206) errors.push("Plate " + file + " returned " + status);
+    }
+    const missingRecipes = DT.ev.map((e) => e.n).filter((name) => !ArchipelagoMarkers.recipeNames().includes(name));
+    if (missingRecipes.length) errors.push("Missing marker art: " + missingRecipes.join(", "));
+    for (const era of world.islands) {
+      const mine = world.stops.filter((stop) => stop.era === era);
+      if (mine.length !== era.events.length) errors.push(era.name + " count mismatch");
+      for (const stop of mine) {
+        const d = Math.hypot(stop.position.x - era.cx, stop.position.z - era.cz);
+        if (d > era.walk - 1) errors.push(stop.event.n + " is outside the walkable disc (" + d.toFixed(1) + " > " + (era.walk - 1).toFixed(1) + ")");
+        if (!stop.marker.userData.themed) errors.push(stop.event.n + " has no themed marker");
+        if (!!stop.marker.userData.invention !== DT.INV.has(stop.event.n)) errors.push(stop.event.n + " invention flag mismatch");
+        if (!!stop.marker.userData.hasVideo !== !!DT.VIDEOS[stop.event.n]) errors.push(stop.event.n + " video badge mismatch");
+      }
+      for (let i = 0; i < mine.length; i++) {
+        for (let j = i + 1; j < mine.length; j++) {
+          const d = mine[i].position.distanceTo(mine[j].position);
+          if (d < 7.2) errors.push(mine[i].event.n + " overlaps " + mine[j].event.n + " (" + d.toFixed(2) + ")");
+        }
+      }
+    }
+    for (const name of Object.keys(DT.VIDEOS)) {
+      if (!findStop(name)) errors.push("Video without a landmark: " + name);
+    }
+
+    const savedMode = mode;
+    mode = "island";
+    for (const stop of world.stops) {
+      const aim = stop.position.clone();
+      aim.y += 1.35;
+      camera.position.set(aim.x + 0.35, aim.y + 6.5, aim.z + 0.55);
+      camera.lookAt(aim);
+      camera.updateMatrixWorld();
+      const rect = canvas.getBoundingClientRect();
+      const ndc = aim.clone().project(camera);
+      const x = rect.left + (ndc.x * 0.5 + 0.5) * rect.width;
+      const y = rect.top + (-ndc.y * 0.5 + 0.5) * rect.height;
+      const hit = pick(x, y);
+      if (!hit || hit.type !== "event" || hit.stop !== stop) {
+        errors.push("Click/raycast missed " + stop.event.n + (hit && hit.stop ? " (hit " + hit.stop.event.n + ")" : " (no hit)"));
+        continue;
+      }
+      selectStop(stop);
+      if (card.hidden) errors.push("Card hidden for " + stop.event.n);
+      if (cardName.textContent !== stop.event.n) errors.push("Card name " + cardName.textContent + " != " + stop.event.n);
+      if (cardText.textContent !== stop.event.txt) errors.push("Card text mismatch for " + stop.event.n);
+      if (cardDate.textContent !== eventDate(stop.event)) errors.push("Card date [" + cardDate.textContent + "] != [" + eventDate(stop.event) + "]");
+      const barBtn = bar.querySelector('[aria-current="true"]');
+      if (!barBtn || !barBtn.getAttribute("aria-label").includes(stop.event.n)) errors.push("Progress bar not synced for " + stop.event.n);
+      const rel = DT.VIDEOS[stop.event.n];
+      if (rel) {
+        if (cardPlay.hidden) errors.push("Play button hidden for " + stop.event.n);
+        const src = cardPlay.dataset.src;
+        const vtt = cardPlay.dataset.vtt;
+        if (src !== mediaURL(rel, ".mp4")) errors.push("Play src mismatch for " + stop.event.n);
+        openVideo(stop.event);
+        const source = video.querySelector("source");
+        const track = video.querySelector("track");
+        if (!source || source.src !== src) errors.push("Player source mismatch for " + stop.event.n);
+        if (!track || !track.src.endsWith(".vtt")) errors.push("Player captions missing for " + stop.event.n);
+        if (!video.hasAttribute("playsinline")) errors.push("playsinline missing for " + stop.event.n);
+        closeVideo();
+        const vs = await probe(src);
+        const ts = await probe(vtt);
+        if (vs !== 200 && vs !== 206) errors.push("Video " + stop.event.n + " returned " + vs + " for " + src);
+        if (ts !== 200 && ts !== 206) errors.push("Captions " + stop.event.n + " returned " + ts + " for " + vtt);
+      } else if (!cardPlay.hidden) errors.push("Unexpected play button on " + stop.event.n);
+
+      let dx = stop.position.x - stop.era.cx;
+      let dz = stop.position.z - stop.era.cz;
+      const len = Math.hypot(dx, dz);
+      if (len < 1.2) {
+        dx = 1;
+        dz = 0;
+      } else {
+        dx /= len;
+        dz /= len;
+      }
+      let px = stop.position.x - dx * 4.2;
+      let pz = stop.position.z - dz * 4.2;
+      let minD = Infinity;
+      let passed = false;
+      let stuck = false;
+      for (let s = 0; s < 46; s++) {
+        let scale = 1;
+        if (Math.hypot(px - stop.position.x, pz - stop.position.z) < 1.45) scale = 0.78;
+        const next = world.constrain({ x: px + dx * 0.42 * scale, z: pz + dz * 0.42 * scale });
+        if (Math.hypot(next.x - px, next.z - pz) < 0.02) {
+          if (!(passed || minD < 1.25)) stuck = true;
+          break;
+        }
+        px = next.x;
+        pz = next.z;
+        const dist = Math.hypot(px - stop.position.x, pz - stop.position.z);
+        minD = Math.min(minD, dist);
+        const along = (px - stop.position.x) * dx + (pz - stop.position.z) * dz;
+        if (along > 2) passed = true;
+      }
+      if (stuck) errors.push("Walk got stuck at " + stop.event.n);
+      if (minD > 3.45) errors.push("Walk never reached " + stop.event.n + " (closest " + minD.toFixed(2) + ")");
+      if (!passed) errors.push("Walk did not pass through " + stop.event.n);
+    }
+    mode = savedMode;
+    if (savedMode === "overview") enterOverview();
+    const videoNames = Object.keys(DT.VIDEOS);
+    notes.push(world.stops.length + " events reachable");
+    notes.push(videoNames.length + " videos checked");
+    try {
+      await import("./plates.js");
+      const detailErrors = await window.PlateMap.auditDetail();
+      for (const err of detailErrors) errors.push(err);
+      notes.push("Early Civilizations detail lists " + window.PlateMap.detailCount() + " events");
+    } catch (err) {
+      errors.push("Detail view did not open: " + (err && err.message ? err.message : err));
+    }
+    const report = (errors.length ? "FAIL " + errors.length + "\n" + errors.join("\n") : "PASS") + "\n" + notes.join("\n");
+    auditEl.hidden = false;
+    auditEl.classList.toggle("fail", errors.length > 0);
+    auditEl.textContent = report;
+    window.__AUDIT__ = { ok: errors.length === 0, errors, notes, events: world.stops.length, videos: videoNames.length };
+    resumeRender();
+    return window.__AUDIT__;
+  }
+
+  window.ARCH = {
+    ready,
+    world,
+    eventDate,
+    mediaURL,
+    findStop,
+    goto(name, opts) {
+      const stop = findStop(name);
+      if (!stop) return Promise.reject(new Error("Unknown event: " + name));
+      opts = opts || {};
+      if (opts.instant) {
+        enterIsland(stop, opts);
+        return Promise.resolve(stop);
+      }
+      return new Promise((resolve) => flyTo(stop, () => resolve(stop)));
+    },
+    overview() {
+      enterOverview();
+    },
+    openSelectedVideo() {
+      if (selected && DT.VIDEOS[selected.event.n]) openVideo(selected.event);
+    },
+    closeVideo,
+    select(name) {
+      const stop = findStop(name);
+      if (stop) selectStop(stop);
+      return stop;
+    },
+    mode: () => mode,
+    audit: runAudit,
+    renderer,
+    camera,
+    tier,
+    fps: () => fpsValue,
+    toggleSound() { setSound(!audioOn); },
+    pause() { pauseRender(); },
+    resume() { if (pauses > 0) resumeRender(); },
+    sleep() { pauseRender(); },
+    wake() { while (pauses > 0) resumeRender(); },
+    enterEra(eraName) {
+      const stop = world.stops.find((s) => s.era.name === eraName);
+      if (!stop) return null;
+      const plateEl = document.getElementById("plate");
+      if (plateEl) plateEl.hidden = true;
+      document.body.classList.remove("plate-mode");
+      document.body.classList.add("view-3d");
+      while (pauses > 0) resumeRender();
+      enterIsland(stop, { back: 3.05 });
+      return stop;
+    },
+  };
+
+  const soundBtn = document.getElementById("sound-btn");
+  const creditsBtn = document.getElementById("credits-btn");
+  const credits = document.getElementById("credits");
+  const creditsClose = document.getElementById("credits-close");
+  let audioCtx = null;
+  let audioOn = false;
+  function setSound(on) {
+    audioOn = on;
+    if (soundBtn) {
+      soundBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      soundBtn.textContent = on ? "Sound on" : "Sound off";
+    }
+    if (!on) {
+      if (audioCtx) audioCtx.suspend();
+      return;
+    }
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+      const seconds = 2;
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * seconds, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < data.length; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.02 * white) / 1.02;
+        data[i] = last * 3.2;
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 420;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.045;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start();
+      soundBtn._filter = filter;
+    }
+    audioCtx.resume();
+  }
+  if (soundBtn && !window.__PLATE_UI__) soundBtn.addEventListener("click", () => setSound(!audioOn));
+  if (!window.__PLATE_UI__ && creditsBtn && credits) {
+    creditsBtn.addEventListener("click", () => {
+      const open = credits.hidden;
+      credits.hidden = !open;
+      creditsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+  if (creditsClose && credits) creditsClose.addEventListener("click", () => {
+    credits.hidden = true;
+    if (creditsBtn) creditsBtn.setAttribute("aria-expanded", "false");
+  });
+
+  const params = new URLSearchParams(location.search);
+  ready.then(() => {
+    if (params.has("audit")) runAudit();
+    else if (params.has("event")) {
+      const stop = findStop(params.get("event"));
+      if (stop) enterIsland(stop, { back: 3.05 });
+    }
+  });
+})();
