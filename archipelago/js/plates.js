@@ -392,6 +392,40 @@
     }
     return pts[pts.length - 1];
   }
+  function bridgeCurve(pts) {
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1e-6;
+    let nx = -dy / len;
+    let ny = dx / len;
+    let bow = 0.14 * len;
+    if (pts.length > 2) {
+      const mid = pts[Math.floor(pts.length / 2)];
+      const vx = mid[0] - (a[0] + b[0]) / 2;
+      const vy = mid[1] - (a[1] + b[1]) / 2;
+      if (vx * nx + vy * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      bow = Math.max(0.1 * len, Math.min(0.2 * len, Math.hypot(vx, vy) || bow));
+    }
+    return {
+      a: a,
+      b: b,
+      c1: [a[0] + dx / 3 + nx * bow, a[1] + dy / 3 + ny * bow],
+      c2: [a[0] + (2 * dx) / 3 + nx * bow, a[1] + (2 * dy) / 3 + ny * bow],
+    };
+  }
+  function curveAt(pts, u) {
+    const c = bridgeCurve(pts);
+    const o = 1 - u;
+    return [
+      o * o * o * c.a[0] + 3 * o * o * u * c.c1[0] + 3 * o * u * u * c.c2[0] + u * u * u * c.b[0],
+      o * o * o * c.a[1] + 3 * o * o * u * c.c1[1] + 3 * o * u * u * c.c2[1] + u * u * u * c.b[1],
+    ];
+  }
 
   function clearHot() {
     svg.replaceChildren();
@@ -885,15 +919,23 @@
   }
 
   function drawBridges(g, time, px, py) {
-    const steps = 32;
-    const deck = phone ? 6 : 8;
-    const lip = phone ? 2 : 2.5;
+    const ch = fx.clientHeight || 1;
+    const steps = 40;
     for (const bridge of spec.bridges || []) {
       const samples = [];
       for (let i = 0; i <= steps; i++) {
         const u = i / steps;
-        const p = pointOn(bridge.pts, u);
-        samples.push({ x: px(p[0]), y: py(p[1]), u });
+        const p = curveAt(bridge.pts, u);
+        const x = px(p[0]);
+        const y = py(p[1]);
+        const scale = 0.45 + 0.85 * Math.max(0, Math.min(1, y / ch));
+        const deck = (phone ? 4.8 : 6) * scale;
+        const beam = deck * 0.5;
+        const gap = deck * 1.55;
+        const end = Math.min(u, 1 - u);
+        const rampT = end < 0.18 ? 1 - end / 0.18 : 0;
+        const ramp = rampT * rampT * (3 - 2 * rampT) * deck * 0.7;
+        samples.push({ x, y, u, scale, deck, beam, gap, lift: gap + beam + ramp });
       }
       let normals = samples.map((p, i) => {
         const a = samples[Math.max(0, i - 1)];
@@ -904,11 +946,12 @@
         return [-dy / len, dx / len];
       });
       if (normals.reduce((sum, n) => sum + n[1], 0) < 0) normals = normals.map((n) => [-n[0], -n[1]]);
-      const side = (dist) => samples.map((p, i) => [p.x + normals[i][0] * dist, p.y + normals[i][1] * dist]);
-      const far = side(-deck * 0.5);
-      const near = side(deck * 0.5);
-      const fascia = side(deck * 0.5 + lip);
+      const deckTop = (dist) => samples.map((p, i) => [
+        p.x + normals[i][0] * dist,
+        p.y - p.lift + normals[i][1] * dist,
+      ]);
       const ribbon = (edgeA, edgeB, color, alpha) => {
+        if (edgeA.length < 2) return;
         g.save();
         g.globalAlpha = alpha;
         g.fillStyle = color;
@@ -920,6 +963,7 @@
         g.restore();
       };
       const trace = (pts, width, color, alpha) => {
+        if (pts.length < 2) return;
         g.save();
         g.globalAlpha = alpha;
         g.strokeStyle = color;
@@ -931,115 +975,176 @@
         g.stroke();
         g.restore();
       };
-      const drop = (pts, dy) => pts.map((pt) => [pt[0], pt[1] + dy]);
-      ribbon(drop(far, phone ? 5 : 6), drop(fascia, phone ? 5 : 6), "rgba(3, 10, 22, 0.55)", 0.75);
-      ribbon(drop(far, phone ? 9 : 11), drop(fascia, phone ? 9 : 11), "rgba(255, 168, 64, 0.2)", 0.5);
+      const spanIdx = samples.map((p, i) => (i ? Math.hypot(p.x - samples[i - 1].x, p.y - samples[i - 1].y) : 0));
+      const inSpan = (i) => samples[i].u > 0.08 && samples[i].u < 0.92;
+      const far = [];
+      const near = [];
+      const sole = [];
+      const shadowA = [];
+      const shadowB = [];
+      samples.forEach((p, i) => {
+        if (!inSpan(i)) return;
+        const n = normals[i];
+        const half = p.deck * 0.5;
+        far.push([p.x - n[0] * half, p.y - p.lift - n[1] * half]);
+        near.push([p.x + n[0] * half, p.y - p.lift + n[1] * half]);
+        sole.push([p.x + n[0] * half, p.y - p.lift + p.beam + n[1] * half]);
+        shadowA.push([p.x - n[0] * half + 2 * p.scale, p.y + 3]);
+        shadowB.push([p.x + n[0] * (half + p.beam) + 3 * p.scale, p.y + 5]);
+      });
+      ribbon(shadowA, shadowB, "rgba(18, 28, 40, 0.28)", 0.85);
 
-      let span = 0;
-      for (let i = 1; i < samples.length; i++) {
-        span += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
-      }
-      const pierCount = span < 80 ? 2 : span < 160 ? 3 : 4;
-      const pierU = pierCount === 2 ? [0.34, 0.66] : pierCount === 3 ? [0.26, 0.5, 0.74] : [0.2, 0.4, 0.6, 0.8];
-      const pile = phone ? 6 : 8;
-      pierU.forEach((u) => {
-        const i = Math.round(u * steps);
-        const p = samples[i];
-        g.save();
-        g.fillStyle = "#3c2c24";
-        g.fillRect(p.x - 0.6, p.y + 1, 1.2, pile);
-        g.strokeStyle = "rgba(206, 222, 232, 0.42)";
-        g.lineWidth = 1;
-        g.beginPath();
-        g.ellipse(p.x, p.y + pile + 1, phone ? 2.6 : 3.2, 1.5, 0, 0, 6.28);
-        g.stroke();
-        g.restore();
+      let walked = 0;
+      let sincePier = 1000;
+      samples.forEach((p, i) => {
+        if (i) walked += spanIdx[i];
+        if (p.u < 0.2 || p.u > 0.8) return;
+        sincePier += i ? spanIdx[i] : 0;
+        if (sincePier < p.deck * 4) return;
+        sincePier = 0;
+        const n = normals[i];
+        const beamY = p.y - p.lift + p.beam;
+        const drop = Math.max(3, p.y - beamY);
+        const hw = Math.max(1.3, (phone ? 1.15 : 1.45) * p.scale);
+        [-0.34, 0.34].forEach((side) => {
+          const x = p.x + n[0] * p.deck * side;
+          g.fillStyle = "#2b2420";
+          g.fillRect(x - hw, beamY, hw * 2, drop);
+          g.fillStyle = "rgba(20, 16, 14, 0.35)";
+          g.fillRect(x - hw * 0.7, p.y + 1, hw * 1.4, phone ? 4 : 5);
+          g.strokeStyle = "rgba(210, 224, 232, 0.4)";
+          g.lineWidth = 1;
+          g.beginPath();
+          g.ellipse(x, p.y + 1, hw * 2.2, 1.4, 0, 0, 6.28);
+          g.stroke();
+        });
       });
 
-      function stoneStep(index, sign) {
-        const p = samples[index];
-        const prev = samples[Math.max(0, index - 1)];
-        const next = samples[Math.min(steps, index + 1)];
-        const len = Math.hypot(next.x - prev.x, next.y - prev.y) || 1;
-        const ux = ((next.x - prev.x) / len) * sign;
-        const uy = ((next.y - prev.y) / len) * sign;
-        const n = normals[index];
-        const half = deck * 0.62;
-        const reach = phone ? 5 : 6;
-        g.save();
-        g.fillStyle = "#8a847c";
+      trace(far, 1, "#2c241e", 0.9);
+      ribbon(near, sole, "#3e2c20", 1);
+      ribbon(far, near, "#cbbfa8", 1);
+      g.save();
+      g.strokeStyle = "rgba(232, 214, 188, 0.55)";
+      g.lineWidth = 1;
+      if (far.length > 1) {
         g.beginPath();
-        g.moveTo(p.x - n[0] * half, p.y - n[1] * half);
-        g.lineTo(p.x + n[0] * half, p.y + n[1] * half);
-        g.lineTo(p.x + ux * reach + n[0] * half, p.y + uy * reach + n[1] * half);
-        g.lineTo(p.x + ux * reach - n[0] * half, p.y + uy * reach - n[1] * half);
+        far.forEach((pt, i) => (i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])));
+        g.stroke();
+      }
+      g.strokeStyle = "rgba(92, 72, 52, 0.35)";
+      let plank = 0;
+      for (let i = 1; i < samples.length; i++) {
+        if (!inSpan(i)) continue;
+        plank += spanIdx[i];
+        if (plank < Math.max(3, samples[i].deck * 0.7)) continue;
+        plank = 0;
+        const n = normals[i];
+        const half = samples[i].deck * 0.5;
+        const top = samples[i].y - samples[i].lift;
+        g.beginPath();
+        g.moveTo(samples[i].x - n[0] * half, top - n[1] * half);
+        g.lineTo(samples[i].x + n[0] * half, top + n[1] * half);
+        g.stroke();
+      }
+      g.restore();
+      trace(near, 1, "#2c241e", 0.95);
+
+      const lamps = [];
+      let sinceLamp = 1000;
+      g.save();
+      g.fillStyle = "#2a221c";
+      samples.forEach((p, i) => {
+        if (!inSpan(i)) return;
+        sinceLamp += i ? spanIdx[i] : 0;
+        if (sinceLamp < p.deck * 2.4) return;
+        sinceLamp = 0;
+        const n = normals[i];
+        const top = p.y - p.lift;
+        const farP = [p.x - n[0] * p.deck * 0.5, top - n[1] * p.deck * 0.5];
+        const nearP = [p.x + n[0] * p.deck * 0.5, top + n[1] * p.deck * 0.5];
+        [farP, nearP].forEach((pt) => {
+          g.beginPath();
+          g.arc(pt[0], pt[1], 0.8, 0, 6.28);
+          g.fill();
+        });
+        lamps.push({ x: nearP[0], y: nearP[1], water: p.y, scale: p.scale });
+      });
+      g.restore();
+      const flicker = 0.88 + 0.12 * (0.5 + 0.5 * Math.sin(time * 1.2));
+      lamps.forEach((lamp) => {
+        const glow = (phone ? 2.6 : 3.2) * lamp.scale;
+        const halo = g.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, glow);
+        halo.addColorStop(0, "rgba(255, 226, 176, " + (0.95 * flicker) + ")");
+        halo.addColorStop(0.45, "rgba(255, 186, 96, " + (0.28 * flicker) + ")");
+        halo.addColorStop(1, "rgba(255, 170, 70, 0)");
+        g.fillStyle = halo;
+        g.beginPath();
+        g.arc(lamp.x, lamp.y, glow, 0, 6.28);
+        g.fill();
+        g.fillStyle = "#ffe2b0";
+        g.beginPath();
+        g.arc(lamp.x, lamp.y, 0.7, 0, 6.28);
+        g.fill();
+        const streak = (phone ? 14 : 18) * lamp.scale;
+        const grd = g.createLinearGradient(lamp.x, lamp.water, lamp.x, lamp.water + streak);
+        grd.addColorStop(0, "rgba(255, 196, 120, 0.42)");
+        grd.addColorStop(1, "rgba(255, 180, 80, 0)");
+        g.strokeStyle = grd;
+        g.lineWidth = 1.15;
+        g.beginPath();
+        g.moveTo(lamp.x, lamp.water + 1);
+        g.lineTo(lamp.x, lamp.water + streak);
+        g.stroke();
+      });
+
+      [0.08, 0.92].forEach((at) => {
+        let i = 0;
+        samples.forEach((s, idx) => {
+          if (Math.abs(s.u - at) < Math.abs(samples[i].u - at)) i = idx;
+        });
+        const end = at > 0.5;
+        const p = samples[i];
+        const shore = samples[end ? steps : 0];
+        const len = Math.hypot(shore.x - p.x, shore.y - p.y) || 1;
+        const ux = (shore.x - p.x) / len;
+        const uy = (shore.y - p.y) / len;
+        const n = normals[i];
+        const top = p.y - p.lift;
+        const half = p.deck * 0.72;
+        const reach = len + 2 * p.scale;
+        g.save();
+        g.fillStyle = "#8f8880";
+        g.beginPath();
+        g.moveTo(p.x - n[0] * half, top - n[1] * half);
+        g.lineTo(p.x + n[0] * half, top + n[1] * half);
+        g.lineTo(p.x + ux * reach * 0.55 + n[0] * half * 1.15, top + uy * reach * 0.55 + n[1] * half * 1.15 - p.deck * 0.25);
+        g.lineTo(p.x + ux * reach * 0.55 - n[0] * half * 1.15, top + uy * reach * 0.55 - n[1] * half * 1.15 - p.deck * 0.25);
+        g.closePath();
+        g.fill();
+        g.fillStyle = "#6f6a64";
+        g.beginPath();
+        const x2 = p.x + ux * reach * 0.55;
+        const y2 = top + uy * reach * 0.55 - p.deck * 0.25;
+        g.moveTo(x2 - n[0] * half * 1.1, y2 - n[1] * half * 1.1);
+        g.lineTo(x2 + n[0] * half * 1.1, y2 + n[1] * half * 1.1);
+        g.lineTo(x2 + ux * reach * 0.55 + n[0] * half * 1.25, y2 + uy * reach * 0.55 + n[1] * half * 1.25 - p.deck * 0.2);
+        g.lineTo(x2 + ux * reach * 0.55 - n[0] * half * 1.25, y2 + uy * reach * 0.55 - n[1] * half * 1.25 - p.deck * 0.2);
         g.closePath();
         g.fill();
         g.restore();
-      }
-      stoneStep(0, -1);
-      stoneStep(steps, 1);
-
-      ribbon(near, fascia, "#5a3d2a", 1);
-      ribbon(far, near, "#c6a36e", 1);
-      g.save();
-      g.strokeStyle = "rgba(86, 54, 30, 0.7)";
-      g.lineWidth = 1;
-      let walked = 0;
-      const gap = phone ? 4 : 5;
-      for (let i = 1; i < samples.length; i++) {
-        walked += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
-        if (walked < gap && i !== samples.length - 1) continue;
-        walked = 0;
-        g.beginPath();
-        g.moveTo(far[i][0], far[i][1]);
-        g.lineTo(near[i][0], near[i][1]);
-        g.stroke();
-      }
-      g.restore();
-
-      trace(side(-deck * 0.5 - 0.8), phone ? 1 : 1.25, "#4a321f", 0.95);
-      trace(side(deck * 0.5 + lip * 0.2), phone ? 1 : 1.25, "#4a321f", 0.95);
-      const posts = [];
-      let posted = 0;
-      const postGap = phone ? 16 : 20;
-      g.save();
-      g.fillStyle = "#3f2a1c";
-      for (let i = 2; i < samples.length - 2; i++) {
-        posted += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
-        if (posted < postGap) continue;
-        posted = 0;
-        posts.push(i);
-        for (const dist of [-deck * 0.5 - 0.8, deck * 0.5 + lip * 0.2]) {
-          g.beginPath();
-          g.arc(samples[i].x + normals[i][0] * dist, samples[i].y + normals[i][1] * dist, 1.05, 0, 6.28);
-          g.fill();
-        }
-      }
-      g.restore();
-      const flicker = 0.86 + 0.14 * (0.5 + 0.5 * Math.sin(time * 1.3));
-      posts.forEach((i, n) => {
-        if (n % 2) return;
-        const p = samples[i];
-        const dist = deck * 0.5 + lip * 0.2;
-        const lx = p.x + normals[i][0] * dist;
-        const ly = p.y + normals[i][1] * dist;
-        const glow = phone ? 3.2 : 3.8;
+        const lx = p.x + n[0] * p.deck * 0.5 + ux * reach * 0.35;
+        const ly = top + n[1] * p.deck * 0.5 + uy * reach * 0.35 - p.deck * 0.15;
+        const glow = (phone ? 2.4 : 3) * p.scale;
         const halo = g.createRadialGradient(lx, ly, 0, lx, ly, glow);
-        halo.addColorStop(0, "rgba(255, 210, 130, " + (0.9 * flicker) + ")");
-        halo.addColorStop(0.45, "rgba(255, 160, 50, " + (0.22 * flicker) + ")");
-        halo.addColorStop(1, "rgba(255, 140, 40, 0)");
+        halo.addColorStop(0, "rgba(255, 226, 176, 0.9)");
+        halo.addColorStop(1, "rgba(255, 180, 80, 0)");
         g.fillStyle = halo;
         g.beginPath();
         g.arc(lx, ly, glow, 0, 6.28);
         g.fill();
-        g.fillStyle = "#ffe7b0";
+        g.fillStyle = "#ffe2b0";
         g.beginPath();
-        g.arc(lx, ly, 0.85, 0, 6.28);
-        g.fill();
-        g.fillStyle = "rgba(255, 176, 70, 0.2)";
-        g.beginPath();
-        g.ellipse(lx, p.y + pile + 2, 1.6, 2.4, 0, 0, 6.28);
+        g.arc(lx, ly, 0.7, 0, 6.28);
         g.fill();
       });
     }
@@ -1327,7 +1432,7 @@
       if (pill.hidden) return;
       const bridge = spec.bridges[Number(pill.dataset.index)];
       if (!bridge) return;
-      const at = pointOn(bridge.pts, 0.5);
+      const at = curveAt(bridge.pts, 0.5);
       const mid = bridge.nudge ? [at[0] + bridge.nudge[0], at[1] + bridge.nudge[1]] : at;
       const p = imageToScreen(mid[0], mid[1]);
       pill.style.transform = "translate(-50%, -140%) translate(" + p.x + "px," + p.y + "px)";
