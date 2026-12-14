@@ -104,25 +104,26 @@
   /* Normalized polygons, 0–1 of each plate. Tuned against a 10% grid on the paintings. */
   const WIDE = {
     src: "plates/overview-16x9.jpg",
-    alt: "Sunrise over six islands: grey spires, volcanoes, a jungle, a savanna campfire, a ziggurat, and an eco city with an observatory, a rocket, and a marina.",
+    alt: "Sunrise over six islands: grey spires, volcanoes, a jungle, a savanna campfire, a ziggurat, and a learning village with an observatory, one rocket, and a glowing library.",
     islands: {
       Cosmos: [[0.0, 0.42], [0.05, 0.32], [0.16, 0.3], [0.24, 0.36], [0.26, 0.48], [0.18, 0.6], [0.06, 0.64], [0.0, 0.52]],
       Earth: [[0.32, 0.42], [0.36, 0.22], [0.42, 0.18], [0.52, 0.26], [0.56, 0.4], [0.52, 0.54], [0.38, 0.56], [0.32, 0.46]],
       Life: [[0.52, 0.34], [0.58, 0.18], [0.74, 0.16], [0.84, 0.26], [0.82, 0.44], [0.66, 0.5], [0.52, 0.4]],
       "Hominid Era": [[0.78, 0.34], [0.86, 0.26], [0.98, 0.28], [1, 0.44], [0.94, 0.56], [0.82, 0.54], [0.76, 0.44]],
       "Early Civilizations": [[0.5, 0.62], [0.62, 0.52], [0.84, 0.5], [0.98, 0.62], [0.96, 0.82], [0.66, 0.88], [0.5, 0.74]],
-      Modern: [[0.14, 0.7], [0.2, 0.6], [0.32, 0.58], [0.4, 0.62], [0.44, 0.7], [0.42, 0.8], [0.28, 0.88], [0.16, 0.84], [0.12, 0.76]],
+      Modern: [[0.22, 0.68], [0.3, 0.645], [0.38, 0.655], [0.42, 0.7], [0.45, 0.75], [0.45, 0.83], [0.43, 0.91], [0.34, 0.955], [0.25, 0.92], [0.175, 0.84], [0.155, 0.78], [0.19, 0.71]],
     },
     bridges: [
       { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.14, 0.5], [0.24, 0.47], [0.34, 0.44]] },
       { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.4, 0.4], [0.48, 0.37], [0.56, 0.34]] },
       { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.68, 0.38], [0.78, 0.35], [0.87, 0.36]] },
       { color: "#9acd32", label: "to 11,500 ya", pts: [[0.9, 0.44], [0.88, 0.54], [0.84, 0.64]] },
-      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.64, 0.66], [0.4, 0.62], [0.28, 0.68]] },
+      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.64, 0.66], [0.52, 0.675], [0.395, 0.695]] },
     ],
     landmarks: [
-      { event: "Galileo's telescope", pts: [[0.32, 0.62], [0.4, 0.61], [0.4, 0.7], [0.32, 0.71]] },
-      { event: "Moon landing", pts: [[0.39, 0.63], [0.45, 0.63], [0.45, 0.77], [0.39, 0.77]] },
+      { event: "Galileo's telescope", pts: [[0.305, 0.645], [0.385, 0.645], [0.385, 0.725], [0.305, 0.725]] },
+      { event: "Moon landing", pts: [[0.418, 0.72], [0.442, 0.72], [0.442, 0.84], [0.418, 0.84]] },
+      { event: "World Wide Web", pts: [[0.33, 0.835], [0.43, 0.835], [0.43, 0.945], [0.33, 0.945]] },
     ],
     fx: {
       mist: [[0.1, 0.46], [0.16, 0.4], [0.18, 0.52]],
@@ -131,10 +132,10 @@
       lavaFlow: [[0.42, 0.38], [0.44, 0.44], [0.42, 0.52]],
       fire: [0.92, 0.42],
       falls: [[0.58, 0.3], [0.64, 0.36]],
-      beaches: [[0.24, 0.84], [0.76, 0.8], [0.64, 0.46]],
+      beaches: [[0.22, 0.84], [0.76, 0.8], [0.64, 0.46]],
       clouds: [[0.78, 0.2], [0.9, 0.18]],
-      turbines: [[0.1, 0.76], [0.26, 0.94], [0.4, 0.9]],
-      rocket: [0.42, 0.72],
+      turbines: [[0.12, 0.8], [0.15, 0.91]],
+      rocket: [0.432, 0.78],
       flyers: [[0.7, 0.14], [0.82, 0.12], [0.76, 0.18]],
       seam: [0.56, 0.1, 0.74],
       daylight: true,
@@ -143,25 +144,26 @@
   };
   const TALL = {
     src: "plates/overview-9x16.jpg",
-    alt: "Six islands in a tall daylight ocean with no painted bridges: grey spires, a volcano, a jungle lagoon, a savanna campfire, a ziggurat, and a small eco city with an observatory and a rocket.",
+    alt: "Six islands in a tall sunrise ocean: grey spires, a volcano, a jungle lagoon, a savanna campfire, a ziggurat, and a learning village with an observatory, one rocket, and a glowing library.",
     islands: {
       Cosmos: [[0.02, 0.16], [0.08, 0.08], [0.28, 0.06], [0.44, 0.12], [0.46, 0.22], [0.28, 0.3], [0.06, 0.28], [0.02, 0.2]],
       Earth: [[0.5, 0.26], [0.56, 0.16], [0.66, 0.14], [0.8, 0.2], [0.9, 0.32], [0.86, 0.46], [0.62, 0.48], [0.5, 0.36]],
       Life: [[0.02, 0.38], [0.1, 0.28], [0.36, 0.26], [0.5, 0.34], [0.48, 0.56], [0.18, 0.58], [0.02, 0.48]],
       "Hominid Era": [[0.52, 0.5], [0.64, 0.42], [0.9, 0.44], [0.98, 0.56], [0.9, 0.68], [0.56, 0.64]],
       "Early Civilizations": [[0.02, 0.64], [0.1, 0.54], [0.36, 0.52], [0.48, 0.6], [0.46, 0.74], [0.16, 0.8], [0.02, 0.72]],
-      Modern: [[0.26, 0.74], [0.38, 0.68], [0.58, 0.66], [0.74, 0.68], [0.88, 0.76], [0.84, 0.88], [0.52, 0.96], [0.28, 0.92], [0.2, 0.82]],
+      Modern: [[0.36, 0.755], [0.52, 0.725], [0.68, 0.73], [0.8, 0.78], [0.91, 0.82], [0.88, 0.9], [0.74, 0.97], [0.5, 0.978], [0.32, 0.93], [0.24, 0.86], [0.3, 0.78]],
     },
     bridges: [
       { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.38, 0.19], [0.64, 0.24]], nudge: [0, 0.045] },
       { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.7, 0.3], [0.42, 0.39]], nudge: [0.02, 0.03] },
       { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.36, 0.52], [0.56, 0.53]], nudge: [0, -0.04] },
       { color: "#9acd32", label: "to 11,500 ya", pts: [[0.64, 0.58], [0.46, 0.67]], nudge: [0.05, 0.01] },
-      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.28, 0.7], [0.4, 0.77]], nudge: [-0.08, 0] },
+      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.28, 0.7], [0.37, 0.76]], nudge: [0.04, -0.02] },
     ],
     landmarks: [
-      { event: "Galileo's telescope", pts: [[0.6, 0.67], [0.73, 0.66], [0.74, 0.76], [0.6, 0.77]] },
-      { event: "Moon landing", pts: [[0.8, 0.7], [0.88, 0.7], [0.88, 0.84], [0.8, 0.84]] },
+      { event: "Galileo's telescope", pts: [[0.59, 0.735], [0.76, 0.735], [0.76, 0.825], [0.59, 0.825]] },
+      { event: "Moon landing", pts: [[0.825, 0.72], [0.91, 0.72], [0.91, 0.895], [0.825, 0.895]] },
+      { event: "World Wide Web", pts: [[0.64, 0.86], [0.845, 0.86], [0.845, 0.978], [0.64, 0.978]] },
     ],
     fx: {
       mist: [[0.16, 0.18], [0.26, 0.14], [0.22, 0.24]],
@@ -170,10 +172,10 @@
       lavaFlow: [[0.7, 0.28], [0.74, 0.36], [0.72, 0.44]],
       fire: [0.74, 0.56],
       falls: [[0.14, 0.42], [0.12, 0.5]],
-      beaches: [[0.2, 0.48], [0.45, 0.9]],
+      beaches: [[0.2, 0.48], [0.26, 0.85]],
       clouds: [[0.72, 0.48]],
-      turbines: [[0.32, 0.9], [0.5, 0.96], [0.78, 0.92]],
-      rocket: [0.84, 0.78],
+      turbines: [[0.18, 0.95], [0.92, 0.97]],
+      rocket: [0.87, 0.83],
       flyers: [[0.22, 0.34], [0.34, 0.32], [0.16, 0.46]],
       daylight: true,
       city: "Modern",
@@ -443,8 +445,8 @@
       let nx = box.cx;
       let ny = box.miny + (box.maxy - box.miny) * 0.12;
       if (name === "Modern") {
-        nx = plateKey === "tall" ? 0.46 : 0.24;
-        ny = plateKey === "tall" ? 0.82 : 0.66;
+        nx = plateKey === "tall" ? 0.42 : 0.26;
+        ny = plateKey === "tall" ? 0.8 : 0.78;
       }
       lab.dataset.nx = String(nx);
       lab.dataset.ny = String(ny);
