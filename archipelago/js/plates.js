@@ -128,13 +128,6 @@
       "Early Civilizations": [[0.5, 0.62], [0.62, 0.52], [0.84, 0.5], [0.98, 0.62], [0.96, 0.82], [0.66, 0.88], [0.5, 0.74]],
       Modern: [[0.22, 0.68], [0.3, 0.64], [0.31, 0.5], [0.41, 0.5], [0.42, 0.655], [0.42, 0.7], [0.45, 0.75], [0.45, 0.83], [0.43, 0.91], [0.34, 0.955], [0.25, 0.92], [0.175, 0.84], [0.155, 0.78], [0.19, 0.71]],
     },
-    bridges: [
-      { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.14, 0.5], [0.24, 0.47], [0.34, 0.44]] },
-      { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.4, 0.4], [0.48, 0.37], [0.56, 0.34]] },
-      { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.68, 0.38], [0.78, 0.35], [0.87, 0.36]] },
-      { color: "#9acd32", label: "to 11,500 ya", pts: [[0.9, 0.44], [0.88, 0.54], [0.84, 0.64]] },
-      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.64, 0.66], [0.52, 0.675], [0.395, 0.695]] },
-    ],
     landmarks: [
       { event: "Galileo's telescope", pts: [[0.22, 0.66], [0.32, 0.66], [0.32, 0.77], [0.22, 0.77]] },
       { event: "Moon landing", pts: [[0.428, 0.69], [0.465, 0.69], [0.465, 0.87], [0.428, 0.87]] },
@@ -168,13 +161,6 @@
       "Early Civilizations": [[0.0, 0.66], [0.08, 0.57], [0.26, 0.55], [0.46, 0.6], [0.48, 0.72], [0.3, 0.745], [0.08, 0.76], [0.0, 0.7]],
       Modern: [[0.2, 0.8], [0.34, 0.7], [0.55, 0.68], [0.58, 0.635], [0.73, 0.635], [0.76, 0.7], [0.78, 0.74], [0.94, 0.8], [0.92, 0.94], [0.6, 0.99], [0.34, 0.97], [0.2, 0.88]],
     },
-    bridges: [
-      { color: "#2fa3a8", label: "to 4.54 Bya", pts: [[0.38, 0.19], [0.64, 0.24]], nudge: [0, 0.045] },
-      { color: "#4cc46a", label: "to 3.8 Bya", pts: [[0.7, 0.3], [0.42, 0.39]], nudge: [0.02, 0.03] },
-      { color: "#ffb347", label: "to 3.9 Mya", pts: [[0.36, 0.52], [0.56, 0.53]], nudge: [0, -0.04] },
-      { color: "#9acd32", label: "to 11,500 ya", pts: [[0.64, 0.58], [0.46, 0.67]], nudge: [0.05, 0.01] },
-      { color: "#e06bc8", label: "to 1500 CE", pts: [[0.28, 0.7], [0.37, 0.76]], nudge: [0.04, -0.02] },
-    ],
     landmarks: [
       { event: "Galileo's telescope", pts: [[0.71, 0.8], [0.82, 0.8], [0.82, 0.87], [0.71, 0.87]] },
       { event: "Moon landing", pts: [[0.83, 0.77], [0.93, 0.77], [0.93, 0.9], [0.83, 0.9]] },
@@ -263,7 +249,6 @@
   let mask = null;
   let stars = [];
   let sparkles = [];
-  let motes = [];
   const pointers = new Map();
   let pinchDist = 0;
   let videoHold = false;
@@ -443,7 +428,6 @@
   function seedField() {
     stars = [];
     sparkles = [];
-    motes = [];
     const nStars = phone ? 36 : 80;
     const nSpark = phone ? 24 : 56;
     let guard = 0;
@@ -460,66 +444,6 @@
       const y = 0.2 + Math.random() * 0.75;
       if (!mask || maskAt(mask.ocean, x, y)) sparkles.push({ x, y, p: Math.random() * 6.28, v: 0.15 + Math.random() * 0.35 });
     }
-    for (const bridge of spec.bridges || []) {
-      const count = phone ? 7 : 12;
-      for (let i = 0; i < count; i++) motes.push({ bridge, u: i / count, speed: 0.045 + (i % 3) * 0.01 });
-    }
-  }
-  function pointOn(pts, u) {
-    if (pts.length === 1) return pts[0];
-    const spans = [];
-    let total = 0;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-      spans.push(len);
-      total += len;
-    }
-    const clamped = Math.min(1, Math.max(0, u));
-    let d = clamped * total;
-    for (let i = 0; i < spans.length; i++) {
-      if (d <= spans[i] || i === spans.length - 1) {
-        const t = spans[i] ? d / spans[i] : 0;
-        return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
-      }
-      d -= spans[i];
-    }
-    return pts[pts.length - 1];
-  }
-  function bridgeCurve(pts) {
-    const a = pts[0];
-    const b = pts[pts.length - 1];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy) || 1e-6;
-    let nx = -dy / len;
-    let ny = dx / len;
-    let bow = 0.14 * len;
-    if (pts.length > 2) {
-      const mid = pts[Math.floor(pts.length / 2)];
-      const vx = mid[0] - (a[0] + b[0]) / 2;
-      const vy = mid[1] - (a[1] + b[1]) / 2;
-      if (vx * nx + vy * ny < 0) {
-        nx = -nx;
-        ny = -ny;
-      }
-      bow = Math.max(0.1 * len, Math.min(0.2 * len, Math.hypot(vx, vy) || bow));
-    }
-    nx = -nx;
-    ny = -ny;
-    return {
-      a: a,
-      b: b,
-      c1: [a[0] + dx / 3 + nx * bow, a[1] + dy / 3 + ny * bow],
-      c2: [a[0] + (2 * dx) / 3 + nx * bow, a[1] + (2 * dy) / 3 + ny * bow],
-    };
-  }
-  function curveAt(pts, u) {
-    const c = bridgeCurve(pts);
-    const o = 1 - u;
-    return [
-      o * o * o * c.a[0] + 3 * o * o * u * c.c1[0] + 3 * o * u * u * c.c2[0] + u * u * u * c.b[0],
-      o * o * o * c.a[1] + 3 * o * o * u * c.c1[1] + 3 * o * u * u * c.c2[1] + u * u * u * c.b[1],
-    ];
   }
 
   function clearHot() {
@@ -623,19 +547,6 @@
       addPoly(mark.pts, mark.event, mark.event, { event: mark.event, glow: eraColor("Modern") });
     }
     applyHotVisual();
-    renderBridgePills();
-  }
-  function renderBridgePills() {
-    labelLayer.querySelectorAll(".bridge-pill").forEach((el) => el.remove());
-    (spec.bridges || []).forEach((bridge, index) => {
-      const pill = document.createElement("div");
-      pill.className = "bridge-pill";
-      pill.dataset.index = String(index);
-      pill.textContent = bridge.label;
-      pill.style.borderColor = bridge.color;
-      pill.style.color = bridge.color;
-      labelLayer.appendChild(pill);
-    });
   }
   function buildTimeScale() {
     let scale = document.getElementById("time-scale");
@@ -1061,229 +972,6 @@
     selectDetail(detailIndex + dir, true);
   }
 
-  function drawBridges(g, time, px, py) {
-    const ch = fx.clientHeight || 1;
-    const steps = 40;
-    for (const bridge of spec.bridges || []) {
-      const samples = [];
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const p = curveAt(bridge.pts, u);
-        const x = px(p[0]);
-        const y = py(p[1]);
-        const scale = 0.45 + 0.85 * Math.max(0, Math.min(1, y / ch));
-        const deck = (phone ? 4.8 : 6) * scale;
-        const beam = deck * 0.5;
-        const gap = deck * 1.55;
-        const end = Math.min(u, 1 - u);
-        const rampT = end < 0.18 ? 1 - end / 0.18 : 0;
-        const ramp = rampT * rampT * (3 - 2 * rampT) * deck * 0.7;
-        samples.push({ x, y, u, scale, deck, beam, gap, lift: gap + beam + ramp });
-      }
-      let normals = samples.map((p, i) => {
-        const a = samples[Math.max(0, i - 1)];
-        const b = samples[Math.min(samples.length - 1, i + 1)];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const len = Math.hypot(dx, dy) || 1;
-        return [-dy / len, dx / len];
-      });
-      if (normals.reduce((sum, n) => sum + n[1], 0) < 0) normals = normals.map((n) => [-n[0], -n[1]]);
-      const deckTop = (dist) => samples.map((p, i) => [
-        p.x + normals[i][0] * dist,
-        p.y - p.lift + normals[i][1] * dist,
-      ]);
-      const ribbon = (edgeA, edgeB, color, alpha) => {
-        if (edgeA.length < 2) return;
-        g.save();
-        g.globalAlpha = alpha;
-        g.fillStyle = color;
-        g.beginPath();
-        edgeA.forEach((pt, i) => (i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])));
-        for (let i = edgeB.length - 1; i >= 0; i--) g.lineTo(edgeB[i][0], edgeB[i][1]);
-        g.closePath();
-        g.fill();
-        g.restore();
-      };
-      const trace = (pts, width, color, alpha) => {
-        if (pts.length < 2) return;
-        g.save();
-        g.globalAlpha = alpha;
-        g.strokeStyle = color;
-        g.lineWidth = width;
-        g.lineCap = "round";
-        g.lineJoin = "round";
-        g.beginPath();
-        pts.forEach((pt, i) => (i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])));
-        g.stroke();
-        g.restore();
-      };
-      const spanIdx = samples.map((p, i) => (i ? Math.hypot(p.x - samples[i - 1].x, p.y - samples[i - 1].y) : 0));
-      const inSpan = (i) => samples[i].u > 0.08 && samples[i].u < 0.92;
-      const far = [];
-      const near = [];
-      const sole = [];
-      const shadowA = [];
-      const shadowB = [];
-      samples.forEach((p, i) => {
-        if (!inSpan(i)) return;
-        const n = normals[i];
-        const half = p.deck * 0.5;
-        far.push([p.x - n[0] * half, p.y - p.lift - n[1] * half]);
-        near.push([p.x + n[0] * half, p.y - p.lift + n[1] * half]);
-        sole.push([p.x + n[0] * half, p.y - p.lift + p.beam + n[1] * half]);
-        shadowA.push([p.x - n[0] * half + 2 * p.scale, p.y + 3]);
-        shadowB.push([p.x + n[0] * (half + p.beam) + 3 * p.scale, p.y + 5]);
-      });
-      ribbon(shadowA, shadowB, "rgba(18, 28, 40, 0.28)", 0.85);
-
-      let walked = 0;
-      let sincePier = 1000;
-      samples.forEach((p, i) => {
-        if (i) walked += spanIdx[i];
-        if (p.u < 0.2 || p.u > 0.8) return;
-        sincePier += i ? spanIdx[i] : 0;
-        if (sincePier < p.deck * 4) return;
-        sincePier = 0;
-        const n = normals[i];
-        const beamY = p.y - p.lift + p.beam;
-        const drop = Math.max(3, p.y - beamY);
-        const hw = Math.max(1.3, (phone ? 1.15 : 1.45) * p.scale);
-        [-0.34, 0.34].forEach((side) => {
-          const x = p.x + n[0] * p.deck * side;
-          g.fillStyle = "#2b2420";
-          g.fillRect(x - hw, beamY, hw * 2, drop);
-          g.fillStyle = "rgba(20, 16, 14, 0.35)";
-          g.fillRect(x - hw * 0.7, p.y + 1, hw * 1.4, phone ? 4 : 5);
-        });
-      });
-
-      ribbon(near, sole, "#3e2c20", 1);
-      ribbon(far, near, "#b8956a", 1);
-      g.save();
-      g.strokeStyle = "rgba(110, 74, 42, 0.28)";
-      g.lineWidth = 1;
-      let plank = 0;
-      for (let i = 1; i < samples.length; i++) {
-        if (!inSpan(i)) continue;
-        plank += spanIdx[i];
-        if (plank < Math.max(3, samples[i].deck * 0.7)) continue;
-        plank = 0;
-        const n = normals[i];
-        const half = samples[i].deck * 0.5;
-        const top = samples[i].y - samples[i].lift;
-        g.beginPath();
-        g.moveTo(samples[i].x - n[0] * half, top - n[1] * half);
-        g.lineTo(samples[i].x + n[0] * half, top + n[1] * half);
-        g.stroke();
-      }
-      g.restore();
-      trace(near, 1, "#6a4a30", 0.7);
-
-      const lamps = [];
-      const rail = [];
-      let sinceLamp = 1000;
-      g.save();
-      g.strokeStyle = "#3a2a1e";
-      g.lineWidth = 1;
-      samples.forEach((p, i) => {
-        if (!inSpan(i)) return;
-        sinceLamp += i ? spanIdx[i] : 0;
-        if (sinceLamp < p.deck * 2.4) return;
-        sinceLamp = 0;
-        const n = normals[i];
-        const top = p.y - p.lift;
-        const rise = (phone ? 3.4 : 4.2) * p.scale;
-        const foot = [p.x - n[0] * p.deck * 0.5, top - n[1] * p.deck * 0.5];
-        const head = [foot[0], foot[1] - rise];
-        g.beginPath();
-        g.moveTo(foot[0], foot[1]);
-        g.lineTo(head[0], head[1]);
-        g.stroke();
-        rail.push(head);
-        lamps.push({ x: head[0], y: head[1], water: p.y, scale: p.scale });
-      });
-      g.restore();
-      trace(rail, 1, "#3a2a1e", 0.95);
-      const flicker = 0.88 + 0.12 * (0.5 + 0.5 * Math.sin(time * 1.2));
-      lamps.forEach((lamp) => {
-        const glow = (phone ? 2.6 : 3.2) * lamp.scale;
-        const halo = g.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, glow);
-        halo.addColorStop(0, "rgba(255, 226, 176, " + (0.95 * flicker) + ")");
-        halo.addColorStop(0.45, "rgba(255, 186, 96, " + (0.28 * flicker) + ")");
-        halo.addColorStop(1, "rgba(255, 170, 70, 0)");
-        g.fillStyle = halo;
-        g.beginPath();
-        g.arc(lamp.x, lamp.y, glow, 0, 6.28);
-        g.fill();
-        g.fillStyle = "#ffe2b0";
-        g.beginPath();
-        g.arc(lamp.x, lamp.y, 0.7, 0, 6.28);
-        g.fill();
-        const streak = (phone ? 14 : 18) * lamp.scale;
-        const grd = g.createLinearGradient(lamp.x, lamp.water, lamp.x, lamp.water + streak);
-        grd.addColorStop(0, "rgba(255, 196, 120, 0.42)");
-        grd.addColorStop(1, "rgba(255, 180, 80, 0)");
-        g.strokeStyle = grd;
-        g.lineWidth = 1.15;
-        g.beginPath();
-        g.moveTo(lamp.x, lamp.water + 1);
-        g.lineTo(lamp.x, lamp.water + streak);
-        g.stroke();
-      });
-
-      [0.08, 0.92].forEach((at) => {
-        let i = 0;
-        samples.forEach((s, idx) => {
-          if (Math.abs(s.u - at) < Math.abs(samples[i].u - at)) i = idx;
-        });
-        const end = at > 0.5;
-        const p = samples[i];
-        const shore = samples[end ? steps : 0];
-        const len = Math.hypot(shore.x - p.x, shore.y - p.y) || 1;
-        const ux = (shore.x - p.x) / len;
-        const uy = (shore.y - p.y) / len;
-        const n = normals[i];
-        const top = p.y - p.lift;
-        const half = p.deck * 0.72;
-        const reach = len + 2 * p.scale;
-        g.save();
-        g.fillStyle = "#8f8880";
-        g.beginPath();
-        g.moveTo(p.x - n[0] * half, top - n[1] * half);
-        g.lineTo(p.x + n[0] * half, top + n[1] * half);
-        g.lineTo(p.x + ux * reach * 0.55 + n[0] * half * 1.15, top + uy * reach * 0.55 + n[1] * half * 1.15 - p.deck * 0.25);
-        g.lineTo(p.x + ux * reach * 0.55 - n[0] * half * 1.15, top + uy * reach * 0.55 - n[1] * half * 1.15 - p.deck * 0.25);
-        g.closePath();
-        g.fill();
-        g.fillStyle = "#6f6a64";
-        g.beginPath();
-        const x2 = p.x + ux * reach * 0.55;
-        const y2 = top + uy * reach * 0.55 - p.deck * 0.25;
-        g.moveTo(x2 - n[0] * half * 1.1, y2 - n[1] * half * 1.1);
-        g.lineTo(x2 + n[0] * half * 1.1, y2 + n[1] * half * 1.1);
-        g.lineTo(x2 + ux * reach * 0.55 + n[0] * half * 1.25, y2 + uy * reach * 0.55 + n[1] * half * 1.25 - p.deck * 0.2);
-        g.lineTo(x2 + ux * reach * 0.55 - n[0] * half * 1.25, y2 + uy * reach * 0.55 - n[1] * half * 1.25 - p.deck * 0.2);
-        g.closePath();
-        g.fill();
-        g.restore();
-        const lx = p.x - n[0] * p.deck * 0.5 + ux * reach * 0.35;
-        const ly = top - n[1] * p.deck * 0.5 - (phone ? 3.4 : 4.2) * p.scale + uy * reach * 0.2;
-        const glow = (phone ? 2.4 : 3) * p.scale;
-        const halo = g.createRadialGradient(lx, ly, 0, lx, ly, glow);
-        halo.addColorStop(0, "rgba(255, 226, 176, 0.9)");
-        halo.addColorStop(1, "rgba(255, 180, 80, 0)");
-        g.fillStyle = halo;
-        g.beginPath();
-        g.arc(lx, ly, glow, 0, 6.28);
-        g.fill();
-        g.fillStyle = "#ffe2b0";
-        g.beginPath();
-        g.arc(lx, ly, 0.7, 0, 6.28);
-        g.fill();
-      });
-    }
-  }
   function draw(time) {
     const box = fitBox();
     const cw = box.w;
@@ -1485,7 +1173,6 @@
         g.fillRect(x0, sy - band, x1 - x0, band * 2);
         g.restore();
       }
-      drawBridges(g, time, px, py);
       if (spec.fx.caldera) {
         const c = spec.fx.caldera;
         const steam = 0.18 + 0.08 * Math.sin(time * 1.4);
@@ -1564,16 +1251,6 @@
       const x = userZoom > 1.2 ? p.x : Math.max(half, Math.min(plate.clientWidth - half, p.x));
       const y = userZoom > 1.2 ? p.y : Math.max(58, Math.min(plate.clientHeight - 96, p.y));
       lab.style.transform = "translate(-50%, -100%) translate(" + x + "px," + y + "px)";
-    });
-    labelLayer.querySelectorAll(".bridge-pill").forEach((pill) => {
-      pill.hidden = view !== "overview";
-      if (pill.hidden) return;
-      const bridge = spec.bridges[Number(pill.dataset.index)];
-      if (!bridge) return;
-      const at = curveAt(bridge.pts, 0.5);
-      const mid = bridge.nudge ? [at[0] + bridge.nudge[0], at[1] + bridge.nudge[1]] : at;
-      const p = imageToScreen(mid[0], mid[1]);
-      pill.style.transform = "translate(-50%, -140%) translate(" + p.x + "px," + p.y + "px)";
     });
     labelLayer.querySelectorAll(".era-pin").forEach((pin) => {
       const p = imageToScreen(Number(pin.dataset.nx), Number(pin.dataset.ny));

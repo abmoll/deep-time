@@ -567,19 +567,6 @@ body.plate-mode #pin { visibility: hidden; }
   letter-spacing: 0;
   flex: none;
 }
-.bridge-pill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: 1px 6px;
-  border: 1px solid;
-  border-radius: 999px;
-  background: rgba(48, 26, 16, 0.8);
-  font: 700 10px/1.35 system-ui, sans-serif;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  pointer-events: none;
-}
 .era-pin {
   position: fixed;
   z-index: 4;
@@ -744,7 +731,6 @@ body.plate-mode .brand {
   .plate-label strong { font-size: 11px; letter-spacing: 0.06em; }
   .plate-label span { font-size: 9px; }
   .stop-num { width: 14px; height: 14px; font-size: 9px; }
-  .bridge-pill { font-size: 9px; padding: 1px 5px; }
   #time-scale { top: auto; bottom: 78px; left: 8px; right: auto; width: 148px; }
   #teaser { left: 12px; right: 12px; width: auto; }
   #teaser h2 { font-size: 22px; }
