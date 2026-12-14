@@ -1135,6 +1135,14 @@ window.THREE = THREE;
     const videoNames = Object.keys(DT.VIDEOS);
     notes.push(world.stops.length + " events reachable");
     notes.push(videoNames.length + " videos checked");
+    try {
+      await import("./plates.js");
+      const detailErrors = await window.PlateMap.auditDetail();
+      for (const err of detailErrors) errors.push(err);
+      notes.push("Early Civilizations detail lists " + window.PlateMap.detailCount() + " events");
+    } catch (err) {
+      errors.push("Detail view did not open: " + (err && err.message ? err.message : err));
+    }
     const report = (errors.length ? "FAIL " + errors.length + "\n" + errors.join("\n") : "PASS") + "\n" + notes.join("\n");
     auditEl.hidden = false;
     auditEl.classList.toggle("fail", errors.length > 0);

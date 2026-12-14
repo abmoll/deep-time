@@ -580,6 +580,53 @@ body.plate-mode #pin { visibility: hidden; }
   white-space: nowrap;
   pointer-events: none;
 }
+.era-pin {
+  position: fixed;
+  z-index: 4;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff6ea;
+  cursor: pointer;
+}
+.era-pin i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 248, 236, 0.9);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+.era-pin.inv i {
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.era-pin span {
+  display: none;
+  position: absolute;
+  left: 28px;
+  top: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(48, 26, 14, 0.82);
+  font: 600 11px/1.25 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.era-pin.flip span { left: auto; right: 28px; }
+.era-pin.current i { width: 15px; height: 15px; }
+.era-pin.current span,
+.era-pin:hover span,
+.era-pin:focus-visible span { display: block; }
+@media (min-width: 900px) {
+  .era-pin span { display: block; }
+}
 #time-scale {
   position: absolute;
   left: 16px;

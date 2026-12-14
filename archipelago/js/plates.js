@@ -193,6 +193,32 @@
       { event: "Cuneiform writing", pts: [[0.73, 0.5], [0.86, 0.47], [0.95, 0.52], [0.95, 0.73], [0.78, 0.75], [0.71, 0.62]] },
       { event: "Great Pyramid of Giza", pts: [[0.45, 0.58], [0.56, 0.53], [0.7, 0.62], [0.73, 0.79], [0.5, 0.83], [0.43, 0.7]] },
     ],
+    pins: {
+      "End of the Ice Age": [0.18, 0.66],
+      "Göbekli Tepe": [0.24, 0.4],
+      "First farming": [0.33, 0.56],
+      "Jericho's walls": [0.6, 0.5],
+      "Maize domesticated": [0.42, 0.78],
+      "Horses and the plow": [0.72, 0.3],
+      "Uruk": [0.52, 0.32],
+      "Cuneiform writing": [0.84, 0.58],
+      "Egypt unified": [0.78, 0.38],
+      "Great Pyramid of Giza": [0.55, 0.7],
+      "The wheel": [0.38, 0.44],
+      "Code of Hammurabi": [0.68, 0.44],
+      "Iron Age": [0.48, 0.86],
+      "Athenian democracy": [0.28, 0.84],
+      "Alexander the Great": [0.66, 0.8],
+      "Silk Road": [0.78, 0.74],
+      "Birth of Jesus": [0.88, 0.72],
+      "Birth of Islam": [0.88, 0.46],
+      "Mongol Empire": [0.2, 0.52],
+      "Roman Empire": [0.46, 0.62],
+      "Magna Carta": [0.34, 0.7],
+      "Black Death": [0.7, 0.64],
+      "Printing press": [0.24, 0.78],
+      "Columbus reaches the Americas": [0.84, 0.84],
+    },
   };
 
   let view = "overview";
@@ -398,7 +424,7 @@
         return;
       }
       if (view === "overview") {
-        if (hotName === key && poly.dataset.pointer !== "mouse") enterEra(key);
+        if (key === DETAIL_ERA || (hotName === key && poly.dataset.pointer !== "mouse")) enterEra(key);
         else focusIsland(key, false);
       } else {
         const idx = detailEvents.findIndex((e) => e.n === key);
@@ -495,11 +521,39 @@
     }
     plate.appendChild(scale);
   }
+  function pinPoint(name, index) {
+    const known = CIV.pins && CIV.pins[name];
+    if (known) return known;
+    const col = index % 4;
+    const row = Math.floor(index / 4);
+    return [0.24 + col * 0.16, 0.36 + row * 0.1];
+  }
   function renderDetailHotspots() {
     clearHot();
     for (const mark of CIV.landmarks) {
       addPoly(mark.pts, mark.event, mark.event);
     }
+    detailEvents.forEach((event, index) => {
+      const at = pinPoint(event.n, index);
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "era-pin";
+      if (DT.INV.has(event.n)) pin.classList.add("inv");
+      pin.dataset.event = event.n;
+      pin.dataset.nx = String(at[0]);
+      pin.dataset.ny = String(at[1]);
+      pin.setAttribute("aria-label", event.n);
+      const mark = document.createElement("i");
+      mark.style.background = eraColor(DETAIL_ERA);
+      const name = document.createElement("span");
+      name.textContent = event.n;
+      pin.append(mark, name);
+      pin.addEventListener("click", (clickEvent) => {
+        clickEvent.stopPropagation();
+        selectDetail(index, true);
+      });
+      labelLayer.appendChild(pin);
+    });
     applyHotVisual();
   }
   function applyHotVisual() {
@@ -587,6 +641,9 @@
     });
     const current = bar.querySelector('[aria-current="true"]');
     if (current && current.scrollIntoView) current.scrollIntoView({ inline: "center", block: "nearest" });
+    labelLayer.querySelectorAll(".era-pin").forEach((pin) => {
+      pin.classList.toggle("current", pin.dataset.event === event.n);
+    });
     if (!pan) return;
     delete goal._base;
     const mark = landmarkOf(event.n);
@@ -678,8 +735,8 @@
     herePin.hidden = true;
     const scale = document.getElementById("time-scale");
     if (scale) scale.hidden = true;
-    labelLayer.hidden = true;
-    hint.textContent = "Arrows or the timeline step through this era. Walk in 3D opens the free walk.";
+    labelLayer.hidden = false;
+    hint.textContent = phone ? "Tap a marker. Back to map returns to the islands." : "Click a marker for its story. Esc or Back to map returns to the islands.";
     renderEventBar();
   }
 
@@ -758,19 +815,25 @@
   async function openDetail() {
     view = "detail";
     plateKey = "civ";
+    plate.hidden = false;
+    document.body.classList.add("plate-mode");
     detailEvents = eraEvents(DETAIL_ERA);
     await useSpec(CIV, "detail");
     chromeDetail();
-    const start = Math.max(0, detailEvents.findIndex((e) => e.n === "Göbekli Tepe"));
     pose = "hold";
-    cam.s = goal.s;
-    selectDetail(start, true);
-    cam.x = goal.x;
-    cam.y = goal.y;
-    cam.s = goal.s;
-    cam.ox = goal.ox;
-    cam.oy = goal.oy;
+    goal.x = cam.x = 0;
+    goal.y = cam.y = 0;
+    goal.s = cam.s = 1.02;
+    goal.ox = cam.ox = 0.5;
+    goal.oy = cam.oy = 0.5;
+    delete goal._base;
+    const opening = Math.max(0, detailEvents.findIndex((e) => e.n === "Göbekli Tepe"));
+    selectDetail(opening, false);
     applyCam();
+    if (!running) start();
+    if (!(history.state && history.state.archipelago === "detail")) {
+      history.pushState({ archipelago: "detail" }, "");
+    }
   }
 
   async function open3D(name) {
@@ -823,24 +886,43 @@
   }
 
   function drawBridges(g, time, px, py) {
-    const liftPx = phone ? 5 : 7;
-    const deck = phone ? 5.5 : 7;
+    const ch = fx.clientHeight || 1;
+    const archH = phone ? 10 : 15;
+    const steps = 32;
     for (const bridge of spec.bridges || []) {
       const samples = [];
-      for (let i = 0; i <= 16; i++) {
-        const u = i / 16;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
         const p = pointOn(bridge.pts, u);
-        samples.push([px(p[0]), py(p[1]) - Math.sin(u * Math.PI) * liftPx]);
+        const x = px(p[0]);
+        const gy = py(p[1]);
+        const depth = Math.max(0, Math.min(1, gy / ch));
+        const width = (phone ? 12 : 17) * (0.86 + 0.4 * depth);
+        samples.push({ x, y: gy - Math.sin(Math.PI * u) * archH, gy, u, width });
       }
       const normals = samples.map((p, i) => {
         const a = samples[Math.max(0, i - 1)];
         const b = samples[Math.min(samples.length - 1, i + 1)];
-        const dx = b[0] - a[0];
-        const dy = b[1] - a[1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
         const len = Math.hypot(dx, dy) || 1;
         return [-dy / len, dx / len];
       });
-      const shifted = (dist, drop) => samples.map((p, i) => [p[0] + normals[i][0] * dist, p[1] + normals[i][1] * dist + drop]);
+      const edge = (side, drop) => samples.map((p, i) => [
+        p.x + normals[i][0] * p.width * side,
+        p.y + normals[i][1] * p.width * side + (drop || 0),
+      ]);
+      const ribbon = (edgeA, edgeB, color, alpha) => {
+        g.save();
+        g.globalAlpha = alpha;
+        g.fillStyle = color;
+        g.beginPath();
+        edgeA.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+        for (let i = edgeB.length - 1; i >= 0; i--) g.lineTo(edgeB[i][0], edgeB[i][1]);
+        g.closePath();
+        g.fill();
+        g.restore();
+      };
       const trace = (pts, width, color, alpha) => {
         g.save();
         g.globalAlpha = alpha;
@@ -853,61 +935,103 @@
         g.stroke();
         g.restore();
       };
-      const left = shifted(-deck * 0.5, 0);
-      const right = shifted(deck * 0.5, 0);
-      const ribbon = (edgeA, edgeB, color, alpha) => {
+      const left = edge(-0.5, 0);
+      const right = edge(0.5, 0);
+      ribbon(edge(-0.7, phone ? 18 : 22), edge(0.7, phone ? 18 : 22), "rgba(18, 42, 68, 0.55)", 0.35);
+      ribbon(edge(-0.58, phone ? 9 : 12), edge(0.58, phone ? 9 : 12), "rgba(4, 10, 20, 0.8)", 0.62);
+      let span = 0;
+      for (let i = 1; i < samples.length; i++) {
+        span += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+      }
+      const pierCount = span < 96 ? 2 : span < 190 ? 3 : 4;
+      const pierU = pierCount === 2 ? [0.34, 0.66] : pierCount === 3 ? [0.26, 0.5, 0.74] : [0.2, 0.4, 0.6, 0.8];
+      pierU.forEach((u) => {
+        const idx = Math.round(u * steps);
+        const p = samples[idx];
+        const n = normals[idx];
+        const hw = Math.max(2.4, p.width * 0.16);
         g.save();
-        g.globalAlpha = alpha;
-        g.fillStyle = color;
+        g.fillStyle = "#5c4030";
         g.beginPath();
-        edgeA.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-        for (let i = edgeB.length - 1; i >= 0; i--) g.lineTo(edgeB[i][0], edgeB[i][1]);
+        g.moveTo(p.x - n[0] * hw, p.y + 1);
+        g.lineTo(p.x + n[0] * hw, p.y + 1);
+        g.lineTo(p.x + n[0] * hw * 0.72, p.gy + 11);
+        g.lineTo(p.x - n[0] * hw * 0.72, p.gy + 11);
         g.closePath();
         g.fill();
-        g.restore();
-      };
-      ribbon(left.map((p) => [p[0], p[1] + (phone ? 4 : 5)]), right.map((p) => [p[0], p[1] + (phone ? 4 : 5)]), "rgba(6, 18, 32, 0.45)", 0.65);
-      ribbon(left, right, "#e4cba8", 0.98);
-      ribbon(shifted(-deck * 0.22, 0), shifted(deck * 0.22, 0), "#a07c58", 0.96);
-      trace(left, 1.15, "rgba(52, 38, 26, 0.9)", 0.95);
-      trace(right, 1.15, "rgba(52, 38, 26, 0.9)", 0.95);
-      g.save();
-      g.strokeStyle = "rgba(62, 46, 32, 0.75)";
-      g.lineWidth = 1;
-      for (let i = 2; i < samples.length - 1; i += 4) {
-        const n = normals[i];
+        g.fillStyle = "rgba(170, 196, 214, 0.28)";
         g.beginPath();
-        g.moveTo(samples[i][0] - n[0] * deck * 0.5, samples[i][1] - n[1] * deck * 0.5);
-        g.lineTo(samples[i][0] + n[0] * deck * 0.5, samples[i][1] + n[1] * deck * 0.5);
+        g.ellipse(p.x, p.gy + 8, hw * 1.8, 2.1, 0, 0, 6.28);
+        g.fill();
+        g.restore();
+      });
+      const gap = phone ? 8 : 9;
+      const cuts = [0];
+      let walked = 0;
+      for (let i = 1; i < samples.length; i++) {
+        walked += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+        if (walked >= gap || i === samples.length - 1) {
+          cuts.push(i);
+          walked = 0;
+        }
+      }
+      for (let c = 0; c < cuts.length - 1; c++) {
+        const a = cuts[c];
+        const b = cuts[c + 1];
+        ribbon(left.slice(a, b + 1), right.slice(a, b + 1), c % 2 ? "#8f6a42" : "#c49662", 1);
+      }
+      let seam = 0;
+      g.save();
+      g.strokeStyle = "rgba(62, 38, 22, 0.9)";
+      g.lineWidth = 1;
+      for (let i = 1; i < samples.length; i++) {
+        seam += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+        if (seam < gap) continue;
+        seam = 0;
+        g.beginPath();
+        g.moveTo(left[i][0], left[i][1]);
+        g.lineTo(right[i][0], right[i][1]);
         g.stroke();
       }
       g.restore();
-      trace(samples, phone ? 1.15 : 1.45, bridge.color, 0.95);
-      for (let k = 0; k < 2; k++) {
-        const u = reduced ? 0.35 + k * 0.3 : (time * 0.12 + k * 0.5) % 1;
-        const p = pointOn(bridge.pts, u);
-        const x = px(p[0]);
-        const y = py(p[1]) - Math.sin(u * Math.PI) * liftPx;
-        const ahead = pointOn(bridge.pts, Math.min(1, u + 0.08));
-        const ang = Math.atan2(py(ahead[1]) - Math.sin(Math.min(1, u + 0.08) * Math.PI) * liftPx - y, px(ahead[0]) - x);
+      ribbon(edge(-0.08, 0), edge(0.08, 0), bridge.color, 0.22);
+      trace(edge(-0.56, 0), phone ? 2.2 : 2.6, "#3a2718", 0.98);
+      trace(edge(0.56, 0), phone ? 2.2 : 2.6, "#3a2718", 0.98);
+      g.save();
+      g.fillStyle = "#3a281c";
+      let posted = 0;
+      for (let i = 1; i < samples.length - 1; i++) {
+        posted += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+        if (posted < (phone ? 16 : 18)) continue;
+        posted = 0;
+        const rail = edge(-0.56, 0);
+        const railB = edge(0.56, 0);
+        for (const pt of [rail[i], railB[i]]) {
+          g.beginPath();
+          g.arc(pt[0], pt[1], phone ? 2.2 : 2.5, 0, 6.28);
+          g.fill();
+        }
+      }
+      g.restore();
+      for (const u of [0.4, 0.68]) {
+        const idx = Math.round(u * steps);
+        const p = samples[idx];
+        const ahead = samples[Math.min(steps, idx + 2)];
+        const ang = Math.atan2(ahead.y - p.y, ahead.x - p.x);
         g.save();
-        g.translate(x, y);
-        g.fillStyle = "#fff";
-        g.globalAlpha = 0.92;
-        g.beginPath();
-        g.arc(0, 0, phone ? 1.5 : 1.9, 0, 6.28);
-        g.fill();
+        g.translate(p.x, p.y);
         g.rotate(ang);
-        g.strokeStyle = bridge.color;
-        g.lineWidth = 1.25;
+        g.strokeStyle = "rgba(62, 42, 28, 0.85)";
+        g.lineWidth = 1.2;
         g.beginPath();
-        g.moveTo(2.6, 0);
-        g.lineTo(-1.8, -2);
-        g.moveTo(2.6, 0);
-        g.lineTo(-1.8, 2);
+        g.moveTo(3.2, 0);
+        g.lineTo(-1.4, -2.1);
+        g.moveTo(3.2, 0);
+        g.lineTo(-1.4, 2.1);
         g.stroke();
         g.restore();
       }
+      void time;
     }
   }
   function draw(time) {
@@ -1198,6 +1322,11 @@
       const p = imageToScreen(mid[0], mid[1]);
       pill.style.transform = "translate(-50%, -140%) translate(" + p.x + "px," + p.y + "px)";
     });
+    labelLayer.querySelectorAll(".era-pin").forEach((pin) => {
+      const p = imageToScreen(Number(pin.dataset.nx), Number(pin.dataset.ny));
+      pin.classList.toggle("flip", p.x > plate.clientWidth * 0.72);
+      pin.style.transform = "translate(" + (p.x - 16) + "px," + (p.y - 16) + "px)";
+    });
     if (view === "overview" && !herePin.hidden) {
       const pts = spec.islands[hereEra];
       if (pts) {
@@ -1430,7 +1559,29 @@
       if (window.ARCH && window.ARCH.toggleSound) window.ARCH.toggleSound();
     });
   }
+  function leaveDetail() {
+    if (view !== "detail") return;
+    scene.style.opacity = "0";
+    setTimeout(() => {
+      showOverview();
+      scene.style.opacity = "1";
+    }, reduced ? 40 : 280);
+  }
   backBtn.addEventListener("click", () => PlateMap.back());
+  addEventListener("popstate", () => {
+    if (view === "detail" && !(history.state && history.state.archipelago === "detail")) leaveDetail();
+  });
+  let edgeSwipe = null;
+  plate.addEventListener("pointerdown", (event) => {
+    if (view === "detail" && event.clientX < 28) edgeSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  plate.addEventListener("pointerup", (event) => {
+    if (!edgeSwipe || edgeSwipe.id !== event.pointerId) return;
+    const dx = event.clientX - edgeSwipe.x;
+    const dy = event.clientY - edgeSwipe.y;
+    edgeSwipe = null;
+    if (dx > 72 && Math.abs(dy) < 80) PlateMap.back();
+  });
   prevBtn.addEventListener("click", () => {
     if (document.body.classList.contains("plate-mode")) step(-1);
   });
@@ -1481,12 +1632,36 @@
         return;
       }
       if (view === "detail") {
-        scene.style.opacity = "0";
-        setTimeout(() => {
-          showOverview();
-          scene.style.opacity = "1";
-        }, reduced ? 40 : 280);
+        if (history.state && history.state.archipelago === "detail") {
+          history.back();
+          return;
+        }
+        leaveDetail();
       }
+    },
+    auditDetail() {
+      return openDetail().then(() => {
+        const errors = [];
+        const events = eraEvents(DETAIL_ERA);
+        if (view !== "detail") errors.push("Detail view did not open");
+        if (plate.hidden) errors.push("Detail plate is hidden");
+        if (backBtn.hidden) errors.push("Back to map is hidden in the detail view");
+        if (!img.src.includes("early-civ")) errors.push("Detail view is not the Early Civilizations plate");
+        if (detailEvents.length !== events.length) errors.push("Detail lists " + detailEvents.length + " of " + events.length + " Early Civilizations events");
+        const pins = [...labelLayer.querySelectorAll(".era-pin")].map((pin) => pin.dataset.event);
+        for (const event of events) {
+          if (!pins.includes(event.n)) errors.push("Detail marker missing for " + event.n);
+        }
+        const labels = [...bar.querySelectorAll(".dot")].map((btn) => btn.getAttribute("aria-label") || "");
+        for (const event of events) {
+          if (!labels.some((label) => label.includes(event.n))) errors.push("Detail timeline missing " + event.n);
+        }
+        if (card.hidden || cardName.textContent !== detailEvents[detailIndex].n) errors.push("Detail card is not showing the selected event");
+        return errors;
+      });
+    },
+    detailCount() {
+      return eraEvents(DETAIL_ERA).length;
     },
     preview(name) {
       if (view !== "overview") showOverview();
@@ -1496,9 +1671,14 @@
   };
   window.PlateMap = PlateMap;
 
-  loading.textContent = "Opening the map…";
-  buildTimeScale();
-  showOverview();
+  if (!new URLSearchParams(location.search).has("audit")) {
+    loading.textContent = "Opening the map…";
+    buildTimeScale();
+    showOverview();
+  } else {
+    buildTimeScale();
+    loading.hidden = true;
+  }
   img.addEventListener("load", () => {
     loading.hidden = true;
   });
