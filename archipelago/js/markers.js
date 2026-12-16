@@ -191,6 +191,196 @@ let ArchipelagoMarkers;
     ];
   }
 
+  const tikOlive = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const tikLimb = new THREE.MeshLambertMaterial({ color: "#4a5634" });
+  const tikTail = new THREE.MeshLambertMaterial({ color: "#3e4c30" });
+  const tikNeck = new THREE.MeshLambertMaterial({ color: "#8a7352" });
+  const tikEye = new THREE.MeshLambertMaterial({ color: "#1a140c" });
+  function linkBone(a, b, r0, r1, material) {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length() || 0.001;
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, len, 6), material);
+    mesh.position.copy(a).add(b).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    mesh.castShadow = false;
+    return mesh;
+  }
+  function paintOlive(colors, index, up) {
+    const mottl = 0.78 + 0.16 * Math.sin(index * 2.1) + 0.08 * Math.sin(index * 0.37);
+    const dorsal = up > 0 ? up : 0;
+    const belly = up < 0 ? -up : 0;
+    colors.push(
+      (0.40 + belly * 0.38) * mottl,
+      (0.46 + dorsal * 0.06 + belly * 0.30) * mottl,
+      (0.16 + belly * 0.14) * mottl
+    );
+  }
+  function tiktaalikBody() {
+    const sections = 14;
+    const around = 10;
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    for (let i = 0; i <= sections; i++) {
+      const t = i / sections;
+      const x = THREE.MathUtils.lerp(-0.62, 0.32, t);
+      const bulk = Math.pow(Math.sin(t * Math.PI), 0.75);
+      const ry = 0.04 + 0.16 * bulk;
+      const rz = 0.03 + 0.13 * bulk;
+      const y0 = THREE.MathUtils.lerp(0.14, 0.38, t * t);
+      for (let j = 0; j < around; j++) {
+        const a = (j / around) * Math.PI * 2;
+        const cy = Math.cos(a);
+        const y = y0 + cy * ry * (cy > 0 ? 1 : 0.72);
+        const z = Math.sin(a) * rz;
+        positions.push(x, y, z);
+        paintOlive(colors, i * 3 + j, cy);
+      }
+    }
+    for (let i = 0; i < sections; i++) {
+      for (let j = 0; j < around; j++) {
+        const a = i * around + j;
+        const b = i * around + ((j + 1) % around);
+        const c = a + around;
+        const d = b + around;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, tikOlive);
+    mesh.castShadow = false;
+    return mesh;
+  }
+  function tiktaalikHead() {
+    const geo = new THREE.SphereGeometry(0.18, 12, 8);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      x = x * (x > 0 ? 1.45 : 0.9);
+      y *= 0.48;
+      z *= 1.5;
+      pos.setXYZ(i, x, y, z);
+      const belly = Math.max(0, -y / 0.1);
+      const mottl = 0.88 + 0.12 * Math.sin(i * 1.4);
+      colors[i * 3] = (0.38 + belly * 0.40) * mottl;
+      colors[i * 3 + 1] = (0.42 + belly * 0.30) * mottl;
+      colors[i * 3 + 2] = (0.16 + belly * 0.14) * mottl;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, tikOlive);
+    mesh.position.set(0.55, 0.46, 0);
+    mesh.castShadow = false;
+    return mesh;
+  }
+  function tiktaalikFins() {
+    const group = new THREE.Group();
+    for (const side of [1, -1]) {
+      const shoulder = new THREE.Vector3(0.16, 0.32, side * 0.14);
+      const elbow = new THREE.Vector3(0.32, 0.15, side * 0.26);
+      const wrist = new THREE.Vector3(0.46, 0.045, side * 0.34);
+      group.add(linkBone(shoulder, elbow, 0.052, 0.04, tikLimb));
+      group.add(linkBone(elbow, wrist, 0.038, 0.028, tikLimb));
+      const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.13), tikTail);
+      paddle.position.set(wrist.x + 0.06, wrist.y, wrist.z + side * 0.02);
+      paddle.rotation.z = -0.35;
+      paddle.rotation.y = side * 0.4;
+      paddle.castShadow = false;
+      group.add(paddle);
+      const hip = new THREE.Vector3(-0.16, 0.18, side * 0.08);
+      const foot = new THREE.Vector3(-0.04, 0.06, side * 0.16);
+      group.add(linkBone(hip, foot, 0.026, 0.018, tikLimb));
+    }
+    return group;
+  }
+  function tiktaalikTail() {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.04);
+    shape.quadraticCurveTo(-0.18, 0.16, -0.36, 0.02);
+    shape.quadraticCurveTo(-0.22, 0, -0.34, -0.1);
+    shape.quadraticCurveTo(-0.12, -0.04, 0, -0.03);
+    const fin = new THREE.Mesh(new THREE.ShapeGeometry(shape), tikTail);
+    fin.position.set(-0.6, 0.16, 0);
+    fin.castShadow = false;
+    return fin;
+  }
+  function makeTiktaalik() {
+    const group = new THREE.Group();
+    group.add(tiktaalikBody());
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.14, 7), tikNeck);
+    neck.rotation.z = Math.PI / 2;
+    neck.position.set(0.4, 0.4, 0);
+    neck.castShadow = false;
+    group.add(neck);
+    group.add(tiktaalikHead());
+    for (const side of [1, -1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 6), tikEye);
+      eye.position.set(0.56, 0.56, side * 0.11);
+      eye.castShadow = false;
+      group.add(eye);
+    }
+    group.add(tiktaalikFins());
+    group.add(tiktaalikTail());
+    group.scale.setScalar(0.85);
+    group.name = "tiktaalik-fallback";
+    swapInTiktaalikModel(group);
+    return group;
+  }
+
+  /* Real model supplied by Alex: "Tiktaalik Accurate Rigged" by BB-N8 (Sketchfab, CC-BY-4.0).
+     The procedural figure above stays only as a fallback if the model fails to load. */
+  const TIKTAALIK_URL = new URL("../models/tiktaalik.glb", import.meta.url).href;
+  let tiktaalikGltf = null;
+  function loadTiktaalikGltf() {
+    if (!tiktaalikGltf) {
+      tiktaalikGltf = Promise.all([
+        import("three/addons/loaders/GLTFLoader.js"),
+        import("three/addons/libs/meshopt_decoder.module.js"),
+      ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => {
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        return loader.loadAsync(TIKTAALIK_URL);
+      });
+    }
+    return tiktaalikGltf;
+  }
+  function swapInTiktaalikModel(group) {
+    loadTiktaalikGltf().then((gltf) => {
+      const model = gltf.scene;
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = false;
+          if (o.isSkinnedMesh) o.frustumCulled = false;
+        }
+      });
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      // Fit the ~24.6-unit-long model to about the procedural figure's length.
+      const k = 1.75 / Math.max(size.x, size.y, size.z);
+      model.position.set(-center.x, -box.min.y, -center.z);
+      const fit = new THREE.Group();
+      fit.add(model);
+      fit.scale.setScalar(k);
+      // Model faces +Z; the procedural figure faces +X.
+      fit.rotation.y = Math.PI / 2;
+      fit.position.y = 0.3; // rest on top of the stone pedestal
+      fit.name = "tiktaalik-model";
+      group.clear();
+      group.add(fit);
+    }).catch((err) => {
+      console.warn("Tiktaalik model did not load; keeping the procedural figure", err);
+    });
+  }
+
   const RECIPES = {
     "Big Bang": (c) => [
       q("sphere", [0.42, 18, 14], 0, 1.2, 0, "#ffffff", 1.6),
@@ -306,10 +496,7 @@ let ArchipelagoMarkers;
     ],
     "First vertebrates": (c) => fish(c),
     "First land plants": () => plant("#3f9a4a").concat([q("sphere", [0.16, 8, 6], -0.2, 0.55, 0.05, "#2f7a38", 0.05)]),
-    "First tetrapods": (c) => quadruped("#5d7a48", 0.85).concat([
-      q("box", [0.2, 0.12, 0.35], 0.55, 0.55, 0, "#6d8a52", 0.05),
-      q("cyl", [0.45, 0.45, 0.08, 12], -0.2, 0.12, 0.3, c, 0.15),
-    ]),
+    "First tetrapods": () => [],
     "Great Dying": () => [
       q("cone", [0.55, 0.9, 7], 0, 0.6, 0, "#4a403c", 0.05),
       q("sphere", [0.16, 10, 8], 0, 1.15, 0, "#ff5a2a", 1.1),
@@ -721,7 +908,8 @@ let ArchipelagoMarkers;
       "The wheel": 1.8,
     };
     const visual = new THREE.Group();
-    for (const p of parts) addPart(visual, p);
+    if (event.n === "First tetrapods") visual.add(makeTiktaalik());
+    else for (const p of parts) addPart(visual, p);
     visual.scale.setScalar(MONUMENT[event.n] || 1.65);
     addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
     group.add(visual);
