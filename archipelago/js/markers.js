@@ -329,7 +329,56 @@ let ArchipelagoMarkers;
     group.add(tiktaalikFins());
     group.add(tiktaalikTail());
     group.scale.setScalar(0.85);
+    group.name = "tiktaalik-fallback";
+    swapInTiktaalikModel(group);
     return group;
+  }
+
+  /* Real model supplied by Alex: "Tiktaalik Accurate Rigged" by BB-N8 (Sketchfab, CC-BY-4.0).
+     The procedural figure above stays only as a fallback if the model fails to load. */
+  const TIKTAALIK_URL = new URL("../models/tiktaalik.glb", import.meta.url).href;
+  let tiktaalikGltf = null;
+  function loadTiktaalikGltf() {
+    if (!tiktaalikGltf) {
+      tiktaalikGltf = Promise.all([
+        import("three/addons/loaders/GLTFLoader.js"),
+        import("three/addons/libs/meshopt_decoder.module.js"),
+      ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => {
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        return loader.loadAsync(TIKTAALIK_URL);
+      });
+    }
+    return tiktaalikGltf;
+  }
+  function swapInTiktaalikModel(group) {
+    loadTiktaalikGltf().then((gltf) => {
+      const model = gltf.scene;
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = false;
+          if (o.isSkinnedMesh) o.frustumCulled = false;
+        }
+      });
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      // Fit the ~24.6-unit-long model to about the procedural figure's length.
+      const k = 1.75 / Math.max(size.x, size.y, size.z);
+      model.position.set(-center.x, -box.min.y, -center.z);
+      const fit = new THREE.Group();
+      fit.add(model);
+      fit.scale.setScalar(k);
+      // Model faces +Z; the procedural figure faces +X.
+      fit.rotation.y = Math.PI / 2;
+      fit.position.y = 0.3; // rest on top of the stone pedestal
+      fit.name = "tiktaalik-model";
+      group.clear();
+      group.add(fit);
+    }).catch((err) => {
+      console.warn("Tiktaalik model did not load; keeping the procedural figure", err);
+    });
   }
 
   const RECIPES = {
