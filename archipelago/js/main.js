@@ -9,6 +9,7 @@ window.THREE = THREE;
   const loading = document.getElementById("loading");
   const bootError = document.getElementById("boot-error");
   const card = document.getElementById("card");
+  const cardClose = document.getElementById("card-close");
   const cardName = document.getElementById("card-name");
   const cardDate = document.getElementById("card-date");
   const cardText = document.getElementById("card-text");
@@ -267,7 +268,16 @@ window.THREE = THREE;
     if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
   }
 
+  let cardClosed = null;
+  function dismissCard() {
+    card.hidden = true;
+    cardClosed = selected;
+  }
   function updateCard(stop) {
+    if (cardClosed === stop) {
+      card.hidden = true;
+      return;
+    }
     const event = stop.event;
     card.hidden = false;
     cardName.textContent = event.n;
@@ -296,6 +306,7 @@ window.THREE = THREE;
   }
   function selectStop(stop, opts) {
     opts = opts || {};
+    if (opts.show || stop !== selected) cardClosed = null;
     selected = stop;
     here = stop;
     currentEra = stop.era;
@@ -622,7 +633,7 @@ window.THREE = THREE;
     if (hit.type === "event") {
       if (mode === "island" && hit.stop.era === currentEra) {
         guide = null;
-        selectStop(hit.stop);
+        selectStop(hit.stop, { show: true });
         lookToward(hit.stop);
       } else flyTo(hit.stop);
       return;
@@ -891,6 +902,7 @@ window.THREE = THREE;
     if (event.key === "Escape") {
       if (playerOpen()) closeVideo();
       else if (!videosPanel.hidden) setVideos(false);
+      else if (!card.hidden && mode !== "overview" && !document.body.classList.contains("plate-mode")) dismissCard();
       else if (mode !== "overview") enterOverview();
       return;
     }
@@ -950,6 +962,16 @@ window.THREE = THREE;
   nextBtn.addEventListener("click", () => {
     if (document.body.classList.contains("plate-mode")) return;
     stepGuided(1);
+  });
+  cardClose.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (document.body.classList.contains("plate-mode")) return;
+    dismissCard();
+  });
+  addEventListener("pointerdown", (event) => {
+    if (card.hidden || mode === "overview" || document.body.classList.contains("plate-mode")) return;
+    if (event.target.closest("#card")) return;
+    dismissCard();
   });
   cardPlay.addEventListener("click", () => {
     if (!selected) return;
