@@ -108,6 +108,30 @@ window.THREE = THREE;
   let here = world.stops[0];
   let yaw = 0.4;
   let pitchAngle = 0.2;
+  // Smoothed camera state (eases toward the target yaw/pitch/position every frame).
+  let camYaw = 0.4;
+  let camPitch = 0.2;
+  let camDist = followDistInit();
+  const camPos = new THREE.Vector3();
+  const camLook = new THREE.Vector3();
+  let camReady = false;
+  const vel = { x: 0, z: 0 };
+  let lastLookAt = -10;
+  let travelYaw = null;
+  function followDistInit() {
+    return tier === "phone" ? 7.6 : 6.1;
+  }
+  function wrapAngle(a) {
+    return Math.atan2(Math.sin(a), Math.cos(a));
+  }
+  function dampAngle(current, target, lambda, dt) {
+    return current + wrapAngle(target - current) * (1 - Math.exp(-lambda * dt));
+  }
+  function snapCamera() {
+    camReady = false;
+    vel.x = 0;
+    vel.z = 0;
+  }
   let followDist = tier === "phone" ? 7.6 : 6.1;
   let overviewYaw = 0.18;
   let overviewPitch = 0.5;
@@ -195,10 +219,125 @@ window.THREE = THREE;
   function firstStop(era) {
     return world.stops.find((stop) => stop.era === era);
   }
+
+  const stopTags = world.stops.map((stop) => {
+    const el = document.createElement("div");
+    el.className = "stop-tag";
+    el.innerHTML = "<span></span><b>Next →</b>";
+    el.querySelector("span").textContent = stop.event.n;
+    el.style.setProperty("--mark", stop.era.color);
+    el.hidden = true;
+    labelLayer.appendChild(el);
+    stop.tag = el;
+    return el;
+  });
+  const gateTags = world.gateways.map((gate) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "gate-tag";
+    const name = eraLabel(gate.other.name);
+    btn.textContent = gate.forward ? "To " + name + " →" : "← To " + name;
+    btn.setAttribute("aria-label", "Cross the bridge to " + name);
+    btn.hidden = true;
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      crossGateway(gate);
+    });
+    labelLayer.appendChild(btn);
+    gate.tag = btn;
+    return btn;
+  });
+  const _tagV = new THREE.Vector3();
+  function placeTag(el, x, y, z) {
+    _tagV.set(x, y, z).project(camera);
+    if (_tagV.z > 1 || _tagV.z < -1) {
+      el.hidden = true;
+      return null;
+    }
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const sx = (_tagV.x * 0.5 + 0.5) * w;
+    const sy = (-_tagV.y * 0.5 + 0.5) * h;
+    if (sx < -40 || sx > w + 40 || sy < 20 || sy > h - 20) {
+      el.hidden = true;
+      return null;
+    }
+    el.hidden = false;
+    const bw = el.offsetWidth || 90;
+    const cx = Math.max(bw * 0.5 + 6, Math.min(w - bw * 0.5 - 6, sx));
+    el.style.transform = "translate(-50%, -100%) translate(" + cx.toFixed(1) + "px, " + sy.toFixed(1) + "px)";
+    return { x: cx, y: sy, w: bw, h: el.offsetHeight || 24 };
+  }
+  function layoutWalkTags() {
+    const active = mode === "island" && !document.body.classList.contains("plate-mode");
+    if (!active) {
+      stopTags.forEach((el) => { el.hidden = true; });
+      gateTags.forEach((el) => { el.hidden = true; });
+      return;
+    }
+    const tx = world.traveler.position.x;
+    const tz = world.traveler.position.z;
+    const cardRect = !card.hidden ? card.getBoundingClientRect() : null;
+    const onBridge = !world.islandAt(tx, tz);
+    const ranked = world.stops
+      .filter((st) => st.era === currentEra || onBridge)
+      .map((st) => ({ st, d: Math.hypot(st.position.x - tx, st.position.z - tz) }))
+      .filter((o) => o.d < 34)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 3);
+    const shown = new Set(ranked.map((o) => o.st));
+    const nextStop = selected ? world.stops[selected.index + 1] : null;
+    const placed = [];
+    for (const stop of world.stops) {
+      const el = stop.tag;
+      if (!shown.has(stop) || (stop === selected && !card.hidden)) {
+        el.hidden = true;
+        continue;
+      }
+      el.classList.toggle("is-next", stop === nextStop);
+      const box = placeTag(el, stop.position.x, world.SURFACE + 3.9, stop.position.z);
+      if (!box) continue;
+      if (cardRect && box.y > cardRect.top - 4 && box.y - box.h < cardRect.bottom && Math.abs(box.x - (cardRect.left + cardRect.right) / 2) < (cardRect.width + box.w) / 2) {
+        el.hidden = true;
+        continue;
+      }
+      for (const q of placed) {
+        if (Math.abs(box.x - q.x) < (box.w + q.w) * 0.5 && Math.abs(box.y - q.y) < box.h + 4) {
+          el.hidden = true;
+          break;
+        }
+      }
+      if (!el.hidden) placed.push(box);
+    }
+    const gateBoxes = [];
+    for (const gate of world.gateways) {
+      const d = Math.hypot(gate.position.x - tx, gate.position.z - tz);
+      if ((gate.island !== currentEra && !onBridge) || d > 42) {
+        gate.tag.hidden = true;
+        continue;
+      }
+      const gb = placeTag(gate.tag, gate.position.x, world.SURFACE + 4.9, gate.position.z);
+      if (gb) gateBoxes.push(gb);
+    }
+    // Keep stop names from colliding with gateway signs.
+    for (const stop of world.stops) {
+      const el = stop.tag;
+      if (el.hidden) continue;
+      const r = el.getBoundingClientRect();
+      for (const gb of gateBoxes) {
+        if (r.left < gb.x + gb.w / 2 + 4 && r.right > gb.x - gb.w / 2 - 4 && r.top < gb.y + 4 && r.bottom > gb.y - gb.h - 4) {
+          // Stack the stop name just above the gateway sign instead of hiding it.
+          const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform);
+          if (m) el.style.transform = "translate(-50%, -100%) translate(" + m[1] + "px, " + (gb.y - gb.h - 8).toFixed(1) + "px)";
+          break;
+        }
+      }
+    }
+  }
   function hintText() {
     if (mode === "overview") return "Click an island, or choose an era along the bottom.";
-    if (showStick()) return "Drag the joystick to walk. Drag the view to look. Tap a landmark, or use the arrows.";
-    return "WASD or arrows walk. Drag to look. Buttons, scroll, or a swipe follow the path.";
+    if (showStick()) return "Drag the joystick to walk. Drag the view to look. Tap a landmark or gateway, or use the arrows.";
+    return "WASD or arrows walk. Drag to look. Scroll to zoom. Buttons or [ ] follow the path.";
   }
   function showChrome() {
     syncChromeClass();
@@ -421,23 +560,46 @@ window.THREE = THREE;
     yaw = Math.atan2(dx, dz);
     world.traveler.rotation.y = yaw;
   }
-  function writeFollow(pos, outPos, outLook) {
-    const fx = Math.sin(yaw);
-    const fz = Math.cos(yaw);
-    const back = followDist * Math.cos(pitchAngle);
+  function framingLift() {
+    if (mode !== "island" || card.hidden) return 0;
+    const h = canvas.clientHeight || innerHeight;
+    const w = canvas.clientWidth || innerWidth;
+    const top = card.getBoundingClientRect().top;
+    const covered = top > 0 && top < h ? (h - top) / h : 0.3;
+    // Portrait phones: the card covers much of the lower half, so lift more.
+    return (h > w ? 2.2 : 1.3) + covered * (h > w ? 3.2 : 1.6);
+  }
+  function writeFollow(pos, outPos, outLook, useYaw, usePitch, useDist) {
+    const y = useYaw == null ? yaw : useYaw;
+    const p = usePitch == null ? pitchAngle : usePitch;
+    const dist = useDist == null ? followDist : useDist;
+    const fx = Math.sin(y);
+    const fz = Math.cos(y);
+    const back = dist * Math.cos(p);
     const rx = fz;
     const rz = -fx;
     const shoulder = 1.45;
-    outPos.set(pos.x - fx * back + rx * shoulder, pos.y + 1.55 + Math.sin(pitchAngle) * followDist * 0.35, pos.z - fz * back + rz * shoulder);
+    outPos.set(pos.x - fx * back + rx * shoulder, pos.y + 1.55 + Math.sin(p) * dist * 0.35, pos.z - fz * back + rz * shoulder);
     outLook.set(pos.x + fx * 8 + rx * 0.3, pos.y + 2.4, pos.z + fz * 8 + rz * 0.3);
   }
-  function applyFollow() {
-    const pos = new THREE.Vector3();
-    const look = new THREE.Vector3();
-    writeFollow(world.traveler.position, pos, look);
-    if (pos.y < 1.4) pos.y = 1.4;
-    camera.position.copy(pos);
-    camera.lookAt(look);
+  const _fp = new THREE.Vector3();
+  const _fl = new THREE.Vector3();
+  function applyFollow(dt) {
+    writeFollow(world.traveler.position, _fp, _fl, camYaw, camPitch, camDist);
+    const lift = framingLift();
+    _fl.y -= lift;
+    if (_fp.y < 1.4) _fp.y = 1.4;
+    if (!camReady || dt == null) {
+      camPos.copy(_fp);
+      camLook.copy(_fl);
+      camReady = true;
+    } else {
+      const k = 1 - Math.exp(-9 * dt);
+      camPos.lerp(_fp, k);
+      camLook.lerp(_fl, k);
+    }
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
   }
   function applyOverview(dt) {
     idle += dt;
@@ -503,6 +665,10 @@ window.THREE = THREE;
     world.traveler.position.copy(stop.position);
     world.traveler.rotation.y = yaw;
     flight = null;
+    camYaw = yaw;
+    camPitch = pitchAngle;
+    camDist = followDist;
+    snapCamera();
     showChrome();
     selectStop(stop);
     applyFollow();
@@ -534,19 +700,58 @@ window.THREE = THREE;
       flyTo(stop);
       return;
     }
+    if (stop.position.distanceTo(world.traveler.position) < 0.4) {
+      guide = null;
+      selectStop(stop, { show: true });
+      return;
+    }
     const pts = [world.traveler.position.clone()];
-    if (currentEra && stop.era !== currentEra) {
-      const forward = stop.era.index > currentEra.index;
-      const bridge = world.bridges.find((br) => (forward ? br.from === currentEra && br.to === stop.era : br.to === currentEra && br.from === stop.era));
-      if (bridge) {
-        const samples = forward ? bridge.samples : bridge.samples.slice().reverse();
-        for (const sample of samples) pts.push(sample.clone());
+    const add = (p) => {
+      if (p.distanceTo(pts[pts.length - 1]) > 0.3) pts.push(p.clone());
+    };
+    const hereBridge = world.islandAt(world.traveler.position.x, world.traveler.position.z) ? null : world.closestOnBridge(world.traveler.position.x, world.traveler.position.z);
+    if (stop.era !== currentEra || hereBridge) {
+      // Route over the bridges in order: leave through this island's gateway, cross, arrive through the next.
+      const fromIdx = currentEra ? currentEra.index : stop.era.index;
+      const toIdx = stop.era.index;
+      const step = toIdx >= fromIdx ? 1 : -1;
+      for (let i = fromIdx; i !== toIdx; i += step) {
+        const br = step > 0 ? world.bridges[i] : world.bridges[i - 1];
+        if (!br) continue;
+        const samples = step > 0 ? br.samples : br.samples.slice().reverse();
+        for (let k = 0; k < samples.length; k += 6) add(samples[k]);
+        add(samples[samples.length - 1]);
+      }
+    } else {
+      // Same island: follow the chronological trail when the trip spans other stops.
+      const route = stop.era.local && stop.era.local.route;
+      if (route && selected && selected.era === stop.era && Math.abs(selected.index - stop.index) >= 1) {
+        const isl = stop.era;
+        const near = (x, z) => {
+          let bi = 0;
+          let bd = Infinity;
+          route.forEach((r, i) => {
+            const d = Math.hypot(isl.cx + r.x - x, isl.cz + r.z - z);
+            if (d < bd) { bd = d; bi = i; }
+          });
+          return bi;
+        };
+        const a = near(world.traveler.position.x, world.traveler.position.z);
+        const b = near(stop.position.x, stop.position.z);
+        const dir = b >= a ? 1 : -1;
+        for (let i = a; i !== b + dir; i += dir) add(new THREE.Vector3(isl.cx + route[i].x, world.SURFACE, isl.cz + route[i].z));
       }
     }
-    pts.push(stop.position.clone());
-    let len = 0;
-    for (let i = 1; i < pts.length; i++) len += pts[i].distanceTo(pts[i - 1]);
-    guide = { pts, stop, u: 0, dur: reducedMotion ? 0.35 : Math.min(7, Math.max(0.7, len / 15)) };
+    add(stop.position);
+    let curve;
+    if (pts.length === 2) {
+      const m = pts[0].clone().lerp(pts[1], 0.5);
+      curve = new THREE.CatmullRomCurve3([pts[0], m, pts[1]], false, "centripetal");
+    } else curve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
+    const len = curve.getLength();
+    guide = { curve, len, stop, u: 0, dur: reducedMotion ? 0.35 : Math.min(7, Math.max(1.1, len / 13 + 0.5)) };
+    vel.x = 0;
+    vel.z = 0;
   }
   function stepGuided(dir) {
     if (playerOpen() || !videosPanel.hidden) return;
@@ -619,6 +824,13 @@ window.THREE = THREE;
       const stop = world.stops.find((item) => item.event === event);
       if (stop) return { type: "event", stop };
     }
+    if (mode === "island") {
+      const gateHits = raycaster.intersectObjects(world.gateways.map((g) => g.hit), false);
+      for (const hit of gateHits) {
+        const gate = hit.object.userData.gateway;
+        if (gate && gate.island === currentEra) return { type: "gateway", gate };
+      }
+    }
     raycaster.layers.set(0);
     const islandHits = raycaster.intersectObjects(world.islands.map((isl) => isl.group), true);
     for (const hit of islandHits) {
@@ -638,7 +850,20 @@ window.THREE = THREE;
       } else flyTo(hit.stop);
       return;
     }
+    if (hit.type === "gateway") {
+      crossGateway(hit.gate);
+      return;
+    }
     if (hit.type === "island") flyTo(firstStop(hit.island));
+  }
+  function gatewayTarget(gate) {
+    const mine = world.stops.filter((st) => st.era === gate.other);
+    return gate.forward ? mine[0] : mine[mine.length - 1];
+  }
+  function crossGateway(gate) {
+    if (!gate || mode !== "island") return;
+    const target = gatewayTarget(gate);
+    if (target) startGuide(target);
   }
 
   function project(vec, el, extraY) {
@@ -742,14 +967,15 @@ window.THREE = THREE;
       if (guide) {
         guide.u += dt / guide.dur;
         const t = Math.min(1, guide.u);
-        const pos = pointOnPath(guide.pts, t);
+        const e = t * t * (3 - 2 * t);
+        const pos = guide.curve.getPointAt(e);
         world.traveler.position.copy(pos);
-        const ahead = pointOnPath(guide.pts, Math.min(1, t + 0.03));
+        const ahead = guide.curve.getPointAt(Math.min(1, e + 0.04));
         const fdx = ahead.x - pos.x;
         const fdz = ahead.z - pos.z;
-        if (fdx * fdx + fdz * fdz > 1e-6) {
-          yaw = Math.atan2(fdx, fdz);
-          world.traveler.rotation.y = yaw;
+        if (fdx * fdx + fdz * fdz > 1e-6 && t < 0.97) {
+          yaw = dampAngle(yaw, Math.atan2(fdx, fdz), 4.5, dt);
+          world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, Math.atan2(fdx, fdz), 8, dt);
         }
         const near = world.traveler.position.distanceTo(guide.stop.position);
         if (near < 4.5 || t >= 1) selectStop(guide.stop);
@@ -760,38 +986,64 @@ window.THREE = THREE;
         }
         if (t >= 1) {
           world.traveler.position.copy(guide.stop.position);
+          world.traveler.position.y = world.SURFACE;
           currentEra = guide.stop.era;
           guide = null;
           showChrome();
           selectStop(selected);
         }
-      } else if (input.mag > 0.04) {
-        let slow = 1;
-        if (nearestStop(world.traveler.position.x, world.traveler.position.z, 1.45)) slow = 0.78;
+      } else {
         const fx = Math.sin(yaw);
         const fz = Math.cos(yaw);
         const rx = fz;
         const rz = -fx;
-        const speed = 12 * slow * input.mag;
-        const desired = {
-          x: world.traveler.position.x + (fx * input.y + rx * input.x) * speed * dt,
-          z: world.traveler.position.z + (fz * input.y + rz * input.x) * speed * dt,
-        };
-        const next = world.constrain(desired);
-        const moved = Math.hypot(next.x - world.traveler.position.x, next.z - world.traveler.position.z);
-        world.traveler.position.set(next.x, next.y, next.z);
-        if (moved > 0.001) {
-          world.traveler.rotation.y = Math.atan2(fx * input.y + rx * input.x, fz * input.y + rz * input.x);
+        let slow = 1;
+        if (nearestStop(world.traveler.position.x, world.traveler.position.z, 1.45)) slow = 0.78;
+        const moving = input.mag > 0.04;
+        const speed = 12 * slow;
+        const wantX = moving ? (fx * input.y + rx * input.x) * speed : 0;
+        const wantZ = moving ? (fz * input.y + rz * input.x) * speed : 0;
+        const lambda = moving ? 7 : 9;
+        vel.x = THREE.MathUtils.damp(vel.x, wantX, lambda, dt);
+        vel.z = THREE.MathUtils.damp(vel.z, wantZ, lambda, dt);
+        if (!moving && Math.hypot(vel.x, vel.z) < 0.05) {
+          vel.x = 0;
+          vel.z = 0;
         }
-        const stood = world.islandAt(next.x, next.z);
-        if (stood && stood !== currentEra) {
-          currentEra = stood;
-          showChrome();
+        if (vel.x || vel.z) {
+          const desired = { x: world.traveler.position.x + vel.x * dt, z: world.traveler.position.z + vel.z * dt };
+          const next = world.constrain(desired);
+          const moved = Math.hypot(next.x - world.traveler.position.x, next.z - world.traveler.position.z);
+          world.traveler.position.set(next.x, THREE.MathUtils.damp(world.traveler.position.y, next.y, 10, dt), next.z);
+          if (moved > 0.001) {
+            const face = Math.atan2(next.x - desired.x + vel.x, next.z - desired.z + vel.z);
+            world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, face, 10, dt);
+          }
+          // Gentle rail-assist on bridges: ease toward the deck centerline.
+          if (next.bridge && next.center) {
+            const k = 1 - Math.exp(-2.2 * dt);
+            world.traveler.position.x += (next.center.x - world.traveler.position.x) * k;
+            world.traveler.position.z += (next.center.z - world.traveler.position.z) * k;
+          }
+          const stood = world.islandAt(world.traveler.position.x, world.traveler.position.z);
+          if (stood && stood !== currentEra) {
+            currentEra = stood;
+            showChrome();
+          }
+          const close = nearestStop(world.traveler.position.x, world.traveler.position.z, 3.45);
+          if (close && close !== selected) selectStop(close);
+          // Auto-follow: softly turn the camera behind the walking direction when heading forward.
+          const nowS = performance.now() / 1000;
+          if (moving && input.y > 0.25 && !drag && nowS - lastLookAt > 0.6) {
+            const dirYaw = Math.atan2(vel.x, vel.z);
+            if (Math.abs(wrapAngle(dirYaw - yaw)) < 1.35) yaw = dampAngle(yaw, dirYaw, 1.8, dt);
+          }
         }
-        const close = nearestStop(next.x, next.z, 3.45);
-        if (close && close !== selected) selectStop(close);
       }
-      if (mode === "island") applyFollow();
+      camYaw = dampAngle(camYaw, yaw, drag ? 22 : 7, dt);
+      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, 8, dt);
+      camDist = THREE.MathUtils.damp(camDist, followDist, 6, dt);
+      applyFollow(dt);
     }
 
     const now = clock.elapsedTime;
@@ -809,6 +1061,7 @@ window.THREE = THREE;
     }
     world.update(now, camera, dt);
     layoutOverlays();
+    layoutWalkTags();
     if (composer) composer.render();
     else renderer.render(scene, camera);
   }
@@ -861,6 +1114,7 @@ window.THREE = THREE;
     drag.lx = event.clientX;
     drag.ly = event.clientY;
     drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved >= 8) lastLookAt = performance.now() / 1000;
     if (mode === "overview") {
       overviewYaw = drag.oYaw - (event.clientX - drag.x) * 0.004;
       overviewPitch = THREE.MathUtils.clamp(drag.oPitch - (event.clientY - drag.y) * 0.0025, 0.16, 0.62);
@@ -874,15 +1128,13 @@ window.THREE = THREE;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     const dt = performance.now() - drag.t;
-    const flick = mode === "island" && Math.abs(dx) > 88 && Math.abs(dx) > Math.abs(dy) * 1.7 && dt < 480;
-    if (flick) {
-      yaw = drag.yaw;
-      pitchAngle = drag.pitch;
-      stepGuided(dx < 0 ? 1 : -1);
-    } else if (drag.moved < 8) activate(pick(event.clientX, event.clientY));
+    // Dragging always just looks around; events change only via taps, buttons, or keys.
+    if (drag.moved < 8) activate(pick(event.clientX, event.clientY));
+    if (drag.moved >= 8) lastLookAt = performance.now() / 1000;
     drag = null;
   });
   canvas.addEventListener("pointercancel", () => {
+    if (drag && drag.moved >= 8) lastLookAt = performance.now() / 1000;
     drag = null;
   });
 
@@ -890,13 +1142,9 @@ window.THREE = THREE;
     if (mode !== "island" || playerOpen() || !videosPanel.hidden) return;
     if (event.target.closest("#card-text, #videos-panel")) return;
     event.preventDefault();
-    wheelAcc += event.deltaY;
-    if (Math.abs(wheelAcc) > 70) {
-      stepGuided(wheelAcc > 0 ? 1 : -1);
-      wheelAcc = 0;
-    }
+    const unit = event.deltaMode === 1 ? 16 : 1;
+    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0012), 4.2, 13);
   }, { passive: false });
-  let wheelAcc = 0;
 
   addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -1014,6 +1262,10 @@ window.THREE = THREE;
     if (opts.pitch != null) pitchAngle = opts.pitch;
     if (opts.dist != null) followDist = opts.dist;
     world.traveler.rotation.y = yaw;
+    camYaw = yaw;
+    camPitch = pitchAngle;
+    camDist = followDist;
+    snapCamera();
     showChrome();
     selectStop(stop);
     applyFollow();

@@ -192,6 +192,23 @@ let ArchipelagoWorld;
       return s / 4294967296;
     };
   }
+  function segDist(px, pz, a, b) {
+    const abx = b.x - a.x;
+    const abz = b.z - a.z;
+    const len2 = abx * abx + abz * abz || 1;
+    let t = ((px - a.x) * abx + (pz - a.z) * abz) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (a.x + abx * t), pz - (a.z + abz * t));
+  }
+  // True when a local-space point sits in the cleared corridor along the island trail.
+  function inCorridor(local, x, z, pad) {
+    const route = local && local.route;
+    if (!route) return false;
+    for (let i = 1; i < route.length; i++) {
+      if (segDist(x, z, route[i - 1], route[i]) < pad) return true;
+    }
+    return false;
+  }
   function clearSpot(local, radius, next, minDist) {
     for (let t = 0; t < 48; t++) {
       const a = next() * Math.PI * 2;
@@ -202,6 +219,7 @@ let ArchipelagoWorld;
       for (const p of local) {
         if (Math.hypot(p.x - x, p.z - z) < minDist) ok = false;
       }
+      if (ok && inCorridor(local, x, z, 3.6)) ok = false;
       if (ok) return { x, z };
     }
     return null;
@@ -267,6 +285,7 @@ let ArchipelagoWorld;
       const z = Math.sin(a) * r;
       let ok = true;
       for (const p of local) if (Math.hypot(p.x - x, p.z - z) < 1.7) ok = false;
+      if (ok && inCorridor(local, x, z, 1.9)) ok = false;
       if (!ok) continue;
       dummy.position.set(x, SURFACE, z);
       dummy.rotation.y = rnd() * Math.PI;
@@ -674,6 +693,162 @@ let ArchipelagoWorld;
     };
   }
 
+
+  function plankTexture() {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#8a6438";
+    g.fillRect(0, 0, 64, 128);
+    for (let i = 0; i < 4; i++) {
+      const shade = 150 + ((i * 37) % 40);
+      g.fillStyle = "rgb(" + (shade + 30) + "," + (shade - 5) + "," + (shade - 55) + ")";
+      g.fillRect(0, i * 32 + 2, 64, 28);
+    }
+    g.fillStyle = "rgba(255,225,170,0.4)";
+    g.fillRect(0, 0, 3, 128);
+    g.fillRect(61, 0, 3, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  function sideFrames(curve, segs) {
+    const pts = [];
+    const sides = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const p = curve.getPointAt(t);
+      const tan = curve.getTangentAt(t);
+      const side = new THREE.Vector3(-tan.z, 0, tan.x);
+      if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+      side.normalize();
+      pts.push(p);
+      sides.push(side);
+    }
+    return { pts, sides };
+  }
+  function stripGeometry(curve, width, yBottom, yTop, uvScale, segs, off) {
+    off = off || 0;
+    const { pts, sides } = sideFrames(curve, segs);
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    const hw = width / 2;
+    let dist = 0;
+    const solid = yBottom < yTop - 0.001;
+    for (let i = 0; i <= segs; i++) {
+      if (i) dist += pts[i].distanceTo(pts[i - 1]);
+      const p = pts[i];
+      const sd = sides[i];
+      const lx = p.x + sd.x * (off - hw);
+      const lz = p.z + sd.z * (off - hw);
+      const rx = p.x + sd.x * (off + hw);
+      const rz = p.z + sd.z * (off + hw);
+      pos.push(lx, p.y + yTop, lz, rx, p.y + yTop, rz);
+      uv.push(0, dist * uvScale, 1, dist * uvScale);
+      if (solid) {
+        pos.push(lx, p.y + yBottom, lz, rx, p.y + yBottom, rz);
+        uv.push(0, dist * uvScale, 1, dist * uvScale);
+      }
+    }
+    const stride = solid ? 4 : 2;
+    for (let i = 0; i < segs; i++) {
+      const a = i * stride;
+      const b = (i + 1) * stride;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+      if (solid) {
+        idx.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
+        idx.push(a, a + 2, b, a + 2, b, b + 2);
+        idx.push(a + 1, b + 1, a + 3, a + 3, b + 1, b + 3);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const TRAIL_Y = 0.56;
+  function buildTrail(isl, group) {
+    const route = isl.local.route;
+    if (!route || route.length < 2) return;
+    const pts = route.map((p) => new THREE.Vector3(p.x, SURFACE + TRAIL_Y, p.z));
+    const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
+    const len = curve.getLength();
+    const segs = Math.max(24, Math.round(len * 1.5));
+    const path = new THREE.CatmullRomCurve3(curve.getSpacedPoints(segs), false, "centripetal", 0.5);
+    const edge = new THREE.Mesh(stripGeometry(path, 3.0, TRAIL_Y, TRAIL_Y, 1, segs), new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+    edge.position.y = -0.012;
+    const core = new THREE.Mesh(stripGeometry(path, 2.2, TRAIL_Y, TRAIL_Y, 1, segs), new THREE.MeshLambertMaterial({ color: 0xe9cf9c, emissive: 0x6a4a1c, emissiveIntensity: 0.35, side: THREE.DoubleSide }));
+    core.renderOrder = 1;
+    edge.renderOrder = 1;
+    group.add(edge, core);
+    const pebbleMat = new THREE.MeshBasicMaterial({ color: 0xffdca0 });
+    const n = Math.max(2, Math.floor(len / 2.4));
+    const frames = sideFrames(path, n);
+    for (let i = 1; i < n; i++) {
+      for (const sgn of [-1, 1]) {
+        const p = frames.pts[i];
+        const sd = frames.sides[i];
+        const peb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), pebbleMat);
+        peb.position.set(p.x + sd.x * sgn * 1.55, p.y + 0.08, p.z + sd.z * sgn * 1.55);
+        group.add(peb);
+      }
+    }
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0xfff1cf, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    const nc = Math.max(1, Math.floor(len / 6));
+    for (let i = 0; i < nc; i++) {
+      const t = (i + 0.5) / nc;
+      const p = path.getPointAt(t);
+      const tan = path.getTangentAt(t);
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.42, -0.3);
+      shape.lineTo(0.42, -0.3);
+      shape.lineTo(0, 0.38);
+      shape.closePath();
+      const geo = new THREE.ShapeGeometry(shape);
+      geo.rotateX(-Math.PI / 2);
+      const chev = new THREE.Mesh(geo, chevMat);
+      chev.position.set(p.x, p.y + 0.02, p.z);
+      chev.rotation.y = Math.atan2(tan.x, tan.z);
+      group.add(chev);
+    }
+    isl.trailCurve = path;
+  }
+  function buildGateway(gate, scene) {
+    const g = new THREE.Group();
+    const wood = new THREE.MeshLambertMaterial({ color: 0x7a5636, emissive: 0x2e1c0c, emissiveIntensity: 0.3 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffd79a });
+    for (const sgn of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.2, 8), wood);
+      post.position.set(sgn * 2.25, 2.1, 0);
+      g.add(post);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), glow);
+      lamp.position.set(sgn * 2.25, 4.35, 0);
+      g.add(lamp);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.32, 0.34), wood);
+    beam.position.y = 4.1;
+    g.add(beam);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.07, 0.38), glow);
+    trim.position.y = 3.9;
+    g.add(trim);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.2, 1.6), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = 2.6;
+    hit.userData.gateway = gate;
+    hit.layers.set(2);
+    g.add(hit);
+    gate.hit = hit;
+    g.position.copy(gate.position);
+    g.rotation.y = Math.atan2(gate.dir.x, gate.dir.z);
+    gate.object = g;
+    scene.add(g);
+  }
+
   function create(scene, renderer, camera, opts) {
     const coarse = !!opts.coarse;
     const DT = window.DeepTime;
@@ -717,6 +892,51 @@ let ArchipelagoWorld;
       isl.cz = SLOTS[i].z * scale;
     });
 
+    // Plan the inter-era bridges first so each island knows where its trail meets a gateway.
+    const bridgePlans = [];
+    const gateways = [];
+    const BRIDGE_HALF = 1.8;
+    for (let i = 0; i < islands.length - 1; i++) {
+      const a = islands[i];
+      const b = islands[i + 1];
+      const dir = new THREE.Vector3(b.cx - a.cx, 0, b.cz - a.cz);
+      const len = dir.length() || 1;
+      dir.multiplyScalar(1 / len);
+      const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(Math.min(6, len * 0.03));
+      const start = new THREE.Vector3(a.cx, SURFACE, a.cz).add(dir.clone().multiplyScalar(a.walk - 5));
+      const end = new THREE.Vector3(b.cx, SURFACE, b.cz).add(dir.clone().multiplyScalar(-(b.walk - 5)));
+      const arch = THREE.MathUtils.clamp(len * 0.1, 3.5, 5.5);
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y = SURFACE + arch;
+      mid.add(side);
+      const c1 = start.clone().lerp(mid, 0.5);
+      c1.y = SURFACE + arch * 0.62;
+      const c2 = end.clone().lerp(mid, 0.5);
+      c2.y = c1.y;
+      const curve = new THREE.CatmullRomCurve3([start, c1, mid, c2, end]);
+      const samples = curve.getSpacedPoints(72);
+      const plan = { from: a, to: b, samples, curve, arch };
+      bridgePlans.push(plan);
+      const gateA = { island: a, other: b, bridge: plan, forward: true,
+        position: new THREE.Vector3(a.cx, SURFACE, a.cz).add(dir.clone().multiplyScalar(a.walk - 4.2)), dir: dir.clone() };
+      const gateB = { island: b, other: a, bridge: plan, forward: false,
+        position: new THREE.Vector3(b.cx, SURFACE, b.cz).add(dir.clone().multiplyScalar(-(b.walk - 4.2))), dir: dir.clone().negate() };
+      plan.gateA = gateA;
+      plan.gateB = gateB;
+      gateways.push(gateA, gateB);
+    }
+    for (const isl of islands) {
+      const inGate = gateways.find((g) => g.island === isl && !g.forward) || null;
+      const outGate = gateways.find((g) => g.island === isl && g.forward) || null;
+      const route = [];
+      if (inGate) route.push({ x: inGate.position.x - isl.cx, z: inGate.position.z - isl.cz });
+      for (const p of isl.local) route.push({ x: p.x, z: p.z });
+      if (outGate) route.push({ x: outGate.position.x - isl.cx, z: outGate.position.z - isl.cz });
+      isl.local.route = route;
+      isl.inGate = inGate;
+      isl.outGate = outGate;
+    }
+
     const rockMat = rockMaterial();
     const sandMat = createSandMaterial();
     const stops = [];
@@ -731,7 +951,6 @@ let ArchipelagoWorld;
       const top = makeTerrain(isl.rockR, topSpec[0], eraIndex * 2.1 + 0.6, isl.name);
       top.userData.island = isl;
       group.add(top);
-      hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
       if (isl.name !== "Cosmos") {
         const beach = new THREE.Mesh(new THREE.RingGeometry(isl.rockR * 0.9, isl.rockR * 1.06, 40), sandMat);
         beach.rotation.x = -Math.PI / 2;
@@ -754,36 +973,48 @@ let ArchipelagoWorld;
         stops.push(stop);
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
-      addRibbon(scene, worldPts, isl.color, isl.color, 0.1, flowMats, 0.72);
+      hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
+      buildTrail(isl, group);
       isl.group = group;
       isl.mesh = rock;
       scene.add(group);
     });
 
-    const bridges = [];
-    for (let i = 0; i < islands.length - 1; i++) {
-      const a = islands[i];
-      const b = islands[i + 1];
-      const dir = new THREE.Vector3(b.cx - a.cx, 0, b.cz - a.cz);
-      const len = dir.length() || 1;
-      dir.multiplyScalar(1 / len);
-      const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(Math.min(18, len * 0.08));
-      const start = new THREE.Vector3(a.cx, SURFACE, a.cz).add(dir.clone().multiplyScalar(a.walk - 2));
-      const end = new THREE.Vector3(b.cx, SURFACE, b.cz).add(dir.clone().multiplyScalar(-(b.walk - 2)));
-      const arch = Math.min(16, 7 + len * 0.07);
-      const mid = start.clone().lerp(end, 0.5);
-      mid.y = SURFACE + arch;
-      mid.add(side);
-      const c1 = start.clone().lerp(mid, 0.5);
-      c1.y = SURFACE + arch * 0.62;
-      const c2 = end.clone().lerp(mid, 0.5);
-      c2.y = c1.y;
-      const curve = new THREE.CatmullRomCurve3([start, c1, mid, c2, end]);
-      const samples = curve.getPoints(48);
-      bridges.push({ from: a, to: b, samples, curve });
-      const glowPts = samples.map((p) => p.clone().setY(p.y + 0.2));
-      addRibbon(scene, glowPts, a.color, b.color, 0.55, flowMats, 0.35);
-      addRibbon(scene, glowPts, a.color, b.color, 0.18, flowMats, 0.35);
+    const bridges = bridgePlans;
+    const deckTex = plankTexture();
+    for (const plan of bridgePlans) {
+      const curve = plan.curve;
+      const len = curve.getLength();
+      const tex = deckTex.clone();
+      tex.needsUpdate = true;
+      tex.repeat.set(1, Math.max(1, len / 4.4));
+      const deckMesh = new THREE.Mesh(stripGeometry(curve, BRIDGE_HALF * 2, 0, 0.02, 0.23, 96), new THREE.MeshLambertMaterial({ map: tex, color: 0xd8c3a0, side: THREE.DoubleSide }));
+      deckMesh.name = "bridge-deck";
+      scene.add(deckMesh);
+      const under = new THREE.Mesh(stripGeometry(curve, BRIDGE_HALF * 2 + 0.3, -0.55, -0.0, 0.23, 48), new THREE.MeshLambertMaterial({ color: 0x4a3a2c, side: THREE.DoubleSide }));
+      scene.add(under);
+      const railMat = new THREE.MeshBasicMaterial({ color: 0xffd79a });
+      const postMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2e, emissive: 0x2a1a0c, emissiveIntensity: 0.3 });
+      for (const off of [-BRIDGE_HALF - 0.08, BRIDGE_HALF + 0.08]) {
+        scene.add(new THREE.Mesh(stripGeometry(curve, 0.12, 0.92, 1.04, 0.1, 96, off), railMat));
+      }
+      const posts = Math.max(3, Math.round(len / 5));
+      const frames = sideFrames(curve, posts);
+      for (let k = 0; k <= posts; k++) {
+        for (const sgn of [-1, 1]) {
+          const p = frames.pts[k];
+          const sd = frames.sides[k];
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.25, 6), postMat);
+          post.position.set(p.x + sd.x * sgn * (BRIDGE_HALF + 0.08), p.y + 0.62, p.z + sd.z * sgn * (BRIDGE_HALF + 0.08));
+          scene.add(post);
+          if (k % 2 === 0) {
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a6 }));
+            lamp.position.set(post.position.x, p.y + 1.38, post.position.z);
+            scene.add(lamp);
+          }
+        }
+      }
+      for (const gate of [plan.gateA, plan.gateB]) buildGateway(gate, scene);
     }
 
     const ocean = createOcean(renderer, islands, coarse);
@@ -871,7 +1102,7 @@ let ArchipelagoWorld;
       }
     }
 
-    const halfWidth = 2.9;
+    const halfWidth = BRIDGE_HALF - 0.15;
     function closestOnPolyline(x, z, samples) {
       let best = null;
       for (let i = 0; i < samples.length - 1; i++) {
@@ -913,13 +1144,20 @@ let ArchipelagoWorld;
       }
       return best;
     }
-    function bridgeAt(x, z) {
+    function bridgeHit(x, z, extra) {
       let best = null;
       for (const bridge of bridges) {
         const c = closestOnPolyline(x, z, bridge.samples);
-        if (!best || c.d2 < best.d2) best = c;
+        if (!best || c.d2 < best.d2) best = { d2: c.d2, x: c.x, z: c.z, y: c.y, bridge };
       }
-      if (!best || best.d2 > (halfWidth + 0.8) * (halfWidth + 0.8)) return null;
+      if (!best) return null;
+      const reach = halfWidth + extra;
+      if (best.d2 > reach * reach) return null;
+      return best;
+    }
+    function bridgeAt(x, z) {
+      const best = bridgeHit(x, z, 0.8);
+      if (!best) return null;
       const d = Math.sqrt(best.d2);
       if (d > halfWidth) {
         const k = halfWidth / d;
@@ -927,17 +1165,33 @@ let ArchipelagoWorld;
       }
       return { x, y: best.y, z };
     }
+    // Walkable area = island discs plus a corridor along each bridge deck that overlaps both rims,
+    // so stepping from an island onto a bridge never snags on the rim.
     function constrain(desired) {
       const onIsland = islandAt(desired.x, desired.z);
+      const hit = bridgeHit(desired.x, desired.z, 0.9);
+      if (hit) {
+        const d = Math.sqrt(hit.d2);
+        let x = desired.x;
+        let z = desired.z;
+        if (d > halfWidth) {
+          const k = halfWidth / d;
+          x = hit.x + (desired.x - hit.x) * k;
+          z = hit.z + (desired.z - hit.z) * k;
+        }
+        const inside = islandAt(x, z);
+        if (!onIsland || !inside || d <= halfWidth) {
+          return { x, y: Math.max(SURFACE, hit.y), z, bridge: !inside, island: inside || undefined, center: { x: hit.x, z: hit.z } };
+        }
+        return { x: desired.x, y: SURFACE, z: desired.z, island: onIsland };
+      }
       if (onIsland) return { x: desired.x, y: SURFACE, z: desired.z, island: onIsland };
-      const onBridge = bridgeAt(desired.x, desired.z);
-      if (onBridge) return { x: onBridge.x, y: onBridge.y, z: onBridge.z, bridge: true };
       const home = nearestIsland(desired.x, desired.z);
       const dx = desired.x - home.cx;
       const dz = desired.z - home.cz;
-      const d = Math.hypot(dx, dz) || 1;
+      const dd = Math.hypot(dx, dz) || 1;
       const r = home.walk;
-      return { x: home.cx + (dx / d) * r, y: SURFACE, z: home.cz + (dz / d) * r, island: home };
+      return { x: home.cx + (dx / dd) * r, y: SURFACE, z: home.cz + (dz / dd) * r, island: home };
     }
 
     const box = new THREE.Box3();
@@ -1045,6 +1299,16 @@ let ArchipelagoWorld;
       islands,
       stops,
       bridges,
+      gateways,
+      bridgeHalf: BRIDGE_HALF,
+      closestOnBridge(x, z) {
+        let best = null;
+        for (const bridge of bridges) {
+          const c = closestOnPolyline(x, z, bridge.samples);
+          if (!best || c.d2 < best.d2) best = { ...c, bridge };
+        }
+        return best;
+      },
       traveler,
       ocean,
       overviewCenter,
