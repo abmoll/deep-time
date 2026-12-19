@@ -251,7 +251,14 @@ let ArchipelagoWorld;
     geo.computeVertexNormals();
     const tuv = geo.attributes.uv;
     if (tuv) {
-      for (let i = 0; i < pos.count; i++) tuv.setXY(i, pos.getX(i) / 5.5, pos.getZ(i) / 5.5);
+      if (era === "Life") {
+        // Organic-ground prototype: planar 0..1 UVs across the whole Life disc so one
+        // unique, non-repeating forest-floor map covers the island with zero tiling.
+        const Rt = radius * 0.78;
+        for (let i = 0; i < pos.count; i++) tuv.setXY(i, pos.getX(i) / (2 * Rt) + 0.5, pos.getZ(i) / (2 * Rt) + 0.5);
+      } else {
+        for (let i = 0; i < pos.count; i++) tuv.setXY(i, pos.getX(i) / 5.5, pos.getZ(i) / 5.5);
+      }
       tuv.needsUpdate = true;
     }
     return new THREE.Mesh(geo, createTerrainMaterial(era, hex));
@@ -466,7 +473,8 @@ let ArchipelagoWorld;
       group.userData.flame = flame;
     }
     const blades = tier === "ultra" ? 900 : tier === "phone" || tier === true ? 140 : 420;
-    if (name === "Life" || name === "Hominid Era" || name === "Early Civilizations") {
+    // Life: blocky grass-blade strips removed for the organic forest-floor ground.
+    if (name === "Hominid Era" || name === "Early Civilizations") {
       addGrass(group, local, Math.min(R * 0.62, 16), blades, name);
     }
   }

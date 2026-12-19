@@ -103,6 +103,24 @@ export function loadSurfaces(tier) {
   const lava = set("lava", 5, 5);
   const lavaEmis = load("lava_emissive.webp", S, 5, 5, NEW);
   const dry = set("dry", 7, 7);
+  // Life only: unique non-repeating forest-floor map, clamped and mapped once (0..1 UVs).
+  const once = (file, cs) => {
+    const task = loader.loadAsync(new URL(file, NEW).href).then((tex) => {
+      tex.colorSpace = cs;
+      tex.anisotropy = 4;
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(1, 1);
+      return tex;
+    });
+    jobs.push(task);
+    task.catch(() => {});
+    return task;
+  };
+  const lifeGround = {
+    diff: once("life_ground_diff.webp", S),
+    nor: wantNormal ? once("life_ground_nor.webp", L) : null,
+    rough: once("life_ground_rough.webp", L),
+  };
   const planks = set("planks", 1, 1);
   const sky = loader.loadAsync(new URL("sky_env.webp", NEW).href).then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -196,8 +214,17 @@ export function loadSurfaces(tier) {
         const done = await apply(mat, dry, { normal: 1.0, color: 0xf0dcc0, env: 0.4 });
         if (!done) mat.map = await ok(grass.diff);
         mat.emissiveIntensity = 0.03;
+      } else if (era === "Life") {
+        // Life: unique organic forest-floor ground (prototype), photo colors untouched.
+        const done = await apply(mat, lifeGround, { normal: 0.85, color: 0xffffff, env: 0.35 });
+        if (!done) mat.map = await ok(grass.diff);
+        mat.vertexColors = false;
+        mat.metalness = 0.0;
+        mat.roughness = 0.94;
+        mat.normalScale = new THREE.Vector2(0.85, 0.85);
+        mat.emissiveIntensity = 0.0;
       } else {
-        // Life & Early Civilizations: lush leafy grass.
+        // Early Civilizations: lush leafy grass.
         const done = await apply(mat, grass, { normal: 0.9, color: era === "Life" ? 0xe6f2dc : 0xf0f4dc, env: 0.35 });
         if (!done) mat.map = await ok(grass.diff);
         mat.emissiveIntensity = 0.02;
