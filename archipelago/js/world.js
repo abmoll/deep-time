@@ -2,7 +2,8 @@
 import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { ArchipelagoMarkers } from "./markers.js";
-import { createRockMaterial, createTerrainMaterial, createSandMaterial, rememberMoon, loadSurfaces } from "./materials.js";
+import { createRockMaterial, createTerrainMaterial, createSandMaterial, rememberMoon, rememberBridgeMaterial, rememberWater, loadSurfaces } from "./materials.js";
+import { buildNature } from "./nature.js";
 let ArchipelagoWorld;
 (function () {
   const SURFACE = 11.2;
@@ -103,6 +104,18 @@ let ArchipelagoWorld;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
+    // Cylindrical UVs in world units (about 7 units per tile) for the mossy cliff texture.
+    const uv = geo.attributes.uv;
+    if (uv) {
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const a = (Math.atan2(z, x) + Math.PI) / (Math.PI * 2);
+        uv.setXY(i, a * (Math.PI * 2 * radius) / 7, (y + 16) / 7);
+      }
+      uv.needsUpdate = true;
+    }
     return geo;
   }
 
@@ -248,6 +261,11 @@ let ArchipelagoWorld;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
+    const tuv = geo.attributes.uv;
+    if (tuv) {
+      for (let i = 0; i < pos.count; i++) tuv.setXY(i, pos.getX(i) / 5.5, pos.getZ(i) / 5.5);
+      tuv.needsUpdate = true;
+    }
     return new THREE.Mesh(geo, createTerrainMaterial(era, hex));
   }
   const grassMats = [];
@@ -298,6 +316,7 @@ let ArchipelagoWorld;
     group.add(mesh);
     grassMats.push(mat);
   }
+  const natureSpots = {};
   function hero(isl, group, tier) {
     const coarse = tier === "phone" || tier === true;
     const name = isl.name;
@@ -311,21 +330,14 @@ let ArchipelagoWorld;
       group.add(mesh);
       return mesh;
     };
-    const treeMat = new THREE.MeshLambertMaterial({ color: 0x2f8a3a, emissive: 0x123818, emissiveIntensity: 0.25 });
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a3a24 });
+    // Toy ball-on-stick trees and cone ferns are replaced by real foliage (see nature.js).
+    const spots = (natureSpots[name] = natureSpots[name] || { trees: [], ferns: [], group, isl });
     function tree(x, z, s) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.14 * s, 1.5 * s, 6), trunkMat);
-      trunk.position.set(x, SURFACE + 0.75 * s, z);
-      const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.7 * s, 10, 8), treeMat);
-      canopy.position.set(x, SURFACE + 1.7 * s, z);
-      canopy.scale.y = 0.55;
-      add(trunk);
-      add(canopy);
+      spots.trees.push({ x, z, s });
     }
     function fern(x, z, s) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.38 * s, 1.15 * s, 6), treeMat);
-      f.position.set(x, SURFACE + 0.55 * s, z);
-      add(f);
+      spots.ferns.push({ x, z, s });
     }
     if (name === "Cosmos") {
       const count = coarse ? 520 : 980;
@@ -497,6 +509,10 @@ let ArchipelagoWorld;
         uIslands: { value: islandUniforms },
         uHaze: { value: new THREE.Color(0x03050b) },
         uWarm: { value: 0 },
+        uWaterNor: { value: null },
+        uHasNor: { value: 0 },
+        uEnv: { value: null },
+        uHasEnv: { value: 0 },
       },
       vertexShader: `
         uniform float uTime;
@@ -544,6 +560,11 @@ let ArchipelagoWorld;
         uniform float uDay;
         uniform vec3 uHaze;
         uniform float uWarm;
+        uniform sampler2D uWaterNor;
+        uniform float uHasNor;
+        uniform sampler2D uEnv;
+        uniform float uHasEnv;
+        uniform float uTime;
         uniform float uFogNear;
         uniform float uFogFar;
         uniform vec3 uIslands[6];
@@ -560,9 +581,32 @@ let ArchipelagoWorld;
           vec3 midc = mix(vec3(0.03, 0.2, 0.28), vec3(0.22, 0.55, 0.56), uDay);
           deep = mix(deep, vec3(0.04, 0.14, 0.32), uWarm);
           midc = mix(midc, vec3(0.24, 0.455, 0.70), uWarm);
+          // Real ripple detail: two scrolling samples of a tileable water normal map.
+          if (uHasNor > 0.5) {
+            vec2 wuv1 = vWorld.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007);
+            vec2 wuv2 = vWorld.xz * 0.11 + vec2(-uTime * 0.009, uTime * 0.014);
+            vec3 n1 = texture2D(uWaterNor, wuv1).xyz * 2.0 - 1.0;
+            vec3 n2 = texture2D(uWaterNor, wuv2).xyz * 2.0 - 1.0;
+            float fade = 1.0 - smoothstep(60.0, 320.0, distance(vWorld.xz, uCam.xz));
+            N = normalize(N + vec3(n1.x + n2.x * 0.6, 0.0, n1.y + n2.y * 0.6) * 0.55 * fade);
+            ndv = max(dot(N, V), 0.0);
+            fres = pow(1.0 - ndv, 3.4);
+          }
+          // Deep alpine-lake blue, turquoise only in the glancing shallows.
+          deep = mix(deep, vec3(0.012, 0.085, 0.2), uDay * 0.9);
+          midc = mix(midc, vec3(0.08, 0.34, 0.46), uDay * 0.8);
           vec3 col = mix(deep, midc, fres);
+          // Sky reflection from the HDRI environment (equirectangular).
+          if (uHasEnv > 0.5) {
+            vec3 Rv = reflect(-V, N);
+            Rv.y = abs(Rv.y) * 0.9 + 0.04;
+            vec2 euv = vec2(atan(Rv.z, Rv.x) / 6.2831853 + 0.5, asin(clamp(Rv.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+            vec3 skyR = texture2D(uEnv, euv).rgb;
+            skyR = skyR * skyR * 0.9 + skyR * 0.1;
+            col = mix(col, skyR, (0.12 + fres * 0.5) * (0.35 + 0.65 * uDay));
+          }
           vec3 R = reflect(-uSun, N);
-          float spec = pow(max(dot(R, V), 0.0), 28.0);
+          float spec = pow(max(dot(R, V), 0.0), 90.0) * 1.4 + pow(max(dot(R, V), 0.0), 18.0) * 0.08;
           col += spec * mix(vec3(0.7, 0.82, 1.0), vec3(1.0, 0.72, 0.42), uWarm);
           vec2 uv = vReflect.xy / max(vReflect.w, 0.0001);
           uv += N.xz * 0.035;
@@ -681,6 +725,16 @@ let ArchipelagoWorld;
       mesh.visible = true;
     }
 
+    rememberWater({
+      setNormalMap(tex) {
+        mat.uniforms.uWaterNor.value = tex;
+        mat.uniforms.uHasNor.value = 1;
+      },
+      setEnv(tex) {
+        mat.uniforms.uEnv.value = tex;
+        mat.uniforms.uHasEnv.value = 1;
+      },
+    });
     return {
       mesh,
       renderReflection,
@@ -817,6 +871,74 @@ let ArchipelagoWorld;
     g.rotation.y = Math.atan2(gate.dir.x, gate.dir.z);
     gate.object = g;
     scene.add(g);
+  }
+
+  /* Distant misty mountain range ringing the horizon: three layered ridgelines with
+     rock/snow vertex shading, fading into atmospheric haze toward the horizon. */
+  function ridgeNoise(a, seed) {
+    return (
+      0.5 * Math.sin(a * 3 + seed) +
+      0.28 * Math.sin(a * 7 + seed * 2.1) +
+      0.16 * Math.sin(a * 13 + seed * 0.7) +
+      0.09 * Math.sin(a * 29 + seed * 1.3) +
+      0.05 * Math.sin(a * 61 + seed * 3.3) +
+      0.025 * Math.sin(a * 127 + seed * 0.4)
+    );
+  }
+  function addMountainRing(scene, center, scale, coarse) {
+    const group = new THREE.Group();
+    group.name = "mountain-ring";
+    const seg = coarse ? 360 : 720;
+    const layers = [
+      { radius: 1180, base: 230, amp: 150, seed: 1.7, rock: new THREE.Color("#4d6280"), snow: new THREE.Color("#eef3fa"), haze: 0.5 },
+      { radius: 960, base: 160, amp: 115, seed: 4.2, rock: new THREE.Color("#3d5268"), snow: new THREE.Color("#dfe8f2"), haze: 0.32 },
+      { radius: 780, base: 100, amp: 80, seed: 8.9, rock: new THREE.Color("#33485a"), snow: new THREE.Color("#c9d8e4"), haze: 0.16 },
+    ];
+    for (const L of layers) {
+      const rows = 6;
+      const pos = [];
+      const col = [];
+      const idx = [];
+      const hazeCol = new THREE.Color("#a9c8ea");
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        const n = ridgeNoise(a, L.seed);
+        const peak = Math.pow(Math.max(0, n + 0.55) / 1.5, 1.25);
+        const h = L.base * 0.22 + peak * L.amp * 1.35;
+        for (let r = 0; r <= rows; r++) {
+          const t = r / rows;
+          const y = -14 + (h + 14) * t;
+          const rad = L.radius + (1 - t) * 30;
+          pos.push(center.x + Math.cos(a) * rad, y, center.z + Math.sin(a) * rad);
+          const snowLine = 0.62 + 0.12 * Math.sin(a * 9 + L.seed);
+          const c = L.rock.clone();
+          const ridgeShade = 0.85 + 0.3 * Math.abs(Math.sin(a * 17 + L.seed));
+          c.multiplyScalar(ridgeShade * (0.7 + 0.3 * t));
+          if (t > snowLine) c.lerp(L.snow, Math.min(1, (t - snowLine) / 0.2));
+          // Atmospheric perspective: hazier toward the base and for farther layers.
+          c.lerp(hazeCol, Math.min(0.9, L.haze + (1 - t) * 0.3));
+          col.push(c.r, c.g, c.b);
+        }
+      }
+      for (let i = 0; i < seg; i++) {
+        for (let r = 0; r < rows; r++) {
+          const a0 = i * (rows + 1) + r;
+          const b0 = (i + 1) * (rows + 1) + r;
+          idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, depthWrite: true }));
+      mesh.frustumCulled = false;
+      mesh.userData.scenery = true;
+      mesh.renderOrder = -5;
+      group.add(mesh);
+    }
+    scene.add(group);
+    return group;
   }
 
   function create(scene, renderer, camera, opts) {
@@ -958,7 +1080,7 @@ let ArchipelagoWorld;
       const tex = deckTex.clone();
       tex.needsUpdate = true;
       tex.repeat.set(1, Math.max(1, len / 4.4));
-      const deckMesh = new THREE.Mesh(stripGeometry(curve, BRIDGE_HALF * 2, 0, 0.02, 0.23, 96), new THREE.MeshLambertMaterial({ map: tex, color: 0xd8c3a0, side: THREE.DoubleSide }));
+      const deckMesh = new THREE.Mesh(stripGeometry(curve, BRIDGE_HALF * 2, 0, 0.02, 0.23, 96), (() => { const m = new THREE.MeshStandardMaterial({ map: tex, color: 0xd8c3a0, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }); rememberBridgeMaterial(m); return m; })());
       deckMesh.name = "bridge-deck";
       scene.add(deckMesh);
       const under = new THREE.Mesh(stripGeometry(curve, BRIDGE_HALF * 2 + 0.3, -0.55, -0.0, 0.23, 48), new THREE.MeshLambertMaterial({ color: 0x4a3a2c, side: THREE.DoubleSide }));
@@ -1359,7 +1481,24 @@ let ArchipelagoWorld;
       ocean.setDay(THREE.MathUtils.damp(ocean.mesh.material.uniforms.uDay.value, day, 1.6, dt || 0.016));
       renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, m.exposure, 1.6, dt || 0.016);
     }
-    loadSurfaces(opts.tier || (coarse ? "phone" : "high"));
+    const tierName = opts.tier || (coarse ? "phone" : "high");
+    buildNature({ scene, islands, natureSpots, tier: tierName, SURFACE, rand, clearSpot, inCorridor });
+    addMountainRing(scene, center, scale, coarse);
+    loadSurfaces(tierName).then((reg) => {
+      if (!reg) return;
+      if (reg.env) {
+        try {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const envRT = pmrem.fromEquirectangular(reg.env);
+          scene.environment = envRT.texture;
+          pmrem.dispose();
+        } catch (err) {
+          console.warn("Environment map unavailable", err);
+        }
+        ocean.mesh.material.uniforms.uEnv.value = reg.env;
+        ocean.mesh.material.uniforms.uHasEnv.value = 1;
+      }
+    });
 
     let reflectFailed = false;
     return {

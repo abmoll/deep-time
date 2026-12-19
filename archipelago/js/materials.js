@@ -1,13 +1,18 @@
-/* CC0 Poly Haven surfaces. Maps are assigned when the files finish loading. */
+/* CC0 Poly Haven surfaces. Realistic-foundation pass: new 1K->WebP PBR sets in ../textures/
+   (diffuse + normal + roughness), with the older ../assets/textures/ maps kept as a fallback. */
 import * as THREE from "three";
 
 const BASE = new URL("../assets/textures/", import.meta.url);
+const NEW = new URL("../textures/", import.meta.url);
 const registry = {
   rock: null,
   sand: null,
   terrains: [],
   moons: [],
+  bridges: [],
+  waters: [],
   ready: false,
+  env: null,
 };
 
 function repeat(tex, x, y) {
@@ -20,7 +25,7 @@ export function createRockMaterial() {
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.92,
-    metalness: 0.04,
+    metalness: 0.02,
     vertexColors: true,
   });
   registry.rock = mat;
@@ -56,77 +61,148 @@ export function rememberMoon(mesh) {
   registry.moons.push(mesh);
 }
 
+export function rememberBridgeMaterial(mat) {
+  registry.bridges.push(mat);
+}
+
+export function rememberWater(ocean) {
+  registry.waters.push(ocean);
+}
+
+export function surfaceRegistry() {
+  return registry;
+}
+
 export function loadSurfaces(tier) {
   const loader = new THREE.TextureLoader();
   const anisotropy = tier === "ultra" ? 8 : tier === "high" ? 4 : 2;
   const wantNormal = tier !== "phone";
   const jobs = [];
-  function load(file, colorSpace, rx, ry) {
-    const url = new URL(file, BASE).href;
+  function load(file, colorSpace, rx, ry, base) {
+    const url = new URL(file, base || BASE).href;
     const task = loader.loadAsync(url).then((tex) => {
       tex.colorSpace = colorSpace;
       tex.anisotropy = anisotropy;
       return repeat(tex, rx, ry);
     });
     jobs.push(task);
+    task.catch(() => {});
     return task;
   }
-  const rockDiff = load("rock_diff.webp", THREE.SRGBColorSpace, 3.5, 2.2);
-  const grassDiff = load("grass_diff.webp", THREE.SRGBColorSpace, 8, 8);
-  const sandDiff = load("sand_diff.webp", THREE.SRGBColorSpace, 6, 6);
-  const earthDiff = load("earth_diff.webp", THREE.SRGBColorSpace, 5, 5);
-  const volcanicDiff = load("volcanic_diff.webp", THREE.SRGBColorSpace, 4, 4);
-  const moonDiff = load("moon.webp", THREE.SRGBColorSpace, 1, 1);
-  const rockNor = wantNormal ? load("rock_nor.webp", THREE.LinearSRGBColorSpace, 3.5, 2.2) : null;
-  const grassNor = wantNormal ? load("grass_nor.webp", THREE.LinearSRGBColorSpace, 8, 8) : null;
-  const sandNor = wantNormal ? load("sand_nor.webp", THREE.LinearSRGBColorSpace, 6, 6) : null;
-  const earthNor = wantNormal ? load("earth_nor.webp", THREE.LinearSRGBColorSpace, 5, 5) : null;
-  return Promise.all(jobs).then(async () => {
+  const S = THREE.SRGBColorSpace;
+  const L = THREE.LinearSRGBColorSpace;
+  // New PBR sets (each map gets its own repeat so tiling matches across maps).
+  const set = (name, rx, ry) => ({
+    diff: load(name + "_diff.webp", S, rx, ry, NEW),
+    nor: wantNormal ? load(name + "_nor.webp", L, rx, ry, NEW) : null,
+    rough: load(name + "_rough.webp", L, rx, ry, NEW),
+  });
+  const grass = set("grass", 9, 9);
+  const cliff = set("cliff", 5, 3);
+  const basalt = set("basalt", 6, 6);
+  const dry = set("dry", 7, 7);
+  const planks = set("planks", 1, 1);
+  const sky = loader.loadAsync(new URL("sky_env.webp", NEW).href).then((tex) => {
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = S;
+    return tex;
+  });
+  sky.catch(() => {});
+  jobs.push(sky);
+  const waterNor = wantNormal || true ? load("water_nor.webp", L, 1, 1, NEW) : null;
+
+  // Legacy fallbacks.
+  const oldRockDiff = load("rock_diff.webp", S, 3.5, 2.2);
+  const sandDiff = load("sand_diff.webp", S, 6, 6);
+  const earthDiff = load("earth_diff.webp", S, 5, 5);
+  const volcanicDiff = load("volcanic_diff.webp", S, 4, 4);
+  const moonDiff = load("moon.webp", S, 1, 1);
+  const sandNor = wantNormal ? load("sand_nor.webp", L, 6, 6) : null;
+  const earthNor = wantNormal ? load("earth_nor.webp", L, 5, 5) : null;
+
+  const ok = (p) => (p ? p.catch(() => null) : Promise.resolve(null));
+
+  return Promise.all(jobs.map(ok)).then(async () => {
+    const apply = async (mat, s, opts = {}) => {
+      const d = await ok(s.diff);
+      if (!d) return false;
+      mat.map = d;
+      const n = await ok(s.nor);
+      if (n) {
+        mat.normalMap = n;
+        mat.normalScale = new THREE.Vector2(opts.normal ?? 1, opts.normal ?? 1);
+      }
+      const r = await ok(s.rough);
+      if (r) {
+        mat.roughnessMap = r;
+        mat.roughness = 1;
+      }
+      if (opts.color) mat.color = new THREE.Color(opts.color);
+      mat.envMapIntensity = opts.env ?? 0.55;
+      mat.needsUpdate = true;
+      return true;
+    };
+
     const rock = registry.rock;
     if (rock) {
-      rock.map = await rockDiff;
-      if (rockNor) rock.normalMap = await rockNor;
+      // Cliff sides: mossy cliff rock with real grain.
+      const done = await apply(rock, cliff, { normal: 1.1, env: 0.45 });
+      if (!done) rock.map = await ok(oldRockDiff);
       rock.needsUpdate = true;
     }
     if (registry.sand) {
-      registry.sand.map = await sandDiff;
-      if (sandNor) registry.sand.normalMap = await sandNor;
+      registry.sand.map = await ok(sandDiff);
+      if (sandNor) registry.sand.normalMap = await ok(sandNor);
+      registry.sand.envMapIntensity = 0.4;
       registry.sand.needsUpdate = true;
     }
-    const grass = await grassDiff;
-    const earth = await earthDiff;
-    const volcanic = await volcanicDiff;
-    const gNor = grassNor ? await grassNor : null;
-    const eNor = earthNor ? await earthNor : null;
     for (const mat of registry.terrains) {
       const era = mat.userData.era;
       if (era === "Earth") {
-        mat.map = earth;
-        if (eNor) mat.normalMap = eNor;
+        // Dark volcanic basalt tinted warm by the era's lava glow.
+        const done = await apply(mat, basalt, { normal: 1.2, color: 0xd8a088, env: 0.4 });
+        if (!done) {
+          mat.map = await ok(earthDiff);
+          if (earthNor) mat.normalMap = await ok(earthNor);
+        }
         mat.emissive = new THREE.Color("#ff5a22");
-        mat.emissiveIntensity = 0.28;
-        mat.roughness = 0.78;
+        mat.emissiveIntensity = 0.2;
       } else if (era === "Cosmos") {
-        mat.map = null;
-        mat.color = new THREE.Color("#241848");
+        await apply(mat, basalt, { normal: 1.0, color: 0x6a62b8, env: 0.9 });
         mat.emissive = new THREE.Color("#6a5cff");
-        mat.emissiveIntensity = 0.7;
-        mat.roughness = 0.22;
-        mat.metalness = 0.72;
+        mat.emissiveIntensity = 0.35;
+        mat.metalness = 0.35;
       } else if (era === "Modern") {
-        mat.map = volcanic;
-        mat.color = new THREE.Color("#9aa0b0");
-        mat.roughness = 0.7;
-        mat.emissiveIntensity = 0.05;
+        const done = await apply(mat, basalt, { normal: 0.9, color: 0xa8aeba, env: 0.6 });
+        if (!done) mat.map = await ok(volcanicDiff);
+        mat.emissiveIntensity = 0.03;
+        mat.metalness = 0.08;
+      } else if (era === "Hominid Era") {
+        // Warm dry sandy earth.
+        const done = await apply(mat, dry, { normal: 1.0, color: 0xf0dcc0, env: 0.4 });
+        if (!done) mat.map = await ok(grass.diff);
+        mat.emissiveIntensity = 0.03;
       } else {
-        mat.map = grass;
-        if (gNor) mat.normalMap = gNor;
-        mat.emissiveIntensity = era === "Hominid Era" ? 0.06 : 0.04;
+        // Life & Early Civilizations: lush leafy grass.
+        const done = await apply(mat, grass, { normal: 0.9, color: era === "Life" ? 0xe6f2dc : 0xf0f4dc, env: 0.35 });
+        if (!done) mat.map = await ok(grass.diff);
+        mat.emissiveIntensity = 0.02;
       }
       mat.needsUpdate = true;
     }
-    const moonTex = await moonDiff;
+    for (const mat of registry.bridges) {
+      await apply(mat, planks, { normal: 0.8, color: 0xd9cfc2, env: 0.45 });
+    }
+    const wn = await ok(waterNor);
+    if (wn) {
+      wn.wrapS = wn.wrapT = THREE.RepeatWrapping;
+      for (const ocean of registry.waters) ocean.setNormalMap(wn);
+    }
+    const envTex = await ok(sky);
+    if (envTex) registry.env = envTex;
+    const moonTex = await ok(moonDiff);
     for (const moon of registry.moons) {
+      if (!moonTex) break;
       moon.material = new THREE.MeshStandardMaterial({
         map: moonTex,
         roughness: 0.92,
