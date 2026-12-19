@@ -861,110 +861,41 @@ let ArchipelagoWorld;
     scene.add(g);
   }
 
-  /* Distant alpine mountain range ringing the horizon: three layered ridgelines built
-     from multi-octave ridged noise, with faceted rock/snow vertex shading. */
-  function hash1(x, seed) {
-    const s = Math.sin(x * 127.1 + seed * 311.7) * 43758.5453;
-    return s - Math.floor(s);
-  }
-  function vnoise(x, seed) {
-    const i = Math.floor(x);
-    const f = x - i;
-    const u = f * f * (3 - 2 * f);
-    return hash1(i, seed) * (1 - u) + hash1(i + 1, seed) * u;
-  }
-  // Ridged multifractal around the ring (a in radians); 0..1 with sharp crests.
-  function ridged(a, seed, octaves) {
-    let sum = 0;
-    let amp = 0.5;
-    let freq = 1;
-    let norm = 0;
-    for (let o = 0; o < octaves; o++) {
-      const n = vnoise((a / (Math.PI * 2)) * 6 * freq + o * 17.3, seed + o * 5.1);
-      const ridge = 1 - Math.abs(2 * n - 1);
-      sum += ridge * ridge * amp;
-      norm += amp;
-      amp *= 0.52;
-      freq *= 2.13;
-    }
-    return sum / norm;
-  }
+  /* Distant photorealistic alpine horizon: one seamless 360 panorama strip on an
+     open cylinder, with the sky above the ridgeline transparent. */
   function addMountainRing(scene, center, scale, coarse) {
     const group = new THREE.Group();
     group.name = "mountain-ring";
-    const seg = coarse ? 540 : 1080;
-    const layers = [
-      { radius: 1180, base: 60, amp: 250, seed: 1.7, freq: 1.0, haze: 0.14, snow: 0.34 },
-      { radius: 960, base: 40, amp: 200, seed: 4.2, freq: 1.25, haze: 0.08, snow: 0.36 },
-      { radius: 780, base: 24, amp: 150, seed: 8.9, freq: 1.5, haze: 0.03, snow: 0.38 },
-    ];
-    const rockDark = new THREE.Color("#38485c");
-    const rockLight = new THREE.Color("#526478");
-    const snowCol = new THREE.Color("#eef4fb");
-    const footCol = new THREE.Color("#2c3d4f");
-    const hazeCol = new THREE.Color("#a9c8ea");
-    const rows = coarse ? 7 : 10;
-    for (const L of layers) {
-      const pos = [];
-      const col = [];
-      const idx = [];
-      for (let i = 0; i <= seg; i++) {
-        const a = (i / seg) * Math.PI * 2;
-        const ridge = ridged(a * L.freq, L.seed, 6);
-        const mass = 0.55 + 0.45 * ridged(a * 0.35, L.seed + 40, 2);
-        const h = L.base + Math.pow(ridge, 1.35) * mass * L.amp;
-        for (let r = 0; r <= rows; r++) {
-          const t = r / rows;
-          const y = -14 + (h + 14) * t;
-          // Slope inward toward the crest so the faces catch light like real peaks.
-          const rad = L.radius + (1 - t) * 14;
-          pos.push(center.x + Math.cos(a) * rad, y, center.z + Math.sin(a) * rad);
-        }
-      }
-      for (let i = 0; i < seg; i++) {
-        for (let r = 0; r < rows; r++) {
-          const a0 = i * (rows + 1) + r;
-          const b0 = (i + 1) * (rows + 1) + r;
-          idx.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0);
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      // Non-indexed copy gives crisp flat facets.
-      const flat = geo.toNonIndexed();
-      flat.computeVertexNormals();
-      const fp = flat.attributes.position;
-      const fn = flat.attributes.normal;
-      const light = new THREE.Vector3(-0.45, 0.55, 0.7).normalize();
-      const top = L.base + L.amp;
-      for (let v = 0; v < fp.count; v++) {
-        const nx = fn.getX(v);
-        const ny = fn.getY(v);
-        const nz = fn.getZ(v);
-        const y = fp.getY(v);
-        const alt = Math.max(0, Math.min(1, (y + 14) / (top + 14)));
-        const steep = 1 - Math.max(0, ny);
-        const lam = Math.max(0, nx * light.x + ny * light.y + nz * light.z);
-        const facet = 0.62 + 0.55 * lam;
-        const c = rockDark.clone().lerp(rockLight, Math.min(1, lam * 1.1));
-        // Foothills: dark alpine rock / pine.
-        c.lerp(footCol, Math.max(0, 1 - alt / 0.3) * 0.8);
-        // Snow on upper ridges and gentler upper slopes; steep faces stay bare rock.
-        const snowLine = L.snow - 0.08 * (1 - steep);
-        const snowAmt = Math.max(0, Math.min(1, (alt - snowLine) / 0.12));
-        c.lerp(snowCol, snowAmt);
-        c.multiplyScalar(facet);
-        c.lerp(hazeCol, L.haze + (1 - alt) * 0.05);
-        col.push(c.r, c.g, c.b);
-      }
-      flat.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-      const mesh = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, depthWrite: true }));
-      mesh.frustumCulled = false;
-      mesh.userData.scenery = true;
-      mesh.renderOrder = -5;
-      group.add(mesh);
-    }
+    const radius = 980;
+    const height = 260;
+    const geo = new THREE.CylinderGeometry(radius, radius, height, 96, 1, true);
+    const mat = new THREE.MeshBasicMaterial({
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    // Bottom of the cylinder sits just below the water line (y = -15).
+    mesh.position.set(center.x, -15 + height / 2, center.z);
+    mesh.frustumCulled = false;
+    mesh.userData.scenery = true;
+    mesh.renderOrder = -5;
+    group.add(mesh);
+    new THREE.TextureLoader().load("textures/alpine_horizon.webp", (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      // Keep the photo's proportions: one repeat spans (circumference / repeat) horizontally
+      // and the cylinder height vertically.
+      const aspect = tex.image && tex.image.height ? tex.image.width / tex.image.height : 2.117;
+      const circumference = 2 * Math.PI * radius;
+      tex.repeat.set(Math.max(1, Math.round(circumference / (height * aspect))), 1);
+      tex.anisotropy = 4;
+      mat.map = tex;
+      mat.needsUpdate = true;
+    });
     scene.add(group);
     return group;
   }
