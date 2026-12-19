@@ -329,6 +329,8 @@ let ArchipelagoMarkers;
     group.add(tiktaalikFins());
     group.add(tiktaalikTail());
     group.scale.setScalar(0.85);
+    // Lift the fallback figure onto the statue pedestal cap until the model swaps in.
+    group.position.y = 0.83; // lowest fin ~0.02 above group origin -> marker-local ~1.40 (x0.85 x1.65)
     group.name = "tiktaalik-fallback";
     swapInTiktaalikModel(group);
     return group;
@@ -372,9 +374,10 @@ let ArchipelagoMarkers;
       fit.scale.setScalar(k);
       // Model faces +Z; the procedural figure faces +X.
       fit.rotation.y = Math.PI / 2;
-      fit.position.y = 0.3; // rest on top of the stone pedestal
+      fit.position.y = 1.40 / (0.85 * 1.65); // lowest point on the pedestal cap top (marker-local y = 1.40)
       fit.name = "tiktaalik-model";
       group.clear();
+      group.position.y = 0;
       group.add(fit);
     }).catch((err) => {
       console.warn("Tiktaalik model did not load; keeping the procedural figure", err);
@@ -884,6 +887,41 @@ let ArchipelagoMarkers;
     return playTexture;
   }
 
+  /* Museum-style statue pedestal for Tiktaalik at First tetrapods.
+     Marker origin sits at SURFACE + 0.22; the raised sand trail is at SURFACE + 0.56,
+     so the trail top is marker-local y = +0.34. The pedestal is NOT scaled by visual (1.65),
+     and its cap top sits at marker-local y = 1.40, where Tiktaalik's lowest point rests. */
+  function makeStatuePedestal() {
+    const ped = new THREE.Group();
+    ped.name = "tiktaalik-pedestal";
+    const stone = (w, h, d, y, color) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+      m.position.y = y;
+      ped.add(m);
+      return m;
+    };
+    stone(2.8, 0.35, 2.0, 0.325, "#3d4148");  // lower base slab, y 0.15..0.50, set into the trail
+    stone(2.5, 0.12, 1.75, 0.56, "#565c66");  // stepped molding, y 0.50..0.62
+    stone(2.2, 0.66, 1.5, 0.95, "#4a505a");   // pedestal body, y 0.62..1.28
+    stone(2.45, 0.12, 1.7, 1.34, "#666d78");  // top cap slab, y 1.28..1.40
+    // Warm bronze plaque on each face of the body, centered at y = 0.95 (above the trail).
+    const bronze = new THREE.MeshStandardMaterial({ color: "#b08d4a", metalness: 0.75, roughness: 0.35 });
+    const dark = new THREE.MeshStandardMaterial({ color: "#6e5526", metalness: 0.6, roughness: 0.5 });
+    for (const [rx, ry, x, z] of [[0, 0, 0, -0.765], [0, Math.PI, 0, 0.765], [0, -Math.PI / 2, -1.115, 0], [0, Math.PI / 2, 1.115, 0]]) {
+      const side = Math.abs(x) > 0;
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(side ? 0.9 : 1.2, 0.28, 0.03), bronze);
+      plaque.position.set(x, 0.95, z);
+      plaque.rotation.y = ry;
+      ped.add(plaque);
+      const inset = new THREE.Mesh(new THREE.BoxGeometry(side ? 0.78 : 1.06, 0.15, 0.012), dark);
+      const nx = x === 0 ? 0 : Math.sign(x) * 0.02, nz = z === 0 ? 0 : Math.sign(z) * 0.02;
+      inset.position.set(x + nx, 0.95, z + nz);
+      inset.rotation.y = ry;
+      ped.add(inset);
+    }
+    return ped;
+  }
+
   function buildMarker(event, color, invention, hasVideo) {
     const group = new THREE.Group();
     group.name = "marker:" + event.n;
@@ -911,7 +949,8 @@ let ArchipelagoMarkers;
     if (event.n === "First tetrapods") visual.add(makeTiktaalik());
     else for (const p of parts) addPart(visual, p);
     visual.scale.setScalar(MONUMENT[event.n] || 1.65);
-    addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
+    if (event.n === "First tetrapods") group.add(makeStatuePedestal());
+    else addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
     group.add(visual);
 
     if (invention) {
