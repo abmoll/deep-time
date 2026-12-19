@@ -792,18 +792,6 @@ let ArchipelagoWorld;
     core.renderOrder = 1;
     edge.renderOrder = 1;
     group.add(edge, core);
-    const pebbleMat = new THREE.MeshBasicMaterial({ color: 0xffdca0 });
-    const n = Math.max(2, Math.floor(len / 2.4));
-    const frames = sideFrames(path, n);
-    for (let i = 1; i < n; i++) {
-      for (const sgn of [-1, 1]) {
-        const p = frames.pts[i];
-        const sd = frames.sides[i];
-        const peb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), pebbleMat);
-        peb.position.set(p.x + sd.x * sgn * 1.55, p.y + 0.08, p.z + sd.z * sgn * 1.55);
-        group.add(peb);
-      }
-    }
     const chevMat = new THREE.MeshBasicMaterial({ color: 0xfff1cf, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
     const nc = Math.max(1, Math.floor(len / 6));
     for (let i = 0; i < nc; i++) {
