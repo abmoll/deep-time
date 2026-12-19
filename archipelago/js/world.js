@@ -558,8 +558,8 @@ let ArchipelagoWorld;
           float fres = pow(1.0 - ndv, 3.4);
           vec3 deep = mix(vec3(0.015, 0.055, 0.11), vec3(0.02, 0.15, 0.2), uDay);
           vec3 midc = mix(vec3(0.03, 0.2, 0.28), vec3(0.22, 0.55, 0.56), uDay);
-          deep = mix(deep, vec3(0.10, 0.07, 0.14), uWarm);
-          midc = mix(midc, vec3(0.62, 0.36, 0.30), uWarm);
+          deep = mix(deep, vec3(0.04, 0.14, 0.32), uWarm);
+          midc = mix(midc, vec3(0.24, 0.455, 0.70), uWarm);
           vec3 col = mix(deep, midc, fres);
           vec3 R = reflect(-uSun, N);
           float spec = pow(max(dot(R, V), 0.0), 28.0);
@@ -591,7 +591,7 @@ let ArchipelagoWorld;
     });
     let reach = 120;
     for (const isl of islands) reach = Math.max(reach, Math.hypot(isl.cx, isl.cz) + isl.rockR);
-    mat.uniforms.uFogNear.value = reach * 0.85;
+    mat.uniforms.uFogNear.value = reach * 0.3;
     mat.uniforms.uFogFar.value = reach * 1.85;
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = "ocean";
@@ -1226,7 +1226,7 @@ let ArchipelagoWorld;
     sky.visible = false;
     // Sunset dome: warm amber/peach/rose horizon rising into a dusk violet-blue zenith, with a low golden sun.
     // uCosmos fades it to deep cosmic twilight with a faint distant sunset glow on the horizon.
-    const sunsetSun = new THREE.Vector3(-0.55, 0.045, -0.83).normalize();
+    const sunsetSun = new THREE.Vector3(-0.55, 0.05, -0.83).normalize();
     const sunsetDome = new THREE.Mesh(
       new THREE.SphereGeometry(1800, 40, 24),
       new THREE.ShaderMaterial({
@@ -1236,10 +1236,10 @@ let ArchipelagoWorld;
         uniforms: {
           uSun: { value: sunsetSun },
           uCosmos: { value: 0 },
-          uHorizon: { value: new THREE.Color("#ffb36b") },
-          uPeach: { value: new THREE.Color("#f28c78") },
-          uRose: { value: new THREE.Color("#b9749a") },
-          uZenith: { value: new THREE.Color("#3a3f80") },
+          uHorizon: { value: new THREE.Color("#8fbdec") },
+          uPeach: { value: new THREE.Color("#5f93d6") },
+          uRose: { value: new THREE.Color("#27549f") },
+          uZenith: { value: new THREE.Color("#102e6b") },
         },
         vertexShader: [
           "varying vec3 vDir;",
@@ -1260,19 +1260,20 @@ let ArchipelagoWorld;
           "  vec3 d = normalize(vDir);",
           "  float h = d.y;",
           "  float t = clamp(h, 0.0, 1.0);",
-          "  vec3 col = mix(uHorizon, uPeach, smoothstep(0.0, 0.10, t));",
-          "  col = mix(col, uRose, smoothstep(0.06, 0.30, t));",
-          "  col = mix(col, uZenith, smoothstep(0.22, 0.75, t));",
-          "  col = mix(col, uHorizon * 0.82, smoothstep(0.0, -0.12, h));",
+          "  vec3 col = mix(uHorizon, uPeach, smoothstep(0.002, 0.065, t));",
+          "  col = mix(col, uRose, smoothstep(0.05, 0.17, t));",
+          "  col = mix(col, uZenith, smoothstep(0.15, 0.55, t));",
+          "  col = mix(col, uHorizon * 0.92, smoothstep(0.0, -0.12, h));",
           "  vec3 sd = normalize(vec3(uSun.x, 0.0, uSun.z));",
           "  vec3 dh = normalize(vec3(d.x, 0.0, d.z) + 1e-5);",
           "  float toward = max(dot(dh, sd), 0.0);",
           "  float band = exp(-abs(h) * 9.0);",
-          "  col = mix(col, vec3(1.0, 0.80, 0.50), pow(toward, 2.5) * band * 0.75);",
+          "  band = exp(-abs(h) * 14.0);",
+          "  col = mix(col, vec3(0.80, 0.89, 1.0), pow(toward, 2.75) * band * 0.25);",
           "  float sunDot = max(dot(d, normalize(uSun)), 0.0);",
-          "  col += vec3(1.0, 0.62, 0.30) * pow(sunDot, 10.0) * 0.35;",
-          "  float disc = smoothstep(0.9986, 0.9994, sunDot) * smoothstep(-0.03, 0.0, h);",
-          "  col = mix(col, vec3(1.0, 0.93, 0.74), disc);",
+          "  col += vec3(0.85, 0.92, 1.0) * pow(sunDot, 12.0) * 0.25;",
+          "  float disc = smoothstep(0.9986, 0.9994, sunDot) * smoothstep(-0.02, 0.0, h);",
+          "  col = mix(col, vec3(1.0, 0.99, 0.95), disc);",
           "  vec3 night = mix(vec3(0.10, 0.06, 0.13), vec3(0.012, 0.014, 0.045), smoothstep(-0.02, 0.45, h));",
           "  float glow = exp(-abs(h) * 16.0) * (0.35 + 0.65 * pow(toward, 2.0));",
           "  vec3 cosmos = night + vec3(0.95, 0.48, 0.26) * glow * 0.55;",
@@ -1309,16 +1310,18 @@ let ArchipelagoWorld;
     const MOODS = {
       overview: mood({ fog: 0x071422, hemiSky: 0xb7c6ee, hemiGround: 0x24180f, key: 0xe7eeff, keyI: 1.85, fill: 0x88a0c8, fillI: 0.28, exposure: 1.05, night: true }),
       Cosmos: mood({ fog: 0x0b0816, hemiSky: 0x9a8cc8, hemiGround: 0x140c18, key: 0xd8c8f0, keyI: 1.45, fill: 0x6a5aa0, fillI: 0.4, exposure: 1.12, night: true, cosmos: true }),
-      Earth: mood({ fog: 0xd98a5e, hemiSky: 0xffb98a, hemiGround: 0x3a1a10, key: 0xffc08a, keyI: 2.0, fill: 0xff6a3a, fillI: 0.55, exposure: 1.0, night: false }),
-      Life: mood({ fog: 0xf0b48a, hemiSky: 0xffd2ae, hemiGround: 0x4a3a24, key: 0xffd0a0, keyI: 2.2, fill: 0xff9a5a, fillI: 0.45, exposure: 1.0, night: false }),
-      "Hominid Era": mood({ fog: 0xe8a874, hemiSky: 0xffc79a, hemiGround: 0x5a3a1e, key: 0xffc890, keyI: 2.25, fill: 0xff8a3a, fillI: 0.5, exposure: 1.02, night: false }),
-      "Early Civilizations": mood({ fog: 0xecb488, hemiSky: 0xffd0a8, hemiGround: 0x5e4628, key: 0xffd0a0, keyI: 2.1, fill: 0xf09a5a, fillI: 0.45, exposure: 1.0, night: false }),
-      Modern: mood({ fog: 0xc98a86, hemiSky: 0xf0b0b0, hemiGround: 0x2a1c28, key: 0xffc0a0, keyI: 1.8, fill: 0xc07090, fillI: 0.35, exposure: 1.0, night: false }),
+      Earth: mood({ fog: 0x8fbdec, hemiSky: 0xcfe2ff, hemiGround: 0x3a1a10, key: 0xffc08a, keyI: 2.0, fill: 0xff6a3a, fillI: 0.55, exposure: 1.0, night: false }),
+      Life: mood({ fog: 0x8fbdec, hemiSky: 0xcfe2ff, hemiGround: 0x4a3a24, key: 0xffd0a0, keyI: 2.2, fill: 0xff9a5a, fillI: 0.45, exposure: 1.0, night: false }),
+      "Hominid Era": mood({ fog: 0x8fbdec, hemiSky: 0xcfe2ff, hemiGround: 0x5a3a1e, key: 0xffc890, keyI: 2.25, fill: 0xff8a3a, fillI: 0.5, exposure: 1.02, night: false }),
+      "Early Civilizations": mood({ fog: 0x8fbdec, hemiSky: 0xcfe2ff, hemiGround: 0x5e4628, key: 0xffd0a0, keyI: 2.1, fill: 0xf09a5a, fillI: 0.45, exposure: 1.0, night: false }),
+      Modern: mood({ fog: 0x8fbdec, hemiSky: 0xcfe2ff, hemiGround: 0x2a1c28, key: 0xffc0a0, keyI: 1.8, fill: 0xc07090, fillI: 0.35, exposure: 1.0, night: false }),
     };
     const curFog = new THREE.Color(0x071422);
     const curSky = new THREE.Color(0xb7c6ee);
     const curGround = new THREE.Color(0x24180f);
     const curKey = new THREE.Color(0xe7eeff);
+    const duskHaze = new THREE.Color();
+    const horizonGlow = new THREE.Color("#8fbdec");
     function applyMood(dt) {
       let name = "overview";
       if (traveler.visible) {
@@ -1358,13 +1361,16 @@ let ArchipelagoWorld;
       const cosmosTarget = m.cosmos ? 1 : 0;
       const su = sunsetDome.material.uniforms;
       su.uCosmos.value = THREE.MathUtils.damp(su.uCosmos.value, cosmosTarget, 1.6, dt || 0.016);
-      stars.visible = !walking || !!m.night;
+      stars.visible = true;
+      stars.material.opacity = 0.95;
+      if (walking && !m.night) stars.visible = false;
       scene.background = walking ? null : curFog;
       const warm = walking ? 1 - su.uCosmos.value : 0;
       const om = ocean.mesh.material.uniforms;
       const oceanSunDir = new THREE.Vector3(-0.45, 0.72, 0.35).normalize();
+      duskHaze.copy(curFog).lerp(horizonGlow, warm);
       om.uWarm.value = warm;
-      om.uHaze.value.setRGB(0.012, 0.02, 0.045).lerp(new THREE.Color(0.98, 0.66, 0.44), warm);
+      om.uHaze.value.setRGB(0.012, 0.02, 0.045).lerp(duskHaze, warm);
       om.uSun.value.copy(sunsetSun).lerp(oceanSunDir, 1 - warm).normalize();
       const day = !walking ? (m.night ? 0 : 0.6) : m.cosmos ? 0.05 : 0.7;
       ocean.setDay(THREE.MathUtils.damp(ocean.mesh.material.uniforms.uDay.value, day, 1.6, dt || 0.016));
