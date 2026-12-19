@@ -1518,6 +1518,8 @@
       else if (!videosPanel.hidden) {
         videosPanel.hidden = true;
         videosBtn.setAttribute("aria-expanded", "false");
+      } else if (view === "detail" && !card.hidden) {
+        card.hidden = true;
       } else if (view === "detail") PlateMap.back();
       else if (view === "overview" && !card.hidden) {
         card.hidden = true;
@@ -1598,5 +1600,17 @@
   }
   img.addEventListener("load", () => {
     loading.hidden = true;
+  });
+
+  /* Closing the event card in plate-mode (Early Civs detail view and overview landmark cards). */
+  document.getElementById("card-close").addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (!document.body.classList.contains("plate-mode")) return;
+    card.hidden = true;
+  });
+  plate.addEventListener("click", (event) => {
+    if (!document.body.classList.contains("plate-mode") || card.hidden || dragged) return;
+    if (event.target.closest && event.target.closest("polygon, .era-pin, .plate-label, button, a, #card, #teaser")) return;
+    card.hidden = true;
   });
 })();

@@ -183,7 +183,6 @@ button:focus-visible, a:focus-visible {
   padding: 0;
   cursor: pointer;
 }
-body.plate-mode #card-close { display: none; }
 #card .kicker, #card h2 { padding-right: 28px; }
 .kicker {
   display: flex;
