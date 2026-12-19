@@ -17,7 +17,6 @@ The Tiktaalik at the "First tetrapods" station is "[Tiktaalik Accurate Rigged](h
 Realistic-foundation pass — all [CC0](https://creativecommons.org/publicdomain/zero/1.0/) from [Poly Haven](https://polyhaven.com), downloaded through the Poly Haven API and converted to WebP / compressed glTF for phones:
 
 - [leafy_grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni — lush grass ground (Life, Early Civilizations); diffuse, normal and roughness
-- [mossy_rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel — mossy cliff rock on the island sides; diffuse, normal and roughness
 - [dark_rock](https://polyhaven.com/a/dark_rock) by Amal Kumar — dark basalt ground (Earth, Cosmos, Modern); diffuse, normal and roughness
 - [dry_ground_01](https://polyhaven.com/a/dry_ground_01) by Rob Tuytel — warm dry earth (Hominid Era); diffuse, normal and roughness
 - [weathered_planks](https://polyhaven.com/a/weathered_planks) by Dimitrios Savva and Dario Barresi — weathered bridge deck planks; diffuse, normal and roughness

@@ -25,7 +25,7 @@ export function createRockMaterial() {
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.92,
-    metalness: 0.02,
+    metalness: 0.04,
     vertexColors: true,
   });
   registry.rock = mat;
@@ -98,7 +98,6 @@ export function loadSurfaces(tier) {
     rough: load(name + "_rough.webp", L, rx, ry, NEW),
   });
   const grass = set("grass", 9, 9);
-  const cliff = set("cliff", 5, 3);
   const basalt = set("basalt", 6, 6);
   const dry = set("dry", 7, 7);
   const planks = set("planks", 1, 1);
@@ -113,6 +112,7 @@ export function loadSurfaces(tier) {
 
   // Legacy fallbacks.
   const oldRockDiff = load("rock_diff.webp", S, 3.5, 2.2);
+  const oldRockNorP = wantNormal ? load("rock_nor.webp", L, 3.5, 2.2) : null;
   const sandDiff = load("sand_diff.webp", S, 6, 6);
   const earthDiff = load("earth_diff.webp", S, 5, 5);
   const volcanicDiff = load("volcanic_diff.webp", S, 4, 4);
@@ -145,9 +145,10 @@ export function loadSurfaces(tier) {
 
     const rock = registry.rock;
     if (rock) {
-      // Cliff sides: mossy cliff rock with real grain.
-      const done = await apply(rock, cliff, { normal: 1.1, env: 0.45 });
-      if (!done) rock.map = await ok(oldRockDiff);
+      // Cliff sides: unchanged from the live build (legacy rock texture + vertex colors).
+      rock.map = await ok(oldRockDiff);
+      const oldRockNor = await ok(oldRockNorP);
+      if (oldRockNor) rock.normalMap = oldRockNor;
       rock.needsUpdate = true;
     }
     if (registry.sand) {
@@ -206,7 +207,7 @@ export function loadSurfaces(tier) {
       moon.material = new THREE.MeshStandardMaterial({
         map: moonTex,
         roughness: 0.92,
-        metalness: 0.02,
+        metalness: 0.04,
         emissive: new THREE.Color("#445"),
         emissiveIntensity: 0.15,
       });
