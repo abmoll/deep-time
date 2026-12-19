@@ -99,6 +99,9 @@ export function loadSurfaces(tier) {
   });
   const grass = set("grass", 9, 9);
   const basalt = set("basalt", 6, 6);
+  // Earth only: cooling lava crust (diffuse + glowing-crack emissive + normal + roughness).
+  const lava = set("lava", 5, 5);
+  const lavaEmis = load("lava_emissive.webp", S, 5, 5, NEW);
   const dry = set("dry", 7, 7);
   const planks = set("planks", 1, 1);
   const sky = loader.loadAsync(new URL("sky_env.webp", NEW).href).then((tex) => {
@@ -160,14 +163,24 @@ export function loadSurfaces(tier) {
     for (const mat of registry.terrains) {
       const era = mat.userData.era;
       if (era === "Earth") {
-        // Dark volcanic basalt tinted warm by the era's lava glow.
-        const done = await apply(mat, basalt, { normal: 1.2, color: 0xd8a088, env: 0.4 });
-        if (!done) {
-          mat.map = await ok(earthDiff);
-          if (earthNor) mat.normalMap = await ok(earthNor);
+        // Cooling volcanic crust: dark basalt plates with glowing magma fissures.
+        const done = await apply(mat, lava, { normal: 1.1, color: 0xffffff, env: 0.35 });
+        const em = done ? await ok(lavaEmis) : null;
+        if (em) {
+          mat.emissiveMap = em;
+          mat.emissive = new THREE.Color(0xff5518);
+          mat.emissiveIntensity = 1.15;
+          // Vertex colors tint the top brown/orange; keep the lava photo's own colors.
+          mat.vertexColors = false;
+        } else {
+          const fallback = await apply(mat, basalt, { normal: 1.2, color: 0xd8a088, env: 0.4 });
+          if (!fallback) {
+            mat.map = await ok(earthDiff);
+            if (earthNor) mat.normalMap = await ok(earthNor);
+          }
+          mat.emissive = new THREE.Color("#ff5a22");
+          mat.emissiveIntensity = 0.2;
         }
-        mat.emissive = new THREE.Color("#ff5a22");
-        mat.emissiveIntensity = 0.2;
       } else if (era === "Cosmos") {
         await apply(mat, basalt, { normal: 1.0, color: 0x6a62b8, env: 0.9 });
         mat.emissive = new THREE.Color("#6a5cff");
