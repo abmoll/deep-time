@@ -329,8 +329,8 @@ let ArchipelagoMarkers;
     group.add(tiktaalikFins());
     group.add(tiktaalikTail());
     group.scale.setScalar(0.85);
-    // Rest the fallback figure on the ground (marker-local y = 0) until the model swaps in.
-    group.position.y = -0.02 * 0.85; // lowest fin ~0.02 above group origin
+    // Rest the fallback figure on top of the flower-pot pedestal (marker-local y = 0.62) until the model swaps in.
+    group.position.y = -0.02 * 0.85 + 0.62 / 1.65; // lowest fin ~0.02 above group origin
     group.name = "tiktaalik-fallback";
     swapInTiktaalikModel(group);
     return group;
@@ -374,7 +374,7 @@ let ArchipelagoMarkers;
       fit.scale.setScalar(k);
       // Model faces +Z; the procedural figure faces +X.
       fit.rotation.y = Math.PI / 2;
-      fit.position.y = 0; // lowest point on the ground (marker-local y = 0)
+      fit.position.y = 0.62 / (0.85 * 1.65); // lowest point on the pot rim top (marker-local y = 0.62)
       fit.name = "tiktaalik-model";
       group.clear();
       group.position.y = 0;
@@ -887,6 +887,33 @@ let ArchipelagoMarkers;
     return playTexture;
   }
 
+  /* Small flower-pot-style pedestal under Tiktaalik's core at First tetrapods.
+     Not scaled by visual (1.65). Base rests on the ground (marker-local y = 0),
+     the collared rim top sits at y = 0.62 where Tiktaalik's underside rests. */
+  function makePotPedestal() {
+    const pot = new THREE.Group();
+    pot.name = "tiktaalik-pot-pedestal";
+    const stone = new THREE.MeshLambertMaterial({ color: 0xb08a62 });
+    const stoneDark = new THREE.MeshLambertMaterial({ color: 0x8f6c4a });
+    const rimMat = new THREE.MeshLambertMaterial({ color: 0xbe9a70 });
+    // Tapered body: narrower base (r 0.42) flaring up to the shoulder (r ~0.55).
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 0.52, 24), stone);
+    body.position.y = 0.26;
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.42, 0.06, 24), stoneDark);
+    foot.position.y = 0.03;
+    // Collared rim band, slightly wider (r 0.58), with a recessed lip line under it.
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.57, 0.1, 24), rimMat);
+    collar.position.y = 0.57;
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.555, 0.014, 6, 28), stoneDark);
+    lip.rotation.x = Math.PI / 2;
+    lip.position.y = 0.515;
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.58, 24), stoneDark);
+    top.rotation.x = -Math.PI / 2;
+    top.position.y = 0.6205;
+    pot.add(body, foot, collar, lip, top);
+    return pot;
+  }
+
   function buildMarker(event, color, invention, hasVideo) {
     const group = new THREE.Group();
     group.name = "marker:" + event.n;
@@ -914,7 +941,8 @@ let ArchipelagoMarkers;
     if (event.n === "First tetrapods") visual.add(makeTiktaalik());
     else for (const p of parts) addPart(visual, p);
     visual.scale.setScalar(MONUMENT[event.n] || 1.65);
-    if (event.n !== "First tetrapods") addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
+    if (event.n === "First tetrapods") group.add(makePotPedestal());
+    else addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
     group.add(visual);
 
     if (invention) {
