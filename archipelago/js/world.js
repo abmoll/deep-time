@@ -786,30 +786,7 @@ let ArchipelagoWorld;
     const len = curve.getLength();
     const segs = Math.max(24, Math.round(len * 1.5));
     const path = new THREE.CatmullRomCurve3(curve.getSpacedPoints(segs), false, "centripetal", 0.5);
-    const edge = new THREE.Mesh(stripGeometry(path, 3.0, TRAIL_Y, TRAIL_Y, 1, segs), new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
-    edge.position.y = -0.012;
-    const core = new THREE.Mesh(stripGeometry(path, 2.2, TRAIL_Y, TRAIL_Y, 1, segs), new THREE.MeshLambertMaterial({ color: 0xe9cf9c, emissive: 0x6a4a1c, emissiveIntensity: 0.35, side: THREE.DoubleSide }));
-    core.renderOrder = 1;
-    edge.renderOrder = 1;
-    group.add(edge, core);
-    const chevMat = new THREE.MeshBasicMaterial({ color: 0xfff1cf, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
-    const nc = Math.max(1, Math.floor(len / 6));
-    for (let i = 0; i < nc; i++) {
-      const t = (i + 0.5) / nc;
-      const p = path.getPointAt(t);
-      const tan = path.getTangentAt(t);
-      const shape = new THREE.Shape();
-      shape.moveTo(-0.42, -0.3);
-      shape.lineTo(0.42, -0.3);
-      shape.lineTo(0, 0.38);
-      shape.closePath();
-      const geo = new THREE.ShapeGeometry(shape);
-      geo.rotateX(-Math.PI / 2);
-      const chev = new THREE.Mesh(geo, chevMat);
-      chev.position.set(p.x, p.y + 0.02, p.z);
-      chev.rotation.y = Math.atan2(tan.x, tan.z);
-      group.add(chev);
-    }
+    // The sand trail ribbon, its edge dots, and the trail arrows are removed; the route curve is kept for navigation.
     isl.trailCurve = path;
   }
   function buildGateway(gate, scene) {
