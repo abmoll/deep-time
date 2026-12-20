@@ -1251,7 +1251,7 @@ let ArchipelagoWorld;
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe1a8 }));
     lamp.position.set(0, 0.85, 0.28);
     traveler.add(cloak, head, hood, lamp);
-    // Ready-made traveler: "Leather Armor Warrior" (rigged, walk/run) by Grab3D, CC0 — bare head, dark hair.
+    // Traveler: "American historic explorer" by Arqueomodel3D (Sketchfab, CC BY 4.0), supplied by the author. Static mesh, no rig.
     // The simple cone above stays only as a fallback until the model loads (or if it fails).
     const ranger = { mixer: null, walk: null, bones: null, model: null, last: null, speed: 0, blend: 0 };
     traveler.userData.ranger = ranger;
@@ -1326,6 +1326,14 @@ let ArchipelagoWorld;
         traveler.add(fit);
         for (const part of [cloak, head, hood, lamp]) part.visible = false;
         Object.assign(ranger, { mixer, walk, bones, model: fit, clipDuration: walkClip ? walkClip.duration : 1 });
+        if (!walk) {
+          // Static model (no clips): remember its extent so the procedural sway can never dip a boot below the soles.
+          ranger.static = true;
+          ranger.phase = 0;
+          ranger.reachX = Math.max(Math.abs(box.min.x), Math.abs(box.max.x)) * k;
+          ranger.reachZ = Math.max(Math.abs(box.min.z), Math.abs(box.max.z)) * k;
+          ranger.height = (top - sole) * k;
+        }
       })
       .catch((err) => {
         console.warn("Traveler model did not load; keeping the simple figure", err);
@@ -1747,6 +1755,24 @@ let ArchipelagoWorld;
             ranger.walk.timeScale = THREE.MathUtils.clamp(0.55 + ranger.speed / 4.2, 0.55, 1.9);
           }
           ranger.mixer.update(step);
+          if (ranger.static) {
+            // No built-in clips: subtle procedural walk — small forward lean, gentle side sway and a bob,
+            // only while moving. The model is lifted by exactly how far the lean/sway would lower a boot,
+            // plus an upward-only bob, so the soles never go below their resting height.
+            const m = ranger.model;
+            const b = ranger.blend;
+            ranger.phase += step * (5 + ranger.speed * 1.2) * Math.max(b, 0);
+            const lean = 0.05 * b; // radians, top tips toward +Z (forward)
+            const sway = Math.sin(ranger.phase) * 0.03 * b;
+            const bob = (0.5 - 0.5 * Math.cos(ranger.phase * 2)) * 0.03 * b;
+            m.rotation.x = lean;
+            m.rotation.z = sway;
+            const drop = Math.sin(lean) * ranger.reachZ + Math.sin(Math.abs(sway)) * ranger.reachX;
+            m.position.y = drop + bob;
+            if (b < 0.002 && ranger.speed < 0.02) {
+              m.rotation.x = 0; m.rotation.z = 0; m.position.y = 0;
+            }
+          }
           const idle = 1 - ranger.blend;
           if (idle > 0.001) {
             for (const { b, p, q } of ranger.bones) {
