@@ -67,30 +67,88 @@ let ArchipelagoWorld;
     return createRockMaterial();
   }
 
+  /* Rocky-shore pass: each island is a solid craggy landmass that flares OUTWARD as it
+     descends from the walkable rim through the waterline and deep below it, instead of the
+     old underside that pinched inward into a floating saucer. */
+  const WATER_Y = 0;
+  function shoreShape(a, seed) {
+    // Multi-frequency headlands (+) and coves (-), roughly 0.84 .. 1.16.
+    return 1 + 0.06 * Math.sin(a * 2 + seed * 0.9) + 0.04 * Math.sin(a * 3.3 - seed * 1.7)
+      + 0.025 * Math.sin(a * 5.1 + seed * 0.4) + 0.015 * Math.sin(a * 8.7 - seed * 2.3);
+  }
+  // [radius factor, y, shore-shape strength, ledge jitter]
+  const SHORE_PROFILE = [
+    [1.36, -24, 1.0, 0],
+    [1.33, -12, 1.0, 0],
+    [1.3, -5, 1.0, 1],
+    [1.27, -1.4, 1.0, 1],
+    [1.26, -0.2, 1.0, 1],   // waterline
+    [1.25, 0.6, 0.95, 1],
+    [1.18, 1.0, 0.9, 1],    // ledge
+    [1.17, 2.2, 0.85, 1],
+    [1.11, 2.6, 0.8, 1],    // ledge
+    [1.1, 3.9, 0.7, 1],
+    [1.05, 4.3, 0.6, 1],    // ledge
+    [1.04, 5.6, 0.5, 0],
+    [1.05, 6.4, 0.45, 0],
+    [0.98, SURFACE - 2.2, 0.8, 0],
+    [0.86, SURFACE - 0.15, 1.0, 0],
+    [0.45, SURFACE - 1.4, 0, 0],
+    [0.01, SURFACE - 2.2, 0, 0],
+  ];
+  function shoreRadiusAt(radius, seed, a, y) {
+    // Interpolate the profile radius at height y (local), including shore shape.
+    let f = SHORE_PROFILE[0][0], k = SHORE_PROFILE[0][2];
+    for (let i = 1; i < SHORE_PROFILE.length; i++) {
+      const p0 = SHORE_PROFILE[i - 1], p1 = SHORE_PROFILE[i];
+      if (y >= p0[1] && y <= p1[1]) {
+        const t = (y - p0[1]) / ((p1[1] - p0[1]) || 1);
+        f = p0[0] + (p1[0] - p0[0]) * t;
+        k = p0[2] + (p1[2] - p0[2]) * t;
+        break;
+      }
+    }
+    const shape = shoreShape(a, seed);
+    return radius * f * (1 + (shape - 1) * k);
+  }
+
   function makeRock(radius, seed) {
-    const pts = [
-      new THREE.Vector2(radius * 0.16, -16),
-      new THREE.Vector2(radius * 0.42, -6),
-      new THREE.Vector2(radius * 0.62, -0.4),
-      new THREE.Vector2(radius * 0.88, 2.8),
-      new THREE.Vector2(radius * 1.05, 6.4),
-      new THREE.Vector2(radius * 0.98, SURFACE - 2.2),
-      new THREE.Vector2(radius * 0.86, SURFACE - 0.15),
-      new THREE.Vector2(radius * 0.45, SURFACE - 1.4),
-      new THREE.Vector2(0.01, SURFACE - 2.2),
-    ];
-    const geo = new THREE.LatheGeometry(pts, 40);
+    const pts = [new THREE.Vector2(0.01, -24)];
+    for (const p of SHORE_PROFILE) pts.push(new THREE.Vector2(radius * p[0], p[1]));
+    const geo = new THREE.LatheGeometry(pts, 112);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
       const z = pos.getZ(i);
       const a = Math.atan2(z, x);
-      const wobble = 1 + 0.16 * Math.sin(a * 3 + seed) + 0.08 * Math.sin(a * 5.5 - seed * 1.3) + 0.04 * Math.sin(a * 9 + seed);
-      const edge = Math.min(1, Math.hypot(x, z) / radius);
-      pos.setX(i, x * (1 + (wobble - 1) * edge));
-      pos.setZ(i, z * (1 + (wobble - 1) * edge));
-      if (y < SURFACE - 0.2) pos.setY(i, y + 0.25 * Math.sin(a * 4 + seed) * edge);
+      const r = Math.hypot(x, z);
+      if (r < 0.02) continue;
+      // Find this profile ring.
+      let ring = SHORE_PROFILE[0];
+      let best = 1e9;
+      for (const p of SHORE_PROFILE) {
+        const d = Math.abs(p[1] - y) + Math.abs(radius * p[0] - r) * 0.5;
+        if (d < best) { best = d; ring = p; }
+      }
+      if (y > SURFACE - 0.3 && ring[1] < SURFACE - 1) ring = SHORE_PROFILE[SHORE_PROFILE.length - 1];
+      const wobble = shoreShape(a, seed);
+      const edge = Math.min(1, r / radius);
+      const k = ring[2] * (ring[1] > SURFACE - 3 ? edge : 1);
+      let f = 1 + (wobble - 1) * k;
+      // Legacy rim wobble kept on the top lip so the plateau edge matches the old build.
+      if (ring[1] >= SURFACE - 2.2) {
+        const legacy = 1 + 0.16 * Math.sin(a * 3 + seed) + 0.08 * Math.sin(a * 5.5 - seed * 1.3) + 0.04 * Math.sin(a * 9 + seed);
+        f *= 1 + (legacy - 1) * edge * 0.6;
+      }
+      if (ring[3]) {
+        // Rugged broken ledges: small angular chips in and out.
+        f *= 1 + 0.035 * Math.sin(a * 17 + ring[1] * 2.3 + seed) + 0.02 * Math.sin(a * 29 - ring[1] + seed * 3);
+      }
+      pos.setX(i, x * f);
+      pos.setZ(i, z * f);
+      if (ring[3]) pos.setY(i, y + 0.22 * Math.sin(a * 7 + ring[1] * 1.7 + seed) + 0.12 * Math.sin(a * 13 - seed));
+      else if (y < SURFACE - 0.2 && y > 5) pos.setY(i, y + 0.25 * Math.sin(a * 4 + seed) * edge);
     }
     const colors = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
@@ -98,12 +156,22 @@ let ArchipelagoWorld;
       const a = Math.atan2(pos.getZ(i), pos.getX(i));
       const band = y < 0.5 ? 0.45 : y < 3.2 ? 0.7 : y < SURFACE - 3 ? 1 : 1.25;
       const grit = 0.92 + 0.12 * Math.sin(a * 6 + y);
-      colors[i * 3] = Math.min(1.2, (0.62 + band * 0.28) * grit);
-      colors[i * 3 + 1] = Math.min(1.15, (0.58 + band * 0.26) * grit);
-      colors[i * 3 + 2] = Math.min(1.1, (0.55 + band * 0.22) * grit);
+      let cr = Math.min(1.2, (0.62 + band * 0.28) * grit);
+      let cg = Math.min(1.15, (0.58 + band * 0.26) * grit);
+      let cb = Math.min(1.1, (0.55 + band * 0.22) * grit);
+      // Wet-rock darkening: damp band just above the waterline, darker wet rock below it.
+      let wet = 0;
+      if (y < WATER_Y - 0.6) wet = 1;
+      else if (y < WATER_Y + 1.8) wet = (WATER_Y + 1.8 - y) / 2.4;
+      const dark = 1 - 0.42 * wet;
+      cr *= dark; cg *= dark; cb *= dark * (1 - 0.04 * wet);
+      colors[i * 3] = cr;
+      colors[i * 3 + 1] = cg;
+      colors[i * 3 + 2] = cb;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
+    geo.userData.shoreRadiusAt = (a, y) => shoreRadiusAt(radius, seed, a, y);
     return geo;
   }
 
@@ -1003,8 +1071,10 @@ let ArchipelagoWorld;
       const group = new THREE.Group();
       group.position.set(isl.cx, 0, isl.cz);
       group.name = "island:" + isl.name;
-      const rock = new THREE.Mesh(makeRock(isl.rockR, eraIndex * 1.7 + 0.4), rockMat);
+      const rockGeo = makeRock(isl.rockR, eraIndex * 1.7 + 0.4);
+      const rock = new THREE.Mesh(rockGeo, rockMat);
       rock.userData.island = isl;
+      isl.shoreRadiusAt = rockGeo.userData.shoreRadiusAt;
       group.add(rock);
       const topSpec = TOPS[isl.name] || ["#244", 0.05];
       const top = makeTerrain(isl.rockR, topSpec[0], eraIndex * 2.1 + 0.6, isl.name);
@@ -1119,8 +1189,10 @@ let ArchipelagoWorld;
       const a = (i / 3) * Math.PI * 2 + 0.6;
       const dist = scale * 1.15 + 30;
       const islet = new THREE.Mesh(makeRock(7 + i * 2, i + 2), rockMat);
-      islet.position.set(center.x + Math.cos(a) * dist, -1.5, center.z + Math.sin(a) * dist);
-      islet.scale.y = 0.7;
+      // Rocky-shore pass: decorative islets sit at sea level so their flared rocky shores
+      // rise out of the water instead of hovering like floating saucers.
+      islet.position.set(center.x + Math.cos(a) * dist, 0, center.z + Math.sin(a) * dist);
+      islet.scale.set(1.15, 0.5, 1.15);
       scene.add(islet);
     }
 

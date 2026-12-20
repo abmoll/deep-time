@@ -229,6 +229,36 @@ export function buildNature(ctx) {
       }
     }
 
+    // Coastal rocky outcrops half-submerged in the sea along each island's irregular shoreline.
+    const coastAM = [];
+    const coastBM = [];
+    const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    for (const isl of islands) {
+      if (!isl.shoreRadiusAt) continue;
+      const next = rand(isl.index * 53 + 7);
+      const gates = [isl.inGate, isl.outGate].filter(Boolean).map((g) => Math.atan2(g.dir.z, g.dir.x));
+      const nc = phone ? 7 : 13;
+      for (let i = 0; i < nc; i++) {
+        const a = ((i + 0.15 + next() * 0.7) / nc) * Math.PI * 2;
+        // Keep bridge approaches and landings clear (about 9 units of clearance).
+        const shore = isl.shoreRadiusAt(a, 0);
+        if (gates.some((ga) => angDiff(a, ga) < 9 / shore + 0.06)) continue;
+        const cluster = 1 + (next() < 0.45 ? 1 : 0);
+        for (let c = 0; c < cluster; c++) {
+          const aa = a + (c ? (next() - 0.5) * 0.12 : 0);
+          const sr = isl.shoreRadiusAt(aa, 0);
+          const rr = sr * (c ? 1.04 + next() * 0.08 : 1.0 + next() * 0.05);
+          const s = (c ? 3.0 : 4.2) + next() * 3.4;
+          const useB = (i + c) % 2 === 1;
+          const h = s * (useB ? rockB.height : rockA.height);
+          const y = -h * (0.3 + next() * 0.2);
+          (useB ? coastBM : coastAM).push(matrixAt(isl.cx + Math.cos(aa) * rr, y, isl.cz + Math.sin(aa) * rr, next() * 6.28, s, 1, 0.85 + next() * 0.4, (next() - 0.5) * 0.2));
+        }
+      }
+    }
+    if (coastAM.length) scene.add(makeInstances(rockA.parts, coastAM, "nature-coast-rocks-a"));
+    if (coastBM.length) scene.add(makeInstances(rockB.parts, coastBM, "nature-coast-rocks-b"));
+
     // Instanced ferns / shrubs / rocks live in world space directly under the scene.
     if (fernM.length) scene.add(makeInstances(fern.parts, fernM.map((e) => e.m), "nature-ferns"));
     if (crownM.length) scene.add(makeInstances(fern.parts, crownM, "nature-crowns"));
