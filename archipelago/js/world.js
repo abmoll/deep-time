@@ -136,11 +136,9 @@ let ArchipelagoWorld;
       const edge = Math.min(1, r / radius);
       const k = ring[2] * (ring[1] > SURFACE - 3 ? edge : 1);
       let f = 1 + (wobble - 1) * k;
-      // Legacy rim wobble kept on the top lip so the plateau edge matches the old build.
-      if (ring[1] >= SURFACE - 2.2) {
-        const legacy = 1 + 0.16 * Math.sin(a * 3 + seed) + 0.08 * Math.sin(a * 5.5 - seed * 1.3) + 0.04 * Math.sin(a * 9 + seed);
-        f *= 1 + (legacy - 1) * edge * 0.6;
-      }
+      // Legacy rim wobble removed: it flared the top lip wider than the rocky ledge below,
+      // leaving an undercut overhang. The lip now follows the shore shape and slopes
+      // smoothly outward from the plateau down into the sea.
       if (ring[3]) {
         // Rugged broken ledges: small angular chips in and out.
         f *= 1 + 0.035 * Math.sin(a * 17 + ring[1] * 2.3 + seed) + 0.02 * Math.sin(a * 29 - ring[1] + seed * 3);
@@ -319,13 +317,11 @@ let ArchipelagoWorld;
     geo.computeVertexNormals();
     const tuv = geo.attributes.uv;
     if (tuv) {
-      if (era === "Life") {
-        // Organic-ground prototype: planar 0..1 UVs across the whole Life disc so one
-        // unique, non-repeating forest-floor map covers the island with zero tiling.
+      {
+        // Every island: planar 0..1 UVs across the whole disc so one unique,
+        // non-repeating organic ground map covers the island with zero tiling.
         const Rt = radius * 0.78;
         for (let i = 0; i < pos.count; i++) tuv.setXY(i, pos.getX(i) / (2 * Rt) + 0.5, pos.getZ(i) / (2 * Rt) + 0.5);
-      } else {
-        for (let i = 0; i < pos.count; i++) tuv.setXY(i, pos.getX(i) / 5.5, pos.getZ(i) / 5.5);
       }
       tuv.needsUpdate = true;
     }
@@ -541,10 +537,7 @@ let ArchipelagoWorld;
       group.userData.flame = flame;
     }
     const blades = tier === "ultra" ? 900 : tier === "phone" || tier === true ? 140 : 420;
-    // Life: blocky grass-blade strips removed for the organic forest-floor ground.
-    if (name === "Hominid Era" || name === "Early Civilizations") {
-      addGrass(group, local, Math.min(R * 0.62, 16), blades, name);
-    }
+    // Blocky grass-blade strips removed on all islands for the organic ground covers.
   }
 
   function createOcean(renderer, islands, coarse) {

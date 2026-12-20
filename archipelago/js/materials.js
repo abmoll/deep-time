@@ -121,6 +121,20 @@ export function loadSurfaces(tier) {
     nor: wantNormal ? once("life_ground_nor.webp", L) : null,
     rough: once("life_ground_rough.webp", L),
   };
+  const groundSet = (name, emis) => ({
+    diff: once(name + "_ground_diff.webp", S),
+    nor: wantNormal ? once(name + "_ground_nor.webp", L) : null,
+    rough: once(name + "_ground_rough.webp", L),
+    emis: emis ? once(name + "_ground_emissive.webp", S) : null,
+  });
+  const grounds = {
+    Life: lifeGround,
+    Cosmos: groundSet("cosmos"),
+    Earth: groundSet("earth", true),
+    "Hominid Era": groundSet("hominids"),
+    "Early Civilizations": groundSet("earlycivs"),
+    Modern: groundSet("modern"),
+  };
   const planks = set("planks", 1, 1);
   const sky = loader.loadAsync(new URL("sky_env.webp", NEW).href).then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -180,54 +194,25 @@ export function loadSurfaces(tier) {
     }
     for (const mat of registry.terrains) {
       const era = mat.userData.era;
+      // Every island: unique non-repeating organic ground cover mapped once across the disc.
+      const g = grounds[era] || lifeGround;
+      const done = await apply(mat, g, { normal: 0.85, color: 0xffffff, env: era === "Cosmos" ? 0.6 : 0.35 });
+      if (!done) mat.map = await ok(grass.diff);
+      mat.vertexColors = false;
+      mat.metalness = era === "Cosmos" ? 0.12 : 0.0;
+      mat.roughness = 0.94;
+      mat.normalScale = new THREE.Vector2(0.85, 0.85);
+      mat.emissiveIntensity = 0.0;
       if (era === "Earth") {
-        // Cooling volcanic crust: dark basalt plates with glowing magma fissures.
-        const done = await apply(mat, lava, { normal: 1.1, color: 0xffffff, env: 0.35 });
-        const em = done ? await ok(lavaEmis) : null;
+        const em = done && g.emis ? await ok(g.emis) : null;
         if (em) {
           mat.emissiveMap = em;
-          mat.emissive = new THREE.Color(0xff5518);
+          mat.emissive = new THREE.Color(0xffffff);
           mat.emissiveIntensity = 1.15;
-          // Vertex colors tint the top brown/orange; keep the lava photo's own colors.
-          mat.vertexColors = false;
-        } else {
-          const fallback = await apply(mat, basalt, { normal: 1.2, color: 0xd8a088, env: 0.4 });
-          if (!fallback) {
-            mat.map = await ok(earthDiff);
-            if (earthNor) mat.normalMap = await ok(earthNor);
-          }
-          mat.emissive = new THREE.Color("#ff5a22");
-          mat.emissiveIntensity = 0.2;
         }
       } else if (era === "Cosmos") {
-        await apply(mat, basalt, { normal: 1.0, color: 0x6a62b8, env: 0.9 });
-        mat.emissive = new THREE.Color("#6a5cff");
-        mat.emissiveIntensity = 0.35;
-        mat.metalness = 0.35;
-      } else if (era === "Modern") {
-        const done = await apply(mat, basalt, { normal: 0.9, color: 0xa8aeba, env: 0.6 });
-        if (!done) mat.map = await ok(volcanicDiff);
-        mat.emissiveIntensity = 0.03;
-        mat.metalness = 0.08;
-      } else if (era === "Hominid Era") {
-        // Warm dry sandy earth.
-        const done = await apply(mat, dry, { normal: 1.0, color: 0xf0dcc0, env: 0.4 });
-        if (!done) mat.map = await ok(grass.diff);
-        mat.emissiveIntensity = 0.03;
-      } else if (era === "Life") {
-        // Life: unique organic forest-floor ground (prototype), photo colors untouched.
-        const done = await apply(mat, lifeGround, { normal: 0.85, color: 0xffffff, env: 0.35 });
-        if (!done) mat.map = await ok(grass.diff);
-        mat.vertexColors = false;
-        mat.metalness = 0.0;
-        mat.roughness = 0.94;
-        mat.normalScale = new THREE.Vector2(0.85, 0.85);
-        mat.emissiveIntensity = 0.0;
-      } else {
-        // Early Civilizations: lush leafy grass.
-        const done = await apply(mat, grass, { normal: 0.9, color: era === "Life" ? 0xe6f2dc : 0xf0f4dc, env: 0.35 });
-        if (!done) mat.map = await ok(grass.diff);
-        mat.emissiveIntensity = 0.02;
+        mat.emissive = new THREE.Color("#4a44a0");
+        mat.emissiveIntensity = 0.12;
       }
       mat.needsUpdate = true;
     }
