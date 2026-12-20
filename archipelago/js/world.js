@@ -1234,14 +1234,16 @@ let ArchipelagoWorld;
             if ("envMapIntensity" in mat) mat.envMapIntensity = 0.6;
           }
         });
+        // Capture the GLB's true standing rest pose BEFORE any animation touches the bones
+        // (calling skeleton.pose() ignores Armature's 0.01 scale and drops Hips.y by ~1m).
+        const bones = [];
+        model.traverse((o) => {
+          if (o.isBone) bones.push({ b: o, p: o.position.clone(), q: o.quaternion.clone() });
+        });
         const mixer = new THREE.AnimationMixer(model);
         const walkClip = gltf.animations.find((a) => /^walk$/i.test(a.name)) || gltf.animations.find((a) => /walk/i.test(a.name));
         const walk = walkClip ? mixer.clipAction(walkClip) : null;
-        if (walk) {
-          walk.play();
-          walk.setLoop(THREE.LoopRepeat, Infinity);
-        }
-        // Lowest boot sole and full height across the walk cycle (skinned bounds).
+        // Measure lowest boot sole and full height across BOTH the standing rest pose and the walk cycle.
         const box = new THREE.Box3();
         const measure = () => {
           model.updateMatrixWorld(true);
@@ -1255,30 +1257,21 @@ let ArchipelagoWorld;
             }
           });
         };
-        let top = -Infinity;
-        const steps = walkClip ? 24 : 1;
-        for (let i = 0; i < steps; i++) {
-          if (walkClip) {
+        measure();
+        let top = box.max.y;
+        if (walk) {
+          walk.play();
+          walk.setLoop(THREE.LoopRepeat, Infinity);
+          const steps = 24;
+          for (let i = 0; i < steps; i++) {
             walk.time = (i / steps) * walkClip.duration;
             mixer.update(0);
+            measure();
+            top = Math.max(top, box.max.y);
           }
-          measure();
-          top = Math.max(top, box.max.y);
-        }
-        const sole = box.min.y;
-        // Standing idle pose = the rig's bind pose (feet planted, arms relaxed).
-        if (walk) walk.stop();
-        model.traverse((o) => {
-          if (o.isSkinnedMesh) o.skeleton.pose();
-        });
-        const bones = [];
-        model.traverse((o) => {
-          if (o.isBone) bones.push({ b: o, p: o.position.clone(), q: o.quaternion.clone() });
-        });
-        if (walk) {
-          walk.reset().play();
           walk.time = 0;
         }
+        const sole = box.min.y;
         const k = 1.9 / Math.max(0.01, top - sole);
         model.position.y = -sole;
         const fit = new THREE.Group();
@@ -1332,6 +1325,19 @@ let ArchipelagoWorld;
       }
       return best;
     }
+    function terrainY(isl, x, z) {
+      if (!isl) return SURFACE;
+      const lx = x - isl.cx;
+      const lz = z - isl.cz;
+      const rt = isl.rockR * 0.78;
+      const d = Math.hypot(lx, lz);
+      if (d >= rt) return SURFACE + 0.03;
+      const seed = isl.index * 2.1 + 0.6;
+      const n0 = Math.sin(seed) * Math.cos(-seed) * 0.32 + Math.sin(seed) * 0.12;
+      const y = SURFACE + 0.12 + n0 * (1 - d / rt);
+      return Math.max(SURFACE + 0.03, y + 0.03);
+    }
+
     function islandAt(x, z) {
       let best = null;
       for (const isl of islands) {
@@ -1391,17 +1397,20 @@ let ArchipelagoWorld;
         }
         const inside = islandAt(x, z);
         if (!onIsland || !inside || d <= halfWidth) {
-          return { x, y: Math.max(SURFACE, hit.y), z, bridge: !inside, island: inside || undefined, center: { x: hit.x, z: hit.z } };
+          const floorY = inside ? terrainY(inside, x, z) : SURFACE;
+          return { x, y: Math.max(floorY, hit.y + 0.02), z, bridge: !inside, island: inside || undefined, center: { x: hit.x, z: hit.z } };
         }
-        return { x: desired.x, y: SURFACE, z: desired.z, island: onIsland };
+        return { x: desired.x, y: terrainY(onIsland, desired.x, desired.z), z: desired.z, island: onIsland };
       }
-      if (onIsland) return { x: desired.x, y: SURFACE, z: desired.z, island: onIsland };
+      if (onIsland) return { x: desired.x, y: terrainY(onIsland, desired.x, desired.z), z: desired.z, island: onIsland };
       const home = nearestIsland(desired.x, desired.z);
       const dx = desired.x - home.cx;
       const dz = desired.z - home.cz;
       const dd = Math.hypot(dx, dz) || 1;
       const r = home.walk;
-      return { x: home.cx + (dx / dd) * r, y: SURFACE, z: home.cz + (dz / dd) * r, island: home };
+      const cx = home.cx + (dx / dd) * r;
+      const cz = home.cz + (dz / dd) * r;
+      return { x: cx, y: terrainY(home, cx, cz), z: cz, island: home };
     }
 
     const box = new THREE.Box3();
@@ -1660,6 +1669,11 @@ let ArchipelagoWorld;
           // Skeletal walk driven by the traveler's actual ground speed.
           const step = dt || 0.016;
           const px = traveler.position.x, pz = traveler.position.z;
+          const onIsl = islandAt(px, pz);
+          if (onIsl) {
+            const ty = terrainY(onIsl, px, pz);
+            if (traveler.position.y < ty) traveler.position.y = ty;
+          }
           let v = 0;
           if (ranger.last) v = Math.hypot(px - ranger.last.x, pz - ranger.last.z) / step;
           ranger.last = { x: px, z: pz };
