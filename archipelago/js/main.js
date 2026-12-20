@@ -116,6 +116,10 @@ window.THREE = THREE;
   const camLook = new THREE.Vector3();
   let camReady = false;
   const vel = { x: 0, z: 0 };
+  // Tuned for a slower, more precise stroll (previous values: walk 12, look 0.005 / 0.0035 rad per px).
+  const WALK_SPEED = 6;
+  const LOOK_SENS_MOUSE = 0.0032;
+  const LOOK_SENS_TOUCH = 0.0027;
   let lastLookAt = -10;
   let travelYaw = null;
   function followDistInit() {
@@ -594,7 +598,7 @@ window.THREE = THREE;
       camLook.copy(_fl);
       camReady = true;
     } else {
-      const k = 1 - Math.exp(-9 * dt);
+      const k = 1 - Math.exp(-6 * dt);
       camPos.lerp(_fp, k);
       camLook.lerp(_fl, k);
     }
@@ -749,7 +753,7 @@ window.THREE = THREE;
       curve = new THREE.CatmullRomCurve3([pts[0], m, pts[1]], false, "centripetal");
     } else curve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
     const len = curve.getLength();
-    guide = { curve, len, stop, u: 0, dur: reducedMotion ? 0.35 : Math.min(7, Math.max(1.1, len / 13 + 0.5)) };
+    guide = { curve, len, stop, u: 0, dur: reducedMotion ? 0.35 : Math.min(13, Math.max(1.8, len / 6.5 + 0.9)) };
     vel.x = 0;
     vel.z = 0;
   }
@@ -967,15 +971,16 @@ window.THREE = THREE;
       if (guide) {
         guide.u += dt / guide.dur;
         const t = Math.min(1, guide.u);
-        const e = t * t * (3 - 2 * t);
+        // Smootherstep: zero velocity and zero acceleration at both ends, so guided walks start and stop gently.
+        const e = t * t * t * (t * (t * 6 - 15) + 10);
         const pos = guide.curve.getPointAt(e);
         world.traveler.position.copy(pos);
         const ahead = guide.curve.getPointAt(Math.min(1, e + 0.04));
         const fdx = ahead.x - pos.x;
         const fdz = ahead.z - pos.z;
         if (fdx * fdx + fdz * fdz > 1e-6 && t < 0.97) {
-          yaw = dampAngle(yaw, Math.atan2(fdx, fdz), 4.5, dt);
-          world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, Math.atan2(fdx, fdz), 8, dt);
+          yaw = dampAngle(yaw, Math.atan2(fdx, fdz), 3.2, dt);
+          world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, Math.atan2(fdx, fdz), 5, dt);
         }
         const near = world.traveler.position.distanceTo(guide.stop.position);
         if (near < 4.5 || t >= 1) selectStop(guide.stop);
@@ -1000,13 +1005,14 @@ window.THREE = THREE;
         let slow = 1;
         if (nearestStop(world.traveler.position.x, world.traveler.position.z, 1.45)) slow = 0.78;
         const moving = input.mag > 0.04;
-        const speed = 12 * slow;
+        const speed = WALK_SPEED * slow; // calm stroll (was 12)
         const wantX = moving ? (fx * input.y + rx * input.x) * speed : 0;
         const wantZ = moving ? (fz * input.y + rz * input.x) * speed : 0;
-        const lambda = moving ? 7 : 9;
+        // Frame-rate independent accel/decel (THREE.MathUtils.damp = 1 - exp(-lambda * dt); dt clamped <= 0.05).
+        const lambda = moving ? 4.2 : 4.6;
         vel.x = THREE.MathUtils.damp(vel.x, wantX, lambda, dt);
         vel.z = THREE.MathUtils.damp(vel.z, wantZ, lambda, dt);
-        if (!moving && Math.hypot(vel.x, vel.z) < 0.05) {
+        if (!moving && Math.hypot(vel.x, vel.z) < 0.025) {
           vel.x = 0;
           vel.z = 0;
         }
@@ -1017,7 +1023,7 @@ window.THREE = THREE;
           world.traveler.position.set(next.x, THREE.MathUtils.damp(world.traveler.position.y, next.y, 10, dt), next.z);
           if (moved > 0.001) {
             const face = Math.atan2(next.x - desired.x + vel.x, next.z - desired.z + vel.z);
-            world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, face, 10, dt);
+            world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, face, 5.5, dt);
           }
           // Gentle rail-assist on bridges: ease toward the deck centerline.
           if (next.bridge && next.center) {
@@ -1036,13 +1042,13 @@ window.THREE = THREE;
           const nowS = performance.now() / 1000;
           if (moving && input.y > 0.25 && !drag && nowS - lastLookAt > 0.6) {
             const dirYaw = Math.atan2(vel.x, vel.z);
-            if (Math.abs(wrapAngle(dirYaw - yaw)) < 1.35) yaw = dampAngle(yaw, dirYaw, 1.8, dt);
+            if (Math.abs(wrapAngle(dirYaw - yaw)) < 1.35) yaw = dampAngle(yaw, dirYaw, 1.3, dt);
           }
         }
       }
-      camYaw = dampAngle(camYaw, yaw, drag ? 22 : 7, dt);
-      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, 8, dt);
-      camDist = THREE.MathUtils.damp(camDist, followDist, 6, dt);
+      camYaw = dampAngle(camYaw, yaw, drag ? 14 : 4.5, dt);
+      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, 5.5, dt);
+      camDist = THREE.MathUtils.damp(camDist, followDist, 4, dt);
       applyFollow(dt);
     }
 
@@ -1089,9 +1095,26 @@ window.THREE = THREE;
   }
 
   let drag = null;
+  // Two-finger pinch zoom on phones (3D walk only); smoothly damped through camDist.
+  const touchPts = new Map();
+  let pinch = null;
+  function pinchGap() {
+    const pts = [...touchPts.values()];
+    return pts.length >= 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+  }
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button != null && event.button !== 0) return;
     if (playerOpen()) return;
+    if (event.pointerType === "touch") {
+      touchPts.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchPts.size >= 2) {
+        if (drag && drag.moved >= 8) lastLookAt = performance.now() / 1000;
+        drag = null; // the second finger switches from look to pinch; no look jump
+        pinch = { gap: pinchGap(), dist: followDist };
+        return;
+      }
+    }
+    if (pinch) return;
     drag = {
       id: event.pointerId,
       x: event.clientX,
@@ -1100,6 +1123,7 @@ window.THREE = THREE;
       ly: event.clientY,
       moved: 0,
       t: performance.now(),
+      touch: event.pointerType === "touch" || event.pointerType === "pen",
       yaw: yaw,
       pitch: pitchAngle,
       oYaw: overviewYaw,
@@ -1108,6 +1132,16 @@ window.THREE = THREE;
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener("pointermove", (event) => {
+    if (touchPts.has(event.pointerId)) {
+      touchPts.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinch) {
+        const gap = pinchGap();
+        if (mode === "island" && pinch.gap > 0 && gap > 0) {
+          followDist = THREE.MathUtils.clamp(pinch.dist * Math.pow(pinch.gap / gap, 0.8), 4.2, 13);
+        }
+        return;
+      }
+    }
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.lx;
     const dy = event.clientY - drag.ly;
@@ -1119,12 +1153,17 @@ window.THREE = THREE;
       overviewYaw = drag.oYaw - (event.clientX - drag.x) * 0.004;
       overviewPitch = THREE.MathUtils.clamp(drag.oPitch - (event.clientY - drag.y) * 0.0025, 0.16, 0.62);
     } else if (mode === "island" || mode === "fly") {
-      yaw = drag.yaw - (event.clientX - drag.x) * 0.005;
-      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * 0.0035, 0.08, 1.12);
+      const sens = drag.touch ? LOOK_SENS_TOUCH : LOOK_SENS_MOUSE;
+      yaw = drag.yaw - (event.clientX - drag.x) * sens;
+      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * sens * 0.7, 0.08, 1.12);
     }
   });
   canvas.addEventListener("pointerup", (event) => {
-    if (!drag || event.pointerId !== drag.id) return;
+    if (pinch || !drag || event.pointerId !== drag.id) {
+      // Lifting a pinch finger (or a stale pointer) never counts as a tap.
+      endTouch(event);
+      if (!drag || event.pointerId !== drag.id) return;
+    }
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     const dt = performance.now() - drag.t;
@@ -1132,10 +1171,25 @@ window.THREE = THREE;
     if (drag.moved < 8) activate(pick(event.clientX, event.clientY));
     if (drag.moved >= 8) lastLookAt = performance.now() / 1000;
     drag = null;
+    endTouch(event);
   });
-  canvas.addEventListener("pointercancel", () => {
+  function endTouch(event) {
+    if (event.pointerType !== "touch") return;
+    touchPts.delete(event.pointerId);
+    if (pinch && touchPts.size < 2) {
+      pinch = null;
+      // Re-base the remaining finger so the view continues from where it is, without a jump.
+      if (touchPts.size === 1 && mode === "island") {
+        const [id, pt] = [...touchPts.entries()][0];
+        drag = { id, x: pt.x, y: pt.y, lx: pt.x, ly: pt.y, moved: 8, t: performance.now(), touch: true, yaw, pitch: pitchAngle, oYaw: overviewYaw, oPitch: overviewPitch };
+      }
+      lastLookAt = performance.now() / 1000;
+    }
+  }
+  canvas.addEventListener("pointercancel", (event) => {
     if (drag && drag.moved >= 8) lastLookAt = performance.now() / 1000;
     drag = null;
+    endTouch(event);
   });
 
   addEventListener("wheel", (event) => {
@@ -1143,7 +1197,7 @@ window.THREE = THREE;
     if (event.target.closest("#card-text, #videos-panel")) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : 1;
-    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0012), 4.2, 13);
+    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), 4.2, 13);
   }, { passive: false });
 
   addEventListener("keydown", (event) => {
