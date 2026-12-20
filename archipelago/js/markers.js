@@ -332,7 +332,7 @@ let ArchipelagoMarkers;
     // Rest the fallback figure on top of the flower-pot pedestal (marker-local y = 0.62) until the model swaps in.
     group.position.y = -0.02 * 0.85 + 0.62 / 1.65; // lowest fin ~0.02 above group origin
     group.name = "tiktaalik-fallback";
-    swapInTiktaalikModel(group);
+    // The real GLB is swapped in by the Life-island lazy-loader (modelLoader.js), not at build time.
     return group;
   }
 
@@ -353,8 +353,8 @@ let ArchipelagoMarkers;
     }
     return tiktaalikGltf;
   }
-  function swapInTiktaalikModel(group) {
-    loadTiktaalikGltf().then((gltf) => {
+  function swapInTiktaalikModel(group, loaded) {
+    (loaded ? Promise.resolve(loaded) : loadTiktaalikGltf()).then((gltf) => {
       const model = gltf.scene;
       model.traverse((o) => {
         if (o.isMesh) {
@@ -974,6 +974,7 @@ let ArchipelagoMarkers;
     group.userData.invention = !!invention;
     group.userData.hasVideo = !!hasVideo;
     group.userData.themed = !!recipe;
+    visual.userData.placeholderVisual = true;
     group.traverse((obj) => {
       if (obj !== hit) obj.userData.event = event;
     });
@@ -982,6 +983,7 @@ let ArchipelagoMarkers;
 
   ArchipelagoMarkers = {
     buildMarker,
+    swapInTiktaalikModel,
     recipeNames: () => Object.keys(RECIPES),
   };
   window.ArchipelagoMarkers = ArchipelagoMarkers;

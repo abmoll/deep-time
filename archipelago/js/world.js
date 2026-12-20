@@ -4,6 +4,7 @@ import { Sky } from "three/addons/objects/Sky.js";
 import { ArchipelagoMarkers } from "./markers.js";
 import { createRockMaterial, createTerrainMaterial, createSandMaterial, rememberMoon, rememberBridgeMaterial, rememberWater, loadSurfaces } from "./materials.js";
 import { buildNature } from "./nature.js";
+import { IslandModels } from "./modelLoader.js";
 let ArchipelagoWorld;
 (function () {
   const SURFACE = 11.2;
@@ -1059,6 +1060,48 @@ let ArchipelagoWorld;
 
     const rockMat = rockMaterial();
     const sandMat = createSandMaterial();
+    /* Life island creature models (CC0 / CC-BY, see CREDITS.md), lazy-loaded per island.
+       Each replaces its station's procedural placeholder once loaded and stands on the
+       station pedestal. Model heads point +X; marker-local +Z faces radially outward,
+       so rotationY = -PI/2 turns the head outward toward the approaching viewer, and
+       Math.PI flips that to face inward. Pedestal top: marker-local y = 0.36. */
+    const LIFE_CREATURES = {
+      "Cambrian explosion": { file: "trilobite.glb", name: "trilobite", targetSize: 1.5, rotationY: Math.PI, tiltX: 0 },
+      "First vertebrates": { file: "clownfish.glb", name: "early-fish", targetSize: 1.7, rotationY: -Math.PI / 2 + 0.6 },
+      "First dinosaurs": { file: "stegosaurus.glb", name: "stegosaurus", targetSize: 3.4, rotationY: -Math.PI / 2 + 0.5 },
+      "Dinosaur extinction": { file: "trex.glb", name: "t-rex", targetSize: 3.8, rotationY: -Math.PI / 2 + 0.5 },
+      "First mammals": { file: "sabertooth.glb", name: "sabertooth", targetSize: 2.5, rotationY: -Math.PI / 2 + 0.5 },
+      "First primates": { file: "gorilla.glb", name: "gorilla", targetSize: 2.1, rotationY: -Math.PI / 2 },
+    };
+    const MODEL_DIR = new URL("../models/", import.meta.url);
+    function registerLifeCreature(event, marker) {
+      if (event.n === "First tetrapods") {
+        // Tiktaalik keeps its exact look and terracotta flower-pot pedestal; only its loading is deferred.
+        let fallback = null;
+        marker.traverse((o) => { if (o.name === "tiktaalik-fallback") fallback = o; });
+        if (!fallback) return;
+        IslandModels.registerIslandModel("Life", {
+          url: new URL("tiktaalik.glb", MODEL_DIR).href,
+          name: "tiktaalik",
+          marker,
+          mount: (gltf) => ArchipelagoMarkers.swapInTiktaalikModel(fallback, gltf),
+        });
+        return;
+      }
+      const spec = LIFE_CREATURES[event.n];
+      if (!spec) return;
+      IslandModels.registerIslandModel("Life", {
+        url: new URL(spec.file, MODEL_DIR).href,
+        name: spec.name,
+        marker,
+        targetSize: spec.targetSize,
+        rotationY: spec.rotationY,
+        tiltX: spec.tiltX || 0,
+        baseY: 0.36,
+        mount: IslandModels.mountCreatureOnPedestal,
+      });
+    }
+
     const stops = [];
     islands.forEach((isl, eraIndex) => {
       const group = new THREE.Group();
@@ -1093,6 +1136,7 @@ let ArchipelagoWorld;
         const stop = { event, era: isl, position, marker, index: stops.length, eraIndex, localIndex: i };
         marker.userData.stop = stop;
         stops.push(stop);
+        if (isl.name === "Life") registerLifeCreature(event, marker);
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
       hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
@@ -1665,6 +1709,23 @@ let ArchipelagoWorld;
         for (const mat of flowMats) mat.uniforms.uTime.value = time;
         for (const mat of grassMats) if (mat.userData.shader) mat.userData.shader.uniforms.uTime.value = time;
         ocean.update(time, camera);
+        // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
+        if (traveler.visible) {
+          const px = traveler.position.x, pz = traveler.position.z;
+          const stoodOn = islandAt(px, pz);
+          if (stoodOn) IslandModels.loadIslandModels(stoodOn.name);
+          else {
+            let near = null;
+            for (const bridge of bridges) {
+              const c = closestOnPolyline(px, pz, bridge.samples);
+              if (!near || c.d2 < near.d2) near = { ...c, bridge };
+            }
+            if (near && near.bridge) {
+              IslandModels.loadIslandModels(near.bridge.from.name);
+              IslandModels.loadIslandModels(near.bridge.to.name);
+            }
+          }
+        }
         if (traveler.visible && ranger.model) {
           // Skeletal walk driven by the traveler's actual ground speed.
           const step = dt || 0.016;
