@@ -1207,6 +1207,92 @@ let ArchipelagoWorld;
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe1a8 }));
     lamp.position.set(0, 0.85, 0.28);
     traveler.add(cloak, head, hood, lamp);
+    // Ready-made hooded traveler: "Hooded Rogue" (rigged, walk/run) by Grab3D, CC0.
+    // The simple cone above stays only as a fallback until the model loads (or if it fails).
+    const ranger = { mixer: null, walk: null, bones: null, model: null, last: null, speed: 0, blend: 0 };
+    traveler.userData.ranger = ranger;
+    Promise.all([
+      import("three/addons/loaders/GLTFLoader.js"),
+      import("three/addons/libs/meshopt_decoder.module.js"),
+    ])
+      .then(([{ GLTFLoader }, { MeshoptDecoder }]) => {
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        return loader.loadAsync(new URL("../models/traveler.glb", import.meta.url).href);
+      })
+      .then((gltf) => {
+        const model = gltf.scene;
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = false;
+          if (o.isSkinnedMesh) o.frustumCulled = false;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const mat of mats) {
+            // Grounded, matte cloth/leather rather than shiny plastic.
+            if ("roughness" in mat) mat.roughness = Math.max(mat.roughness ?? 1, 0.85);
+            if ("metalness" in mat) mat.metalness = Math.min(mat.metalness ?? 0, 0.05);
+            if ("envMapIntensity" in mat) mat.envMapIntensity = 0.6;
+          }
+        });
+        const mixer = new THREE.AnimationMixer(model);
+        const walkClip = gltf.animations.find((a) => /^walk$/i.test(a.name)) || gltf.animations.find((a) => /walk/i.test(a.name));
+        const walk = walkClip ? mixer.clipAction(walkClip) : null;
+        if (walk) {
+          walk.play();
+          walk.setLoop(THREE.LoopRepeat, Infinity);
+        }
+        // Lowest boot sole and full height across the walk cycle (skinned bounds).
+        const box = new THREE.Box3();
+        const measure = () => {
+          model.updateMatrixWorld(true);
+          model.traverse((o) => {
+            if (o.isSkinnedMesh) {
+              o.computeBoundingBox();
+              box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));
+            } else if (o.isMesh) {
+              o.geometry.computeBoundingBox();
+              box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+            }
+          });
+        };
+        let top = -Infinity;
+        const steps = walkClip ? 24 : 1;
+        for (let i = 0; i < steps; i++) {
+          if (walkClip) {
+            walk.time = (i / steps) * walkClip.duration;
+            mixer.update(0);
+          }
+          measure();
+          top = Math.max(top, box.max.y);
+        }
+        const sole = box.min.y;
+        // Standing idle pose = the rig's bind pose (feet planted, arms relaxed).
+        if (walk) walk.stop();
+        model.traverse((o) => {
+          if (o.isSkinnedMesh) o.skeleton.pose();
+        });
+        const bones = [];
+        model.traverse((o) => {
+          if (o.isBone) bones.push({ b: o, p: o.position.clone(), q: o.quaternion.clone() });
+        });
+        if (walk) {
+          walk.reset().play();
+          walk.time = 0;
+        }
+        const k = 1.9 / Math.max(0.01, top - sole);
+        model.position.y = -sole;
+        const fit = new THREE.Group();
+        fit.name = "traveler-model";
+        fit.add(model);
+        fit.scale.setScalar(k);
+        // Model faces +Z and main.js turns the traveler with atan2(dx, dz), so no extra yaw.
+        traveler.add(fit);
+        for (const part of [cloak, head, hood, lamp]) part.visible = false;
+        Object.assign(ranger, { mixer, walk, bones, model: fit, clipDuration: walkClip ? walkClip.duration : 1 });
+      })
+      .catch((err) => {
+        console.warn("Traveler model did not load; keeping the simple figure", err);
+      });
     traveler.position.copy(stops[0].position);
     traveler.visible = false;
     scene.add(traveler);
@@ -1570,7 +1656,30 @@ let ArchipelagoWorld;
         for (const mat of flowMats) mat.uniforms.uTime.value = time;
         for (const mat of grassMats) if (mat.userData.shader) mat.userData.shader.uniforms.uTime.value = time;
         ocean.update(time, camera);
-        if (traveler.visible) {
+        if (traveler.visible && ranger.model) {
+          // Skeletal walk driven by the traveler's actual ground speed.
+          const step = dt || 0.016;
+          const px = traveler.position.x, pz = traveler.position.z;
+          let v = 0;
+          if (ranger.last) v = Math.hypot(px - ranger.last.x, pz - ranger.last.z) / step;
+          ranger.last = { x: px, z: pz };
+          if (v > 40) v = 0; // teleports between stops are not walking
+          ranger.speed = THREE.MathUtils.damp(ranger.speed, v, 8, step);
+          const target = THREE.MathUtils.clamp(ranger.speed / 1.2, 0, 1);
+          ranger.blend = THREE.MathUtils.damp(ranger.blend, target, target > ranger.blend ? 7 : 5, step);
+          if (ranger.walk) {
+            // Stride rate follows speed: ~1x at a stroll, up to ~1.9x at full pace.
+            ranger.walk.timeScale = THREE.MathUtils.clamp(0.55 + ranger.speed / 4.2, 0.55, 1.9);
+          }
+          ranger.mixer.update(step);
+          const idle = 1 - ranger.blend;
+          if (idle > 0.001) {
+            for (const { b, p, q } of ranger.bones) {
+              b.quaternion.slerp(q, idle);
+              b.position.lerp(p, idle);
+            }
+          }
+        } else if (traveler.visible) {
           const bob = Math.sin(time * 7) * 0.04;
           cloak.position.y = 0.55 + bob;
           head.position.y = 1.12 + bob;
