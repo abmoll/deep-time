@@ -1067,7 +1067,7 @@ let ArchipelagoWorld;
        Math.PI flips that to face inward. Pedestal top: marker-local y = 0.36. */
     const LIFE_CREATURES = {
       "Cambrian explosion": { file: "trilobite.glb", name: "trilobite", targetSize: 1.5, rotationY: Math.PI, tiltX: 0 },
-      "First vertebrates": { file: "clownfish.glb", name: "early-fish", targetSize: 1.7, rotationY: -Math.PI / 2 + 0.6 },
+      "First vertebrates": { file: "jawless_fish.glb", name: "jawless-fish", targetSize: 1.7, rotationY: -Math.PI / 2 + 0.6 },
       "First dinosaurs": { file: "stegosaurus.glb", name: "stegosaurus", targetSize: 3.4, rotationY: -Math.PI / 2 + 0.5 },
       "Dinosaur extinction": { file: "trex.glb", name: "t-rex", targetSize: 3.8, rotationY: -Math.PI / 2 + 0.5 },
       "First mammals": { file: "sabertooth.glb", name: "sabertooth", targetSize: 2.5, rotationY: -Math.PI / 2 + 0.5 },
