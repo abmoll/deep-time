@@ -1251,7 +1251,7 @@ let ArchipelagoWorld;
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe1a8 }));
     lamp.position.set(0, 0.85, 0.28);
     traveler.add(cloak, head, hood, lamp);
-    // Traveler: "American historic explorer" by Arqueomodel3D (Sketchfab, CC BY 4.0), supplied by the author. Static mesh, no rig.
+    // Traveler: "Indiana Jones" by ThisIsntAPerson (Sketchfab, CC BY 4.0), supplied by the author. Rigged; looping walk clip.
     // The simple cone above stays only as a fallback until the model loads (or if it fails).
     const ranger = { mixer: null, walk: null, bones: null, model: null, last: null, speed: 0, blend: 0 };
     traveler.userData.ranger = ranger;
