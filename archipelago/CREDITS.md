@@ -37,3 +37,8 @@ Life island creatures — loaded only when you enter Life (or step onto a bridge
 - Tyrannosaurus rex at "Dinosaur extinction": "[Realistic T-Rex](https://grab3d.com/models/creatures/realistic-t-rex/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Saber-toothed cat at "First mammals": "[Saber-Toothed Cat](https://grab3d.com/models/creatures/sabertooth-tiger/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Gorilla at "First primates": "[Silverback Gorilla](https://grab3d.com/models/animals/gorilla/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Kelp seaweed at "Multicellular life": "[Kelp Seaweed](https://grab3d.com/models/nature/seaweed/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Jellyfish at "Ediacaran biota": "[Jellyfish](https://grab3d.com/models/animals/jellyfish/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Fern at "First land plants": "[Fern](https://grab3d.com/models/nature/fern/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Dead tree at "Great Dying": "[Dead Tree](https://grab3d.com/models/nature/dead-tree/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Poppy cluster at "First flowering plants": "[Poppy Cluster](https://grab3d.com/models/nature/poppy/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

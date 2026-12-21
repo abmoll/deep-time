@@ -1072,6 +1072,12 @@ let ArchipelagoWorld;
       "Dinosaur extinction": { file: "trex.glb", name: "t-rex", targetSize: 3.8, rotationY: -Math.PI / 2 + 0.5 },
       "First mammals": { file: "sabertooth.glb", name: "sabertooth", targetSize: 2.5, rotationY: -Math.PI / 2 + 0.5 },
       "First primates": { file: "gorilla.glb", name: "gorilla", targetSize: 2.1, rotationY: -Math.PI / 2 },
+      // Second batch of Life stations (CC0 Grab3D models, see CREDITS.md).
+      "Multicellular life": { file: "kelp.glb", name: "kelp", targetSize: 2.2, rotationY: 0.4 },
+      "Ediacaran biota": { file: "jellyfish.glb", name: "jellyfish", targetSize: 2.0, rotationY: 0.3 },
+      "First land plants": { file: "fern-plant.glb", name: "fern-plant", targetSize: 2.0, rotationY: 0.5 },
+      "Great Dying": { file: "dead-tree.glb", name: "dead-tree", targetSize: 2.6, rotationY: 0.3 },
+      "First flowering plants": { file: "poppy.glb", name: "poppy", targetSize: 2.0, rotationY: 0.3 },
     };
     const MODEL_DIR = new URL("../models/", import.meta.url);
     function registerLifeCreature(event, marker) {
