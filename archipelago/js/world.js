@@ -1715,6 +1715,7 @@ let ArchipelagoWorld;
       if (!isFinite(r) || r > 8) r = stop.footprint || 0;
       return r * Math.max(1, MAX_STATION_SCALE / ms);
     }
+    let keepGen = 0;
     function refreshStationKeep(stop) {
       const ringOuter = RING_OUTER * MAX_STATION_SCALE;
       const foot = stationFootprint(stop);
@@ -1723,6 +1724,7 @@ let ArchipelagoWorld;
       // Generous: Indy's center stays >= footprint + 1.3, and his body (>= 0.75) stays outside
       // the ground ring and the model.
       stop.keep = Math.max(ringOuter + 1.35, foot + 1.35, ringOuter + 0.85 + INDY_RADIUS * 0.6);
+      keepGen++;
       return stop.keep;
     }
     function railGroundY(x, z) {
@@ -1885,41 +1887,185 @@ let ArchipelagoWorld;
     }
     // ---- Rail geometry helpers (direct straight segments + gentle avoidance) ----
     const BR_CLEAR = BRIDGE_HALF + 0.9; // island rail keeps this far from a bridge deck span
+    // Per-bridge cache for the rail builder: segment data in flat arrays, a bounding box for quick
+    // rejection, and a reusable result object (railValid only reads .d, so no allocation per call).
+    const bridgeRailCache = new Map();
+    function bridgeRailData(br) {
+      let d = bridgeRailCache.get(br);
+      if (d) return d;
+      const smp = br.samples;
+      const n = smp.length - 1;
+      const ax = new Float64Array(n), az = new Float64Array(n), abx = new Float64Array(n), abz = new Float64Array(n), inv = new Float64Array(n);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const a = smp[i], b = smp[i + 1];
+        ax[i] = a.x; az[i] = a.z; abx[i] = b.x - a.x; abz[i] = b.z - a.z;
+        inv[i] = 1 / (abx[i] * abx[i] + abz[i] * abz[i] || 1);
+      }
+      for (const p of smp) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+      d = { smp, n, ax, az, abx, abz, inv, minX, maxX, minZ, maxZ, res: { d: 0, best: null }, far: { d: Infinity, best: null } };
+      bridgeRailCache.set(br, d);
+      return d;
+    }
     function bridgeSpanDist(br, x, z) {
       // Distance to the bridge deck span; Infinity when the closest point is a deck end
       // (i.e. the query point lies beyond the entrance, in the approach zone).
-      const smp = br.samples;
-      let best = null;
-      for (let i = 0; i < smp.length - 1; i++) {
-        const a = smp[i], b = smp[i + 1];
-        const abx = b.x - a.x, abz = b.z - a.z;
-        const l2 = abx * abx + abz * abz || 1;
-        const traw = ((x - a.x) * abx + (z - a.z) * abz) / l2;
+      const D = bridgeRailData(br);
+      // Outside the deck's bounding box by more than any clearance the rail builder tests:
+      // the true span distance is larger than that, so the point cannot be blocked.
+      const FAR = BR_CLEAR + 0.2 + 0.5;
+      const ox = x < D.minX ? D.minX - x : x > D.maxX ? x - D.maxX : 0;
+      const oz = z < D.minZ ? D.minZ - z : z > D.maxZ ? z - D.maxZ : 0;
+      if (ox > FAR || oz > FAR || ox * ox + oz * oz > FAR * FAR) return D.far;
+      const smp = D.smp;
+      let bd = Infinity, bi = 0, btraw = 0, bpx = 0, bpz = 0;
+      for (let i = 0; i < D.n; i++) {
+        const abx = D.abx[i], abz = D.abz[i];
+        const traw = ((x - D.ax[i]) * abx + (z - D.az[i]) * abz) * D.inv[i];
         const t = Math.max(0, Math.min(1, traw));
-        const px = a.x + abx * t, pz = a.z + abz * t;
+        const px = D.ax[i] + abx * t, pz = D.az[i] + abz * t;
         const d = Math.hypot(x - px, z - pz);
-        if (!best || d < best.d) best = { d, i, traw, px, pz };
+        if (d < bd) { bd = d; bi = i; btraw = traw; bpx = px; bpz = pz; }
       }
-      if ((best.i === 0 && best.traw <= 0) || (best.i === smp.length - 2 && best.traw >= 1)) return { d: Infinity, best };
-      return { d: best.d, best };
+      const best = { d: bd, i: bi, traw: btraw, px: bpx, pz: bpz };
+      const r = D.res;
+      r.best = best;
+      r.d = ((best.i === 0 && best.traw <= 0) || (best.i === smp.length - 2 && best.traw >= 1)) ? Infinity : best.d;
+      return r;
     }
-    function islandBridges(isl) { return bridges.filter((br) => br.from === isl || br.to === isl); }
+    const islandBridgeCache = new Map();
+    function islandBridges(isl) {
+      let list = islandBridgeCache.get(isl);
+      if (!list) { list = bridges.filter((br) => br.from === isl || br.to === isl); islandBridgeCache.set(isl, list); }
+      return list;
+    }
+    // Memoized per station; recomputed if the station or its walk stop moves.
+    const stationRailRadiusCache = new Map();
     function stationRailRadius(st) {
+      const w0 = st.walkPos;
+      const c = stationRailRadiusCache.get(st);
+      if (c && c.px === st.position.x && c.pz === st.position.z && c.wx === (w0 ? w0.x : null) && c.wz === (w0 ? w0.z : null) && c.keep === st.keep && c.ring === st.ringOuter) return c.R;
+      const R = computeStationRailRadius(st);
+      stationRailRadiusCache.set(st, { R, px: st.position.x, pz: st.position.z, wx: w0 ? w0.x : null, wz: w0 ? w0.z : null, keep: st.keep, ring: st.ringOuter });
+      return R;
+    }
+    function computeStationRailRadius(st) {
       // Keep-out radius for the rail, never larger than what the station's own walk stop allows.
       const w = st.walkPos;
       const dw = w ? Math.hypot(w.x - st.position.x, w.z - st.position.z) : st.keep;
       return Math.max(Math.min(st.keep + 0.04, dw - 0.12), Math.min(st.ringOuter + 0.8, dw - 0.12));
     }
+    // Flat per-island station list (x, z, keep-out radius) so railValid, which runs millions of
+    // times while routing, avoids per-station object/property lookups. Rebuilt if anything it
+    // depends on changed, so results are identical to querying each station directly.
+    const islandStationCache = new Map();
+    let islandStationStamp = -1;
+    function islandStationData(isl) {
+      // Station keep-out radii depend on keep, which refreshStationKeep updates; key on those values.
+      if (keepGen !== islandStationStamp) { islandStationCache.clear(); islandStationStamp = keepGen; }
+      let c = islandStationCache.get(isl);
+      if (c) return c;
+      const list = stops.filter((st) => st.era === isl);
+      const n = list.length;
+      c = { n, x: new Float64Array(n), z: new Float64Array(n), r: new Float64Array(n) };
+      for (let k = 0; k < n; k++) {
+        const st = list[k];
+        c.x[k] = st.position.x; c.z[k] = st.position.z; c.r[k] = stationRailRadius(st);
+      }
+      islandStationCache.set(isl, c);
+      return c;
+    }
     function railValid(isl, x, z, ignoreStops) {
       if (!railInside(isl, x, z, 1.25)) return false;
-      if (!ignoreStops) for (const st of stops) {
-        if (st.era !== isl) continue;
-        if (Math.hypot(x - st.position.x, z - st.position.z) < stationRailRadius(st)) return false;
+      if (!ignoreStops) {
+        const S = islandStationData(isl);
+        for (let k = 0; k < S.n; k++) {
+          if (Math.hypot(x - S.x[k], z - S.z[k]) < S.r[k]) return false;
+        }
       }
       for (const br of islandBridges(isl)) if (bridgeSpanDist(br, x, z).d < BR_CLEAR) return false;
       return true;
     }
+    // Exact clearance shortcuts for segClear. They only ever answer "clear" when every sample the
+    // original check would test is valid, so segClear returns exactly the same result as before.
+    function orient(ax, az, bx, bz, cx, cz) { return (bx - ax) * (cz - az) - (bz - az) * (cx - ax); }
+    function ptSegD2(px, pz, ax, az, bx, bz) {
+      const dx = bx - ax, dz = bz - az;
+      const l2 = dx * dx + dz * dz;
+      let t = l2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const qx = ax + dx * t - px, qz = az + dz * t - pz;
+      return qx * qx + qz * qz;
+    }
+    function segSegD2(ax, az, bx, bz, cx, cz, dx, dz) {
+      const o1 = orient(ax, az, bx, bz, cx, cz), o2 = orient(ax, az, bx, bz, dx, dz);
+      const o3 = orient(cx, cz, dx, dz, ax, az), o4 = orient(cx, cz, dx, dz, bx, bz);
+      if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) return 0;
+      return Math.min(ptSegD2(ax, az, cx, cz, dx, dz), ptSegD2(bx, bz, cx, cz, dx, dz), ptSegD2(cx, cz, ax, az, bx, bz), ptSegD2(dx, dz, ax, az, bx, bz));
+    }
+    // Squared distance from point p to segment ab, plus where along ab (0..L) the closest point lies.
+    const _psc = { d2: 0, along: 0 };
+    function ptSegClosest(px, pz, ax, az, bx, bz) {
+      const dx = bx - ax, dz = bz - az;
+      const L = Math.hypot(dx, dz);
+      let t = L > 0 ? ((px - ax) * dx + (pz - az) * dz) / (L * L) : 0;
+      t = Math.max(0, Math.min(1, t));
+      const qx = ax + dx * t - px, qz = az + dz * t - pz;
+      _psc.d2 = qx * qx + qz * qz;
+      _psc.along = t * L;
+      return _psc;
+    }
+    // True only if one of the interior samples segClear tests, at distances k*L/n (k = 1..n-1),
+    // lies strictly inside the keep-out disk (cx, cz, R). Then segClear is certainly false.
+    function diskHitsSample(cx, cz, R, a, b, L, n) {
+      if (n < 2) return false;
+      const c = ptSegClosest(cx, cz, a.x, a.z, b.x, b.z);
+      if (c.d2 >= R * R) return false;
+      const h = Math.sqrt(R * R - c.d2) - 1e-6; // half-length of the chord inside the disk
+      const step = L / n;
+      let k0 = Math.max(1, Math.ceil((c.along - h) / step));
+      const k1 = Math.min(n - 1, Math.floor((c.along + h) / step));
+      const dx = b.x - a.x, dz = b.z - a.z;
+      for (; k0 <= k1; k0++) {
+        const t = k0 / n;
+        const ex = a.x + dx * t - cx, ez = a.z + dz * t - cz;
+        if (Math.hypot(ex, ez) < R) return true;
+      }
+      return false;
+    }
+    function segDefinitelyBlocked(isl, a, b) {
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      const n = Math.max(1, Math.ceil(L / 0.2));
+      if (n < 2) return false;
+      const S = islandStationData(isl);
+      for (let k = 0; k < S.n; k++) if (diskHitsSample(S.x[k], S.z[k], S.r[k], a, b, L, n)) return true;
+      return false;
+    }
+    function segDefinitelyClear(isl, a, b) {
+      // Island interior is a disk, so a segment with both ends inside stays inside.
+      if (!railInside(isl, a.x, a.z, 1.25) || !railInside(isl, b.x, b.z, 1.25)) return false;
+      const S = islandStationData(isl);
+      for (let k = 0; k < S.n; k++) {
+        const rr = S.r[k] + 1e-6;
+        if (ptSegD2(S.x[k], S.z[k], a.x, a.z, b.x, b.z) < rr * rr) return false;
+      }
+      const cc = BR_CLEAR + 1e-6;
+      for (const br of islandBridges(isl)) {
+        const D = bridgeRailData(br);
+        const smp = D.smp;
+        // Only the deck span counts (points beyond the entrances are exempt), so skip the end pieces'
+        // contribution the same way bridgeSpanDist does: test against the span but ignore a segment
+        // that lies entirely beyond an entrance.
+        for (let i = 0; i < D.n; i++) {
+          const cx = D.ax[i], cz = D.az[i], ex = cx + D.abx[i], ez = cz + D.abz[i];
+          if (segSegD2(a.x, a.z, b.x, b.z, cx, cz, ex, ez) < cc * cc) return false;
+        }
+      }
+      return true;
+    }
     function segClear(isl, a, b) {
+      if (segDefinitelyClear(isl, a, b)) return true;
+      if (segDefinitelyBlocked(isl, a, b)) return false;
       const L = Math.hypot(b.x - a.x, b.z - a.z);
       const n = Math.max(1, Math.ceil(L / 0.2));
       for (let k = 1; k < n; k++) {
