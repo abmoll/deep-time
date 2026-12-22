@@ -2287,8 +2287,47 @@ let ArchipelagoWorld;
         j = e + 1;
       }
     }
+    // Line layout: stations are ~3.6 apart, so walk stops on alternating sides would make the
+    // rail cross the station line between two stations (through their rings). Put every Earth
+    // walk stop on the same side of the line, the side away from the volcano, so the rail runs
+    // beside the line.
+    function placeEarthLineWalkStops() {
+      const isl = earthIsland;
+      const ax = isl.cx + EARTH_LINE_A.x, az = isl.cz + EARTH_LINE_A.z;
+      const dx = EARTH_LINE_B.x - EARTH_LINE_A.x, dz = EARTH_LINE_B.z - EARTH_LINE_A.z;
+      const L = Math.hypot(dx, dz) || 1;
+      // Direction of decreasing signed side distance (away from the volcano).
+      const nx = -dz / L, nz = dx / L;
+      for (const stop of earthStops) {
+        const d = stop.keep + 0.25;
+        let x = stop.position.x + nx * d, z = stop.position.z + nz * d;
+        if (!railInside(isl, x, z, 1.35)) {
+          // Slide along the keep circle toward the island center until inside the rim.
+          let best = null;
+          for (let m = 1; m <= 30; m++) {
+            for (const sgn of [1, -1]) {
+              const ang = sgn * m * 0.05;
+              const cx = nx * Math.cos(ang) - nz * Math.sin(ang), cz = nx * Math.sin(ang) + nz * Math.cos(ang);
+              const px = stop.position.x + cx * d, pz = stop.position.z + cz * d;
+              if (!railInside(isl, px, pz, 1.35)) continue;
+              const side = ((px - ax) * dz - (pz - az) * dx) / L;
+              if (side > -2.6) continue;
+              let clear = Infinity;
+              for (const o of earthStops) if (o !== stop) clear = Math.min(clear, Math.hypot(o.position.x - px, o.position.z - pz) - o.keep);
+              const score = Math.min(clear, 4) - m * 0.02;
+              if (!best || score > best.score) best = { x: px, z: pz, score };
+            }
+            if (best) break;
+          }
+          if (best) { x = best.x; z = best.z; }
+        }
+        stop.walkPos = new THREE.Vector3(x, railGroundY(x, z), z);
+      }
+    }
+
     function buildRail() {
       placeWalkStops();
+      if (earthLayout === "line") placeEarthLineWalkStops();
       for (const stop of stops) {
         const isl = stop.era;
         const w = stop.walkPos;
@@ -2314,7 +2353,10 @@ let ArchipelagoWorld;
         const outAp = isl.outGate ? safeApproach(isl, bridgeApproach(isl.outGate.bridge, true)) : null;
         const nodes = [];
         if (inAp) nodes.push({ x: inAp.x, z: inAp.z, stop: -1 });
+        const lineHere = earthLayout === "line" && isl === earthIsland;
+        if (lineHere && inAp) for (const v of EARTH_LINE_VIA_IN) nodes.push({ x: isl.cx + v.x, z: isl.cz + v.z, stop: -1 });
         for (const st of islStops) nodes.push({ x: st.walkPos.x, z: st.walkPos.z, stop: stops.indexOf(st) });
+        if (lineHere && outAp) for (const v of EARTH_LINE_VIA_OUT) nodes.push({ x: isl.cx + v.x, z: isl.cz + v.z, stop: -1 });
         if (outAp) nodes.push({ x: outAp.x, z: outAp.z, stop: -1 });
         const routed = [nodes[0]];
         for (let i = 0; i < nodes.length - 1; i++) {
@@ -2390,6 +2432,51 @@ let ArchipelagoWorld;
       }
       return bs;
     };
+    /* Earth station layouts. "current" is the original grid (default). "line" places Earth's
+       10 stations in one straight chronological line inside the same island. Only station
+       positions (markers, stops, the island route) change; island shape, terrain, and scenery
+       are untouched. */
+    const earthIsland = islands.find((isl) => isl.name === "Earth");
+    const earthStops = stops.filter((st) => st.era === earthIsland);
+    const earthOriginal = earthStops.map((st) => ({ x: st.marker.position.x, z: st.marker.position.z, rot: st.marker.rotation.y }));
+    const EARTH_LINE_A = { x: -4.13, z: 16.01 };
+    const EARTH_LINE_B = { x: 12.98, z: -11.37 };
+    // Waypoints just past each end of the line, on the walk-stop side, so the bridge approaches
+    // reach the end walk stops without cutting past the end stations.
+    const EARTH_LINE_VIA_IN = [{ x: -9.9, z: 16.0 }, { x: -6.6, z: 17.4 }];
+    const EARTH_LINE_VIA_OUT = [{ x: 16.2, z: -8.2 }];
+    let earthLayout = "current";
+    function setEarthLayout(kind) {
+      const line = kind === "line";
+      if ((line ? "line" : "current") === earthLayout) return earthLayout;
+      earthLayout = line ? "line" : "current";
+      const isl = earthIsland;
+      earthStops.forEach((st, i) => {
+        let x, z, rot;
+        if (line) {
+          const t = earthStops.length > 1 ? i / (earthStops.length - 1) : 0;
+          x = EARTH_LINE_A.x + (EARTH_LINE_B.x - EARTH_LINE_A.x) * t;
+          z = EARTH_LINE_A.z + (EARTH_LINE_B.z - EARTH_LINE_A.z) * t;
+          rot = Math.atan2(x, z);
+        } else {
+          x = earthOriginal[i].x; z = earthOriginal[i].z; rot = earthOriginal[i].rot;
+        }
+        st.marker.position.x = x;
+        st.marker.position.z = z;
+        st.marker.rotation.y = rot;
+        st.position.set(isl.cx + x, SURFACE, isl.cz + z);
+        isl.local[i].x = x;
+        isl.local[i].z = z;
+      });
+      const route = [];
+      if (isl.inGate) route.push({ x: isl.inGate.position.x - isl.cx, z: isl.inGate.position.z - isl.cz });
+      for (const p of isl.local) route.push({ x: p.x, z: p.z });
+      if (isl.outGate) route.push({ x: isl.outGate.position.x - isl.cx, z: isl.outGate.position.z - isl.cz });
+      isl.local.route = route;
+      buildRail();
+      return earthLayout;
+    }
+
     rail.rebuild = buildRail;
     buildRail();
 
@@ -2402,6 +2489,8 @@ let ArchipelagoWorld;
       rail,
       railGroundY,
       refreshStationKeep,
+      setEarthLayout,
+      earthLayout: () => earthLayout,
       gateways,
       bridgeHalf: BRIDGE_HALF,
       closestOnBridge(x, z) {

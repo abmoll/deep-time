@@ -1203,6 +1203,7 @@ window.THREE = THREE;
     world.update(now, camera, dt);
     layoutOverlays();
     layoutWalkTags();
+    updateEarthLayoutToggle();
     if (composer) composer.render();
     else renderer.render(scene, camera);
   }
@@ -1675,7 +1676,55 @@ window.THREE = THREE;
     } else railS = rail.nearestS(world.traveler.position.x, world.traveler.position.z);
   }
 
+  // Earth station layout toggle: "Current layout" (default) or straight chronological "Line".
+  const earthLayoutEl = document.getElementById("earth-layout");
+  function updateEarthLayoutToggle() {
+    if (!earthLayoutEl) return;
+    const show = mode === "island" && currentEra && currentEra.name === "Earth" && !document.body.classList.contains("plate-mode");
+    if (earthLayoutEl.hidden === show) earthLayoutEl.hidden = !show;
+  }
+  function switchEarthLayout(kind) {
+    if (!world.setEarthLayout) return;
+    const before = world.earthLayout();
+    const px = world.traveler.position.x, pz = world.traveler.position.z;
+    const onEarth = world.islandAt(px, pz) && world.islandAt(px, pz).name === "Earth";
+    const nearIdx = nearestRailStop();
+    const nearStop = world.stops[nearIdx];
+    const atStop = nearStop && Math.abs(rail.stopS[nearIdx] - railS) < 0.6;
+    railTrip = null;
+    holdDir = 0;
+    world.setEarthLayout(kind);
+    if (world.earthLayout() !== before) {
+      if (onEarth && atStop && nearStop.era.name === "Earth") {
+        railS = rail.stopS[nearStop.index];
+      } else if (onEarth && selected && selected.era.name === "Earth") {
+        railS = rail.stopS[selected.index];
+      } else {
+        railS = rail.nearestS(px, pz);
+      }
+      const p = rail.at(railS);
+      world.traveler.position.set(p.x, p.y, p.z);
+      if (onEarth) {
+        const st = world.stops[nearestRailStop()];
+        if (st) { selectStop(st, { quiet: card.hidden }); faceStation(st, true); }
+        snapCamera();
+      }
+    }
+    if (earthLayoutEl) {
+      for (const b of earthLayoutEl.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.layout === world.earthLayout() ? "true" : "false");
+    }
+  }
+  if (earthLayoutEl) {
+    earthLayoutEl.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (b) switchEarthLayout(b.dataset.layout);
+    });
+    earthLayoutEl.addEventListener("pointerdown", (e) => e.stopPropagation());
+  }
+
   window.ARCH = {
+    earthLayout: () => (world.earthLayout ? world.earthLayout() : "current"),
+    setEarthLayout: (k) => switchEarthLayout(k),
     railState() {
       const p = world.traveler.position;
       return { s: railS, len: rail.len, mode, moving: railMoving, trip: !!railTrip, selected: selected ? selected.event.n : null, selectedIndex: selected ? selected.index : -1,

@@ -780,3 +780,35 @@ body.plate-mode .brand {
 /* Rail walk hints: keep the bottom hint on one clean row on phones. */
 #hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { #hint { font-size: 10.5px; white-space: nowrap; } }
+
+
+/* Earth station layout toggle (3D walk, Earth island only). */
+#earth-layout {
+  position: fixed;
+  z-index: 4;
+  left: calc(12px + env(safe-area-inset-left));
+  top: calc(104px + env(safe-area-inset-top));
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(8, 10, 18, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(6px);
+}
+#earth-layout[hidden] { display: none; }
+#earth-layout button {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  color: rgba(240, 238, 250, 0.82);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#earth-layout button[aria-pressed="true"] {
+  background: rgba(255, 214, 150, 0.92);
+  color: #2a1a0c;
+}
