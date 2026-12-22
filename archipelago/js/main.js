@@ -122,6 +122,8 @@ window.THREE = THREE;
   const LOOK_SENS_TOUCH = 0.0027;
   let lastLookAt = -10;
   let travelYaw = null;
+  let railVel = 0;
+  let manualRail = false;
   function followDistInit() {
     return tier === "phone" ? 7.6 : 6.1;
   }
@@ -231,6 +233,12 @@ window.THREE = THREE;
     el.querySelector("span").textContent = stop.event.n;
     el.style.setProperty("--mark", stop.era.color);
     el.hidden = true;
+    el.style.pointerEvents = "auto";
+    el.style.cursor = "pointer";
+    el.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (mode === "island") goToStation(stop);
+    });
     labelLayer.appendChild(el);
     stop.tag = el;
     return el;
@@ -340,8 +348,8 @@ window.THREE = THREE;
   }
   function hintText() {
     if (mode === "overview") return "Click an island, or choose an era along the bottom.";
-    if (showStick()) return "Drag the joystick to walk. Drag the view to look. Tap a landmark or gateway, or use the arrows.";
-    return "WASD or arrows walk. Drag to look. Scroll to zoom. Buttons or [ ] follow the path.";
+    if (showStick()) return "Tap ‹ › to step · Hold to walk time · Tap a station to skip · Drag to orbit 360°";
+    return "Hold ↑/↓ or ‹ › to walk time · Tap any station to skip · Drag to orbit 360°";
   }
   function showChrome() {
     syncChromeClass();
@@ -551,19 +559,120 @@ window.THREE = THREE;
   function travelerX() { return world.traveler.position.x; }
   function travelerZ() { return world.traveler.position.z; }
 
-  function placeTraveler(stop, back) {
-    const era = stop.era;
-    let dx = stop.position.x - era.cx;
-    let dz = stop.position.z - era.cz;
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len;
-    dz /= len;
-    const dist = back == null ? 0 : back;
-    world.traveler.position.set(stop.position.x - dx * dist, world.SURFACE, stop.position.z - dz * dist);
-    world.traveler.visible = true;
-    yaw = Math.atan2(dx, dz);
-    world.traveler.rotation.y = yaw;
+  /* ---------------- Rail-only chronological walking ---------------- */
+  const rail = world.rail;
+  let railS = 0;
+  let railTrip = null; // { target, stop, speed|dur, glide, t, from, thenStop }
+  let holdDir = 0; // -1 / +1 while Back / Forward is held
+  let railMoving = false;
+  const RAIL_SPEED = 6.2;
+  function walkPosOf(stop) {
+    return stop.walkPos || stop.position;
   }
+  function faceStation(stop, instant) {
+    const w = world.traveler.position;
+    const dx = stop.position.x - w.x;
+    const dz = stop.position.z - w.z;
+    if (dx * dx + dz * dz < 1e-4) return;
+    const want = Math.atan2(dx, dz);
+    world.traveler.rotation.y = instant ? want : dampAngle(world.traveler.rotation.y, want, 4.5, faceStation.dt || 0.016);
+  }
+  function placeTraveler(stop) {
+    railS = rail.stopS[stop.index];
+    const w = rail.at(railS);
+    world.traveler.position.set(w.x, w.y, w.z);
+    world.traveler.visible = true;
+    railTrip = null;
+    holdDir = 0;
+    faceStation(stop, true);
+    // Frame Indy and the exhibit side by side: look from behind Indy toward the station.
+    const dx = stop.position.x - w.x;
+    const dz = stop.position.z - w.z;
+    const toStation = Math.atan2(dx, dz);
+    const t = rail.tangent(railS);
+    yaw = toStation + wrapAngle(Math.atan2(t.x, t.z) - toStation) * 0.28;
+  }
+  function nearestRailStop() {
+    let best = 0;
+    let bd = Infinity;
+    rail.stopS.forEach((s, i) => {
+      const d = Math.abs(s - railS);
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  function railStopAt(x, z) {
+    // Station whose walk stop is at (x, z), if any.
+    let best = null;
+    let bd = 0.6;
+    for (const st of world.stops) {
+      const w = walkPosOf(st);
+      const d = Math.hypot(w.x - x, w.z - z);
+      if (d < bd) { bd = d; best = st; }
+    }
+    return best;
+  }
+  function goToStation(stop, opts) {
+    opts = opts || {};
+    if (!stop) return;
+    if (mode !== "island") {
+      flyTo(stop);
+      return;
+    }
+    holdDir = 0;
+    const target = rail.stopS[stop.index];
+    const fromIdx = nearestRailStop();
+    const gap = Math.abs(stop.index - fromIdx);
+    const dist = Math.abs(target - railS);
+    if (dist < 0.05) {
+      railTrip = null;
+      selectStop(stop, { show: opts.show !== false });
+      return;
+    }
+    const sameEra = stop.era === world.stops[fromIdx].era;
+    const walk = sameEra && gap <= 3 && !opts.glide;
+    railTrip = {
+      target,
+      stop,
+      glide: !walk,
+      t: 0,
+      from: railS,
+      dur: reducedMotion ? 0.35 : walk ? Math.max(0.6, dist / RAIL_SPEED) : Math.min(1.4, 0.9 + dist / 900),
+      show: opts.show !== false,
+    };
+    vel.x = 0;
+    vel.z = 0;
+  }
+  function railStep(dir) {
+    if (playerOpen() || !videosPanel.hidden || mode !== "island") {
+      if (mode === "overview") stepGuidedOverview(dir);
+      return;
+    }
+    let idx;
+    if (dir > 0) {
+      idx = rail.stopS.findIndex((s) => s > railS + 0.3);
+      if (idx < 0) return;
+    } else {
+      idx = -1;
+      for (let i = rail.stopS.length - 1; i >= 0; i--) if (rail.stopS[i] < railS - 0.3) { idx = i; break; }
+      if (idx < 0) return;
+    }
+    goToStation(world.stops[idx]);
+  }
+  function stepGuidedOverview(dir) {
+    const index = selected ? selected.index : here ? here.index : 0;
+    const stop = world.stops[index + dir];
+    if (stop) flyTo(stop);
+  }
+  function railReadInput() {
+    let d = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp") || keys.has("KeyD") || keys.has("ArrowRight")) d += 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown") || keys.has("KeyA") || keys.has("ArrowLeft")) d -= 1;
+    d += holdDir;
+    d += -stickVec.y; // joystick up = forward in time, down = back in time
+    return Math.max(-1, Math.min(1, d));
+  }
+
   function framingLift() {
     if (mode !== "island" || card.hidden) return 0;
     const h = canvas.clientHeight || innerHeight;
@@ -573,26 +682,50 @@ window.THREE = THREE;
     // Portrait phones: the card covers much of the lower half, so lift more.
     return (h > w ? 2.2 : 1.3) + covered * (h > w ? 3.2 : 1.6);
   }
-  function writeFollow(pos, outPos, outLook, useYaw, usePitch, useDist) {
+  // Orbit camera: yaw/pitch circle the pivot (Indy, or midway between Indy and the station he
+  // is stopped at) so a full 360° turn keeps both in frame from every angle.
+  const orbitPivot = new THREE.Vector3();
+  let pivotReady = false;
+  function orbitTargetPivot(out) {
+    const t = world.traveler.position;
+    out.set(t.x, t.y + 1.25, t.z);
+    if (mode === "island" && !railMoving && selected && selected.era === currentEra) {
+      const w = walkPosOf(selected);
+      if (Math.hypot(w.x - t.x, w.z - t.z) < 1.2) {
+        out.x += (selected.position.x - t.x) * 0.5;
+        out.z += (selected.position.z - t.z) * 0.5;
+        out.y = t.y + 1.35;
+      }
+    }
+    return out;
+  }
+  const _pv = new THREE.Vector3();
+  function writeFollow(pos, outPos, outLook, useYaw, usePitch, useDist, pivot) {
     const y = useYaw == null ? yaw : useYaw;
     const p = usePitch == null ? pitchAngle : usePitch;
     const dist = useDist == null ? followDist : useDist;
-    const fx = Math.sin(y);
-    const fz = Math.cos(y);
-    const back = dist * Math.cos(p);
-    const rx = fz;
-    const rz = -fx;
-    const shoulder = 1.45;
-    outPos.set(pos.x - fx * back + rx * shoulder, pos.y + 1.55 + Math.sin(p) * dist * 0.35, pos.z - fz * back + rz * shoulder);
-    outLook.set(pos.x + fx * 8 + rx * 0.3, pos.y + 2.4, pos.z + fz * 8 + rz * 0.3);
+    const c = pivot || pos;
+    const base = pivot ? 0 : 1.25;
+    outLook.set(c.x, pivot ? c.y : pos.y + base, c.z);
+    outPos.set(c.x - Math.sin(y) * dist * Math.cos(p), outLook.y + Math.sin(p) * dist, c.z - Math.cos(y) * dist * Math.cos(p));
   }
+  const PITCH_MIN = 0.06;
+  const PITCH_MAX = 1.35;
+  const ZOOM_MIN = 3.4;
+  const ZOOM_MAX = 18;
   const _fp = new THREE.Vector3();
   const _fl = new THREE.Vector3();
   function applyFollow(dt) {
-    writeFollow(world.traveler.position, _fp, _fl, camYaw, camPitch, camDist);
+    orbitTargetPivot(_pv);
+    if (!pivotReady || !camReady || dt == null) {
+      orbitPivot.copy(_pv);
+      pivotReady = true;
+    } else orbitPivot.lerp(_pv, 1 - Math.exp(-3.5 * dt));
+    writeFollow(world.traveler.position, _fp, _fl, camYaw, camPitch, camDist, orbitPivot);
+    const floor = world.railGroundY(_fp.x, _fp.z) + 0.45;
+    if (_fp.y < floor) _fp.y = floor;
     const lift = framingLift();
     _fl.y -= lift;
-    if (_fp.y < 1.4) _fp.y = 1.4;
     if (!camReady || dt == null) {
       camPos.copy(_fp);
       camLook.copy(_fl);
@@ -637,11 +770,10 @@ window.THREE = THREE;
     followDist = tier === "phone" ? 7.6 : 6.1;
     const destPos = new THREE.Vector3();
     const destLook = new THREE.Vector3();
-    writeFollow(stop.position, destPos, destLook);
+    writeFollow(walkPosOf(stop), destPos, destLook, endYaw, 0.2, followDist, walkPosOf(stop).clone().setY(walkPosOf(stop).y + 1.25));
     yaw = prevYaw;
     world.traveler.visible = true;
-    world.traveler.position.copy(stop.position);
-    world.traveler.rotation.y = endYaw;
+    placeTraveler(stop);
     flight = {
       t: 0,
       dur: reducedMotion ? 0.4 : 2.6,
@@ -662,12 +794,10 @@ window.THREE = THREE;
   function finishFlight() {
     const done = flight.done;
     const stop = flight.stop;
-    yaw = flight.endYaw;
     pitchAngle = 0.2;
     mode = "island";
     currentEra = stop.era;
-    world.traveler.position.copy(stop.position);
-    world.traveler.rotation.y = yaw;
+    placeTraveler(stop);
     flight = null;
     camYaw = yaw;
     camPitch = pitchAngle;
@@ -698,12 +828,13 @@ window.THREE = THREE;
     }
     return pts[pts.length - 1].clone();
   }
-  function startGuide(stop) {
+  function startGuide(stop, opts) {
     if (!stop) return;
     if (mode !== "island") {
       flyTo(stop);
       return;
     }
+    return goToStation(stop, opts);
     if (stop.position.distanceTo(world.traveler.position) < 0.4) {
       guide = null;
       selectStop(stop, { show: true });
@@ -759,6 +890,10 @@ window.THREE = THREE;
   }
   function stepGuided(dir) {
     if (playerOpen() || !videosPanel.hidden) return;
+    if (mode === "island") {
+      railStep(dir);
+      return;
+    }
     const index = selected ? selected.index : here ? here.index : 0;
     const stop = world.stops[index + dir];
     if (!stop) return;
@@ -847,11 +982,8 @@ window.THREE = THREE;
   function activate(hit) {
     if (!hit || playerOpen()) return;
     if (hit.type === "event") {
-      if (mode === "island" && hit.stop.era === currentEra) {
-        guide = null;
-        selectStop(hit.stop, { show: true });
-        lookToward(hit.stop);
-      } else flyTo(hit.stop);
+      if (mode === "island") goToStation(hit.stop);
+      else flyTo(hit.stop);
       return;
     }
     if (hit.type === "gateway") {
@@ -867,7 +999,7 @@ window.THREE = THREE;
   function crossGateway(gate) {
     if (!gate || mode !== "island") return;
     const target = gatewayTarget(gate);
-    if (target) startGuide(target);
+    if (target) goToStation(target);
   }
 
   function project(vec, el, extraY) {
@@ -966,85 +1098,78 @@ window.THREE = THREE;
       camera.lookAt(look);
       if (t >= 1) finishFlight();
     } else if (mode === "island") {
-      const input = readMove();
-      if (input.mag > 0.08 && guide) guide = null;
-      if (guide) {
-        guide.u += dt / guide.dur;
-        const t = Math.min(1, guide.u);
-        // Smootherstep: zero velocity and zero acceleration at both ends, so guided walks start and stop gently.
-        const e = t * t * t * (t * (t * 6 - 15) + 10);
-        const pos = guide.curve.getPointAt(e);
-        world.traveler.position.copy(pos);
-        const ahead = guide.curve.getPointAt(Math.min(1, e + 0.04));
-        const fdx = ahead.x - pos.x;
-        const fdz = ahead.z - pos.z;
-        if (fdx * fdx + fdz * fdz > 1e-6 && t < 0.97) {
-          yaw = dampAngle(yaw, Math.atan2(fdx, fdz), 3.2, dt);
-          world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, Math.atan2(fdx, fdz), 5, dt);
-        }
-        const near = world.traveler.position.distanceTo(guide.stop.position);
-        if (near < 4.5 || t >= 1) selectStop(guide.stop);
-        const stood = world.islandAt(pos.x, pos.z);
-        if (stood && stood !== currentEra) {
-          currentEra = stood;
-          showChrome();
-        }
+      // Rail-only walking: Indy always stays on the chronological rail.
+      guide = null;
+      const input = railReadInput();
+      let moving = false;
+      let dirSign = 0;
+      const sBefore = railS;
+      if (Math.abs(input) > 0.04) {
+        // Manual forward/back in time overrides any tap trip.
+        railTrip = null;
+        railVel = THREE.MathUtils.damp(railVel, input * RAIL_SPEED, 5, dt);
+        railS += railVel * dt;
+        moving = true;
+        manualRail = true;
+      } else if (railTrip) {
+        const trip = railTrip;
+        trip.t += dt / trip.dur;
+        const t = Math.min(1, trip.t);
+        const e = trip.glide ? (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2) : t * t * (3 - 2 * t);
+        railS = trip.from + (trip.target - trip.from) * e;
+        dirSign = Math.sign(trip.target - trip.from);
+        railVel = 0;
+        manualRail = false;
+        moving = t < 1;
         if (t >= 1) {
-          world.traveler.position.copy(guide.stop.position);
-          world.traveler.position.y = world.SURFACE;
-          currentEra = guide.stop.era;
-          guide = null;
-          showChrome();
-          selectStop(selected);
+          railS = trip.target;
+          railTrip = null;
         }
       } else {
-        const fx = Math.sin(yaw);
-        const fz = Math.cos(yaw);
-        const rx = fz;
-        const rz = -fx;
-        let slow = 1;
-        if (nearestStop(world.traveler.position.x, world.traveler.position.z, 1.45)) slow = 0.78;
-        const moving = input.mag > 0.04;
-        const speed = WALK_SPEED * slow; // calm stroll (was 12)
-        const wantX = moving ? (fx * input.y + rx * input.x) * speed : 0;
-        const wantZ = moving ? (fz * input.y + rz * input.x) * speed : 0;
-        // Frame-rate independent accel/decel (THREE.MathUtils.damp = 1 - exp(-lambda * dt); dt clamped <= 0.05).
-        const lambda = moving ? 4.2 : 4.6;
-        vel.x = THREE.MathUtils.damp(vel.x, wantX, lambda, dt);
-        vel.z = THREE.MathUtils.damp(vel.z, wantZ, lambda, dt);
-        if (!moving && Math.hypot(vel.x, vel.z) < 0.025) {
-          vel.x = 0;
-          vel.z = 0;
+        // Coast to a gentle stop where the key was released (never drift into a station).
+        railVel = THREE.MathUtils.damp(railVel, 0, 6, dt);
+        if (Math.abs(railVel) < 0.05) railVel = 0;
+        if (railVel) {
+          railS += railVel * dt;
+          moving = true;
+        } else manualRail = false;
+      }
+      railS = Math.max(0, Math.min(rail.len, railS));
+      const ds = railS - sBefore;
+      if (Math.abs(ds) > 1e-5) {
+        dirSign = Math.sign(ds);
+        const p = rail.at(railS);
+        world.traveler.position.set(p.x, p.y, p.z);
+        const tg = rail.tangent(railS);
+        const face = Math.atan2(tg.x * dirSign, tg.z * dirSign);
+        world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, face, 6, dt);
+        railMoving = true;
+        // Update the selected station as Indy passes each walk stop.
+        const near = nearestRailStop();
+        const st = world.stops[near];
+        if (st !== selected && Math.abs(rail.stopS[near] - railS) < 5.5) selectStop(st, { quiet: !railTrip });
+        // Softly ease the camera behind Indy while walking, unless the user looked around recently.
+        const nowS = performance.now() / 1000;
+        if (!drag && nowS - lastLookAt > 1.4 && !(railTrip && railTrip.glide)) {
+          yaw = dampAngle(yaw, face, 1.1, dt);
         }
-        if (vel.x || vel.z) {
-          const desired = { x: world.traveler.position.x + vel.x * dt, z: world.traveler.position.z + vel.z * dt };
-          const next = world.constrain(desired);
-          const moved = Math.hypot(next.x - world.traveler.position.x, next.z - world.traveler.position.z);
-          world.traveler.position.set(next.x, THREE.MathUtils.damp(world.traveler.position.y, next.y, 10, dt), next.z);
-          if (moved > 0.001) {
-            const face = Math.atan2(next.x - desired.x + vel.x, next.z - desired.z + vel.z);
-            world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, face, 5.5, dt);
-          }
-          // Gentle rail-assist on bridges: ease toward the deck centerline.
-          if (next.bridge && next.center) {
-            const k = 1 - Math.exp(-2.2 * dt);
-            world.traveler.position.x += (next.center.x - world.traveler.position.x) * k;
-            world.traveler.position.z += (next.center.z - world.traveler.position.z) * k;
-          }
-          const stood = world.islandAt(world.traveler.position.x, world.traveler.position.z);
-          if (stood && stood !== currentEra) {
-            currentEra = stood;
-            showChrome();
-          }
-          const close = nearestStop(world.traveler.position.x, world.traveler.position.z, 3.45);
-          if (close && close !== selected) selectStop(close);
-          // Auto-follow: softly turn the camera behind the walking direction when heading forward.
-          const nowS = performance.now() / 1000;
-          if (moving && input.y > 0.25 && !drag && nowS - lastLookAt > 0.6) {
-            const dirYaw = Math.atan2(vel.x, vel.z);
-            if (Math.abs(wrapAngle(dirYaw - yaw)) < 1.35) yaw = dampAngle(yaw, dirYaw, 1.3, dt);
-          }
+      } else {
+        railMoving = false;
+        const p = rail.at(railS);
+        world.traveler.position.set(p.x, p.y, p.z);
+        railMoving = false;
+        const at = railStopAt(p.x, p.z);
+        if (at) {
+          if (at !== selected) selectStop(at);
+          faceStation.dt = dt;
+          faceStation(at, false);
         }
+      }
+      const stood = world.islandAt(world.traveler.position.x, world.traveler.position.z);
+      if (stood && stood !== currentEra) {
+        currentEra = stood;
+        showChrome();
+        if (selected && selected.era !== stood) selectStop(world.stops[nearestRailStop()], { quiet: true });
       }
       camYaw = dampAngle(camYaw, yaw, drag ? 14 : 4.5, dt);
       camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, 5.5, dt);
@@ -1060,10 +1185,29 @@ window.THREE = THREE;
       if (stop === selected && mode !== "overview") scale = Math.max(scale, 1.5);
       stop.marker.scale.setScalar(THREE.MathUtils.damp(stop.marker.scale.x, scale, 5, dt));
       const ring = stop.marker.userData.selectRing;
+      if (ring) {
+        const ms = stop.marker.scale.x || 1;
+        const gy = world.railGroundY(stop.position.x, stop.position.z) + 0.015;
+        ring.position.y = (gy - stop.marker.position.y) / ms;
+      }
       if (ring && ring.visible) {
         const pulse = 1 + Math.sin(now * 3 + stop.index) * 0.06;
         ring.scale.setScalar(pulse);
       }
+      // Life creature models load lazily: when a station's footprint grows, widen its keep-out
+      // and rebuild the rail (only while Indy is standing still).
+      if (mode === "island" && stop.keep != null) {
+        refreshTick++;
+        if (refreshTick % 60 === stop.index % 60 && !railMoving && !railTrip && Math.abs(railVel) < 0.01) {
+          const before = stop.keep;
+          world.refreshStationKeep(stop);
+          if (Math.abs(stop.keep - before) > 0.05) railDirty = true;
+        }
+      }
+    }
+    if (railDirty && mode === "island" && !railMoving && !railTrip && Math.abs(railVel) < 0.01 && Math.abs(railReadInput()) <= 0.04) {
+      railDirty = false;
+      rebuildRailKeepingPlace();
     }
     world.update(now, camera, dt);
     layoutOverlays();
@@ -1137,7 +1281,7 @@ window.THREE = THREE;
       if (pinch) {
         const gap = pinchGap();
         if (mode === "island" && pinch.gap > 0 && gap > 0) {
-          followDist = THREE.MathUtils.clamp(pinch.dist * Math.pow(pinch.gap / gap, 0.8), 4.2, 13);
+          followDist = THREE.MathUtils.clamp(pinch.dist * Math.pow(pinch.gap / gap, 0.8), ZOOM_MIN, ZOOM_MAX);
         }
         return;
       }
@@ -1155,7 +1299,7 @@ window.THREE = THREE;
     } else if (mode === "island" || mode === "fly") {
       const sens = drag.touch ? LOOK_SENS_TOUCH : LOOK_SENS_MOUSE;
       yaw = drag.yaw - (event.clientX - drag.x) * sens;
-      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * sens * 0.7, 0.08, 1.12);
+      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * sens * 0.7, PITCH_MIN, PITCH_MAX);
     }
   });
   canvas.addEventListener("pointerup", (event) => {
@@ -1197,7 +1341,7 @@ window.THREE = THREE;
     if (event.target.closest("#card-text, #videos-panel")) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : 1;
-    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), 4.2, 13);
+    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, ZOOM_MAX);
   }, { passive: false });
 
   addEventListener("keydown", (event) => {
@@ -1257,14 +1401,56 @@ window.THREE = THREE;
   stick.addEventListener("pointercancel", endStick);
 
   if (!window.__PLATE_UI__) backBtn.addEventListener("click", enterOverview);
-  prevBtn.addEventListener("click", () => {
-    if (document.body.classList.contains("plate-mode")) return;
-    stepGuided(-1);
-  });
-  nextBtn.addEventListener("click", () => {
-    if (document.body.classList.contains("plate-mode")) return;
-    stepGuided(1);
-  });
+  // Tap ‹ / › = walk to the previous / next station. Hold (> 220 ms) = walk continuously
+  // backward / forward along the rail until released.
+  function bindStepButton(btn, dir) {
+    let timer = 0;
+    let holding = false;
+    let pid = null;
+    const release = () => {
+      clearTimeout(timer);
+      timer = 0;
+      if (holding) {
+        holding = false;
+        if (holdDir === dir) holdDir = 0;
+      }
+      pid = null;
+    };
+    btn.addEventListener("pointerdown", (event) => {
+      if (document.body.classList.contains("plate-mode") || btn.disabled) return;
+      if (event.button != null && event.button !== 0) return;
+      event.preventDefault();
+      pid = event.pointerId;
+      try { btn.setPointerCapture(pid); } catch (err) {}
+      holding = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (pid == null) return;
+        holding = true;
+        if (mode === "island") {
+          railTrip = null;
+          holdDir = dir;
+        } else stepGuided(dir);
+      }, 220);
+    });
+    btn.addEventListener("pointerup", (event) => {
+      if (pid == null || event.pointerId !== pid) return;
+      const wasHold = holding;
+      release();
+      if (!wasHold) stepGuided(dir);
+    });
+    btn.addEventListener("pointercancel", release);
+    btn.addEventListener("lostpointercapture", () => { if (holding) release(); });
+    btn.addEventListener("contextmenu", (event) => event.preventDefault());
+    // Keyboard activation (Enter / Space) still steps one station.
+    btn.addEventListener("click", (event) => {
+      if (event.detail === 0) stepGuided(dir);
+    });
+  }
+  bindStepButton(prevBtn, -1);
+  bindStepButton(nextBtn, 1);
+  prevBtn.setAttribute("aria-label", "Back in time: tap for previous event, hold to walk back");
+  nextBtn.setAttribute("aria-label", "Forward in time: tap for next event, hold to walk forward");
   cardClose.addEventListener("click", (event) => {
     event.stopPropagation();
     if (document.body.classList.contains("plate-mode")) return;
@@ -1311,7 +1497,7 @@ window.THREE = THREE;
     document.body.classList.add("view-3d");
     document.body.classList.remove("plate-mode");
     currentEra = stop.era;
-    placeTraveler(stop, opts.back == null ? 3.05 : opts.back);
+    placeTraveler(stop);
     if (opts.yaw != null) yaw = opts.yaw;
     if (opts.pitch != null) pitchAngle = opts.pitch;
     if (opts.dist != null) followDist = opts.dist;
@@ -1485,7 +1671,55 @@ window.THREE = THREE;
     return window.__AUDIT__;
   }
 
+  let refreshTick = 0;
+  let railDirty = false;
+  function rebuildRailKeepingPlace() {
+    let hereStop = railStopAt(world.traveler.position.x, world.traveler.position.z);
+    if (!hereStop && selected && Math.hypot(selected.position.x - world.traveler.position.x, selected.position.z - world.traveler.position.z) < (selected.keep || 4) + 1.5) hereStop = selected;
+    rail.rebuild();
+    if (hereStop) {
+      railS = rail.stopS[hereStop.index];
+      const p = rail.at(railS);
+      world.traveler.position.set(p.x, p.y, p.z);
+    } else railS = rail.nearestS(world.traveler.position.x, world.traveler.position.z);
+  }
+
   window.ARCH = {
+    railState() {
+      const p = world.traveler.position;
+      return { s: railS, len: rail.len, mode, moving: railMoving, trip: !!railTrip, selected: selected ? selected.event.n : null, selectedIndex: selected ? selected.index : -1,
+        x: p.x, z: p.z, y: p.y, ground: world.railGroundY(p.x, p.z), yaw, pitch: pitchAngle, camYaw, camPitch, dist: followDist,
+        nearest: nearestRailStop(), camPos: camera.position.toArray() };
+    },
+    railGo(name) { const st = findStop(name); if (st) goToStation(st); return !!st; },
+    railReport() {
+      // Clearance of every walk stop and every rail sample from every station.
+      for (const st of world.stops) world.refreshStationKeep(st);
+      const rows = world.stops.map((st) => {
+        const w = st.walkPos;
+        let nearestOther = Infinity;
+        for (const o of world.stops) if (o !== st) nearestOther = Math.min(nearestOther, Math.hypot(o.position.x - w.x, o.position.z - w.z) - Math.max(o.ringOuter, o.footprint));
+        const d = Math.hypot(w.x - st.position.x, w.z - st.position.z);
+        const isl = st.era;
+        return { n: st.event.n, era: isl.name, d, ringOuter: st.ringOuter, footprint: st.footprint, keep: st.keep,
+          ringClear: d - st.ringOuter, footClear: d - st.footprint, rim: isl.walk - 1.2 - Math.hypot(w.x - isl.cx, w.z - isl.cz), nearestOther };
+      });
+      let minSampleRing = Infinity, minSampleFoot = Infinity, worst = null, offGround = 0;
+      rail.pts.forEach((p) => {
+        for (const st of world.stops) {
+          const d = Math.hypot(p.x - st.position.x, p.z - st.position.z);
+          if (d - st.ringOuter < minSampleRing) { minSampleRing = d - st.ringOuter; worst = st.event.n; }
+          minSampleFoot = Math.min(minSampleFoot, d - st.footprint);
+        }
+        if (!world.islandAt(p.x, p.z)) {
+          const b = world.closestOnBridge(p.x, p.z);
+          if (!b || Math.sqrt(b.d2) > world.bridgeHalf + 0.3) offGround++;
+        }
+      });
+      let mono = true;
+      for (let i = 1; i < rail.stopS.length; i++) if (!(rail.stopS[i] > rail.stopS[i - 1])) mono = false;
+      return { rows, minSampleRing, minSampleFoot, worstSample: worst, offGround, mono, samples: rail.pts.length, len: rail.len };
+    },
     ready,
     world,
     eventDate,

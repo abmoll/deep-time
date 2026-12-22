@@ -956,7 +956,8 @@ let ArchipelagoMarkers;
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
     );
     ring.rotation.x = -H;
-    ring.position.y = 0.06;
+    ring.position.y = 0.06; // main.js keeps it flush with the ground (see rail walk)
+    ring.renderOrder = 1;
     ring.visible = false;
     group.add(ring);
     group.userData.selectRing = ring;

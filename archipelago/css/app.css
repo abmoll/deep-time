@@ -776,3 +776,7 @@ body.plate-mode .brand {
   .stop-tag { font-size: 11px; padding: 3px 8px; }
   .gate-tag { font-size: 12px; }
 }
+
+/* Rail walk hints: keep the bottom hint on one clean row on phones. */
+#hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { #hint { font-size: 10.5px; white-space: nowrap; } }

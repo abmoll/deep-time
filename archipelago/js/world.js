@@ -1685,12 +1685,230 @@ let ArchipelagoWorld;
       }
     });
 
+
+    /* Chronological rail: one continuous walkway through all stations in order, across the
+       era bridges. Each station gets a walk stop (stop.walkPos) offset safely outside its
+       pedestal, model footprint and ground ring, and the rail between stops is pushed out of
+       every station's keep-out disc so Indy never walks through or into a station. */
+    const RAIL_STEP = 0.35;
+    const RING_OUTER = 1.38; // marker-local outer radius of the ground ring
+    const MAX_STATION_SCALE = 1.5;
+    const INDY_RADIUS = 0.75; // body + whip/holster reach
+    const _fb = new THREE.Box3();
+    function stationFootprint(stop) {
+      // Horizontal radius of the station's visible geometry around its center, scaled up to the
+      // largest marker scale (selected stations grow to 1.5).
+      const marker = stop.marker;
+      marker.updateMatrixWorld(true);
+      const ms = marker.scale.x || 1;
+      let r = 0;
+      marker.traverse((o) => {
+        if (!o.isMesh || o.userData.pick || o === marker.userData.selectRing || !o.visible) return;
+        if (o.material && o.material.colorWrite === false) return;
+        _fb.setFromObject(o);
+        if (_fb.isEmpty()) return;
+        for (const x of [_fb.min.x, _fb.max.x]) for (const z of [_fb.min.z, _fb.max.z]) {
+          r = Math.max(r, Math.hypot(x - stop.position.x, z - stop.position.z));
+        }
+      });
+      // Ignore transient/bogus bounds (e.g. a GLB measured mid-mount); stations never exceed ~7.
+      if (!isFinite(r) || r > 8) r = stop.footprint || 0;
+      return r * Math.max(1, MAX_STATION_SCALE / ms);
+    }
+    function refreshStationKeep(stop) {
+      const ringOuter = RING_OUTER * MAX_STATION_SCALE;
+      const foot = stationFootprint(stop);
+      stop.footprint = foot;
+      stop.ringOuter = ringOuter;
+      // Generous: Indy's center stays >= footprint + 1.3, and his body (>= 0.75) stays outside
+      // the ground ring and the model.
+      stop.keep = Math.max(ringOuter + 1.35, foot + 1.35, ringOuter + 0.85 + INDY_RADIUS * 0.6);
+      return stop.keep;
+    }
+    function railGroundY(x, z) {
+      const isl = islandAt(x, z);
+      if (isl) return terrainY(isl, x, z);
+      const b = bridgeHit(x, z, 3);
+      if (b) return b.y + 0.02;
+      return SURFACE;
+    }
+    const rail = { pts: [], cum: [], len: 0, stopS: [] };
+    function railInside(isl, x, z, margin) {
+      return Math.hypot(x - isl.cx, z - isl.cz) <= isl.walk - margin;
+    }
+    function placeWalkStops() {
+      for (const stop of stops) refreshStationKeep(stop);
+      const n = stops.length;
+      for (let i = 0; i < n; i++) {
+        const stop = stops[i];
+        const isl = stop.era;
+        const prev = stops[i - 1] ? (stops[i - 1].walkPos || stops[i - 1].position) : (isl.inGate ? isl.inGate.position : null);
+        const next = stops[i + 1] ? stops[i + 1].position : (isl.outGate ? isl.outGate.position : null);
+        const ax = prev ? prev.x : stop.position.x;
+        const az = prev ? prev.z : stop.position.z;
+        const bx = next ? next.x : stop.position.x;
+        const bz = next ? next.z : stop.position.z;
+        let tx = bx - ax, tz = bz - az;
+        const tl = Math.hypot(tx, tz) || 1;
+        tx /= tl; tz /= tl;
+        const px = -tz, pz = tx;
+        const cands = [];
+        for (const side of [1, -1]) {
+          cands.push([px * side, pz * side]);
+          for (const tilt of [0.5, -0.5, 0.85, -0.85]) {
+            const dx = px * side + tx * tilt, dz = pz * side + tz * tilt;
+            const dl = Math.hypot(dx, dz);
+            cands.push([dx / dl, dz / dl]);
+          }
+        }
+        let ox = stop.position.x - isl.cx, oz = stop.position.z - isl.cz;
+        const ol = Math.hypot(ox, oz);
+        if (ol > 0.5) { ox /= ol; oz /= ol; cands.push([ox, oz], [-ox, -oz]); }
+        const d = stop.keep + 0.25;
+        let best = null;
+        for (let ci = 0; ci < cands.length; ci++) {
+          const [dx, dz] = cands[ci];
+          const x = stop.position.x + dx * d, z = stop.position.z + dz * d;
+          if (!railInside(isl, x, z, 1.2)) continue;
+          let clear = Infinity;
+          for (const other of stops) {
+            if (other === stop || other.era !== isl) continue;
+            clear = Math.min(clear, Math.hypot(other.position.x - x, other.position.z - z) - other.keep);
+          }
+          const score = Math.min(clear, 6) - ci * 0.04;
+          if (!best || score > best.score) best = { x, z, score, clear };
+        }
+        if (!best) {
+          const dx = ol > 0.5 ? -ox : px, dz = ol > 0.5 ? -oz : pz;
+          best = { x: stop.position.x + dx * d, z: stop.position.z + dz * d };
+        }
+        stop.walkPos = new THREE.Vector3(best.x, railGroundY(best.x, best.z), best.z);
+      }
+    }
+    function pushOutOfStations(x, z) {
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        for (const stop of stops) {
+          const dx = x - stop.position.x, dz = z - stop.position.z;
+          const dist = Math.hypot(dx, dz);
+          const lim = stop.keep + 0.05;
+          if (dist < lim) {
+            if (dist < 1e-4) { x = stop.position.x + lim; }
+            else { x = stop.position.x + (dx / dist) * lim; z = stop.position.z + (dz / dist) * lim; }
+            moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+      return { x, z };
+    }
+    function buildRail() {
+      placeWalkStops();
+      const ctrl = [];
+      const push = (x, z, stopIndex) => {
+        const last = ctrl[ctrl.length - 1];
+        if (last && Math.hypot(last.x - x, last.z - z) < 0.2 && stopIndex == null) return;
+        ctrl.push({ x, z, stop: stopIndex == null ? -1 : stopIndex });
+      };
+      stops.forEach((stop, i) => {
+        if (i > 0 && stops[i - 1].era !== stop.era) {
+          const br = bridges[stop.era.index - 1];
+          if (br) {
+            const smp = br.samples;
+            const a = stops[i - 1].walkPos;
+            const fwd = Math.hypot(smp[0].x - a.x, smp[0].z - a.z) < Math.hypot(smp[smp.length - 1].x - a.x, smp[smp.length - 1].z - a.z);
+            const list = fwd ? smp : smp.slice().reverse();
+            for (let k = 2; k < list.length - 2; k += 3) push(list[k].x, list[k].z);
+          }
+        }
+        push(stop.walkPos.x, stop.walkPos.z, i);
+      });
+      const vpts = ctrl.map((c) => new THREE.Vector3(c.x, 0, c.z));
+      const curve = new THREE.CatmullRomCurve3(vpts, false, "centripetal", 0.5);
+      const dense = curve.getSpacedPoints(Math.max(200, Math.round(curve.getLength() / RAIL_STEP)));
+      const pinAt = new Map();
+      ctrl.forEach((c) => {
+        if (c.stop < 0) return;
+        let bi = 0, bd = Infinity;
+        dense.forEach((p, j) => { const dd = Math.hypot(p.x - c.x, p.z - c.z); if (dd < bd) { bd = dd; bi = j; } });
+        pinAt.set(bi, c.stop);
+      });
+      const pts = dense.map((p, j) => ({ x: p.x, z: p.z, stop: pinAt.has(j) ? pinAt.get(j) : -1 }));
+      for (const p of pts) {
+        if (p.stop >= 0) { const w = stops[p.stop].walkPos; p.x = w.x; p.z = w.z; continue; }
+        const q = pushOutOfStations(p.x, p.z);
+        p.x = q.x; p.z = q.z;
+      }
+      for (let it = 0; it < 6; it++) {
+        const copy = pts.map((p) => ({ ...p }));
+        for (let j = 1; j < pts.length - 1; j++) {
+          if (copy[j].stop >= 0) continue;
+          pts[j].x = copy[j].x * 0.5 + (copy[j - 1].x + copy[j + 1].x) * 0.25;
+          pts[j].z = copy[j].z * 0.5 + (copy[j - 1].z + copy[j + 1].z) * 0.25;
+        }
+        for (const p of pts) {
+          if (p.stop >= 0) continue;
+          const q = pushOutOfStations(p.x, p.z);
+          p.x = q.x; p.z = q.z;
+        }
+      }
+      for (const p of pts) {
+        if (p.stop >= 0) continue;
+        if (islandAt(p.x, p.z) || bridgeHit(p.x, p.z, 0.2)) continue;
+        const c = constrain({ x: p.x, z: p.z });
+        p.x = c.x; p.z = c.z;
+      }
+      rail.pts = pts;
+      rail.cum = [0];
+      for (let j = 1; j < pts.length; j++) rail.cum.push(rail.cum[j - 1] + Math.hypot(pts[j].x - pts[j - 1].x, pts[j].z - pts[j - 1].z));
+      rail.len = rail.cum[rail.cum.length - 1];
+      rail.stopS = stops.map(() => 0);
+      pts.forEach((p, j) => { if (p.stop >= 0) rail.stopS[p.stop] = rail.cum[j]; });
+    }
+    function railIndexAt(s) {
+      const cum = rail.cum;
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi - 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= s) lo = mid; else hi = mid; }
+      return lo;
+    }
+    rail.at = function (s) {
+      s = Math.max(0, Math.min(rail.len, s));
+      const j = railIndexAt(s);
+      const a = rail.pts[j], b = rail.pts[Math.min(j + 1, rail.pts.length - 1)];
+      const seg = rail.cum[j + 1] - rail.cum[j] || 1;
+      const t = Math.max(0, Math.min(1, (s - rail.cum[j]) / seg));
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+      return { x, z, y: railGroundY(x, z) };
+    };
+    rail.tangent = function (s) {
+      const a = rail.at(s - 0.4), b = rail.at(s + 0.4);
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+      return { x: dx / l, z: dz / l };
+    };
+    rail.nearestS = function (x, z) {
+      let bs = 0, bd = Infinity;
+      for (let j = 0; j < rail.pts.length - 1; j++) {
+        const a = rail.pts[j], b = rail.pts[j + 1];
+        const abx = b.x - a.x, abz = b.z - a.z;
+        const l2 = abx * abx + abz * abz || 1;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / l2));
+        const d = Math.hypot(x - a.x - abx * t, z - a.z - abz * t);
+        if (d < bd) { bd = d; bs = rail.cum[j] + (rail.cum[j + 1] - rail.cum[j]) * t; }
+      }
+      return bs;
+    };
+    rail.rebuild = buildRail;
+    buildRail();
+
     let reflectFailed = false;
     return {
       SURFACE,
       islands,
       stops,
       bridges,
+      rail,
+      railGroundY,
+      refreshStationKeep,
       gateways,
       bridgeHalf: BRIDGE_HALF,
       closestOnBridge(x, z) {
