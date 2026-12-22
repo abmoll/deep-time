@@ -1802,68 +1802,413 @@ let ArchipelagoWorld;
       }
       return { x, z };
     }
-    function buildRail() {
-      placeWalkStops();
-      const ctrl = [];
-      const push = (x, z, stopIndex) => {
-        const last = ctrl[ctrl.length - 1];
-        if (last && Math.hypot(last.x - x, last.z - z) < 0.2 && stopIndex == null) return;
-        ctrl.push({ x, z, stop: stopIndex == null ? -1 : stopIndex });
+    function clampInsideIsland(isl, x, z, margin) {
+      const dx = x - isl.cx, dz = z - isl.cz;
+      const d = Math.hypot(dx, dz);
+      const lim = isl.walk - margin;
+      if (d > lim && d > 1e-6) return { x: isl.cx + (dx / d) * lim, z: isl.cz + (dz / d) * lim };
+      return { x, z };
+    }
+    function pushOutOfStationsOn(isl, x, z) {
+      const R = isl.walk - 1.25;
+      for (let pass = 0; pass < 8; pass++) {
+        let moved = false;
+        for (const stop of stops) {
+          if (stop.era !== isl) continue;
+          const lim = stop.keep + 0.05;
+          const dx = x - stop.position.x, dz = z - stop.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist >= lim) continue;
+          moved = true;
+          const sx = stop.position.x, sz = stop.position.z;
+          const inside = (px, pz) => Math.hypot(px - isl.cx, pz - isl.cz) <= R + 1e-6;
+          let nx, nz;
+          if (dist < 1e-4) { nx = isl.cx - sx; nz = isl.cz - sz; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; }
+          else { nx = dx / dist; nz = dz / dist; }
+          const rx = sx + nx * lim, rz = sz + nz * lim;
+          if (inside(rx, rz)) { x = rx; z = rz; continue; }
+          // Radial exit would leave the island: use the keep-circle / rim-circle intersections,
+          // choosing the one on the same side as the incoming point (never the far side).
+          const ddx = isl.cx - sx, ddz = isl.cz - sz;
+          const D = Math.hypot(ddx, ddz);
+          let cands = [];
+          if (D > 1e-6 && D < lim + R && D > Math.abs(lim - R)) {
+            const aa = (lim * lim - R * R + D * D) / (2 * D);
+            const h2 = lim * lim - aa * aa;
+            const h = Math.sqrt(Math.max(0, h2));
+            const mx = sx + (ddx / D) * aa, mz = sz + (ddz / D) * aa;
+            cands.push([mx + (-ddz / D) * h, mz + (ddx / D) * h], [mx - (-ddz / D) * h, mz - (ddx / D) * h]);
+          }
+          if (!cands.length) {
+            const l = Math.hypot(isl.cx - sx, isl.cz - sz) || 1;
+            cands.push([sx + ((isl.cx - sx) / l) * lim, sz + ((isl.cz - sz) / l) * lim]);
+          }
+          let best = cands[0], bd = Infinity;
+          for (const c of cands) { const d = Math.hypot(c[0] - x, c[1] - z); if (d < bd) { bd = d; best = c; } }
+          x = best[0]; z = best[1];
+        }
+        const c = clampInsideIsland(isl, x, z, 1.25);
+        x = c.x; z = c.z;
+        if (!moved) break;
+      }
+      return { x, z };
+    }
+    function bridgeCorridorPush(isl, x, z, approaches) {
+      for (const br of bridges) {
+        if (br.from !== isl && br.to !== isl) continue;
+        let nearApproach = false;
+        for (const ap of approaches) if (Math.hypot(x - ap.x, z - ap.z) < 0.6) nearApproach = true;
+        if (nearApproach) continue;
+        const c = closestOnPolyline(x, z, br.samples);
+        const d = Math.sqrt(c.d2);
+        const clear = BRIDGE_HALF + 1.3;
+        if (d >= clear) continue;
+        let nx = x - c.x, nz = z - c.z;
+        let nl = Math.hypot(nx, nz);
+        if (nl < 1e-3) {
+          const a = br.samples[0], b = br.samples[br.samples.length - 1];
+          nx = -(b.z - a.z); nz = b.x - a.x; nl = Math.hypot(nx, nz) || 1;
+          if ((isl.cx - c.x) * nx + (isl.cz - c.z) * nz < 0) { nx = -nx; nz = -nz; }
+        }
+        x = c.x + (nx / nl) * clear; z = c.z + (nz / nl) * clear;
+      }
+      return { x, z };
+    }
+    function bridgeApproach(br, atFrom) {
+      const smp = br.samples;
+      const e = atFrom ? smp[0] : smp[smp.length - 1];
+      const n = atFrom ? smp[2] : smp[smp.length - 3];
+      let tx = e.x - n.x, tz = e.z - n.z;
+      const l = Math.hypot(tx, tz) || 1;
+      tx /= l; tz /= l;
+      return { x: e.x + tx * 2.6, z: e.z + tz * 2.6 };
+    }
+    // ---- Rail geometry helpers (direct straight segments + gentle avoidance) ----
+    const BR_CLEAR = BRIDGE_HALF + 0.9; // island rail keeps this far from a bridge deck span
+    function bridgeSpanDist(br, x, z) {
+      // Distance to the bridge deck span; Infinity when the closest point is a deck end
+      // (i.e. the query point lies beyond the entrance, in the approach zone).
+      const smp = br.samples;
+      let best = null;
+      for (let i = 0; i < smp.length - 1; i++) {
+        const a = smp[i], b = smp[i + 1];
+        const abx = b.x - a.x, abz = b.z - a.z;
+        const l2 = abx * abx + abz * abz || 1;
+        const traw = ((x - a.x) * abx + (z - a.z) * abz) / l2;
+        const t = Math.max(0, Math.min(1, traw));
+        const px = a.x + abx * t, pz = a.z + abz * t;
+        const d = Math.hypot(x - px, z - pz);
+        if (!best || d < best.d) best = { d, i, traw, px, pz };
+      }
+      if ((best.i === 0 && best.traw <= 0) || (best.i === smp.length - 2 && best.traw >= 1)) return { d: Infinity, best };
+      return { d: best.d, best };
+    }
+    function islandBridges(isl) { return bridges.filter((br) => br.from === isl || br.to === isl); }
+    function stationRailRadius(st) {
+      // Keep-out radius for the rail, never larger than what the station's own walk stop allows.
+      const w = st.walkPos;
+      const dw = w ? Math.hypot(w.x - st.position.x, w.z - st.position.z) : st.keep;
+      return Math.max(Math.min(st.keep + 0.04, dw - 0.12), Math.min(st.ringOuter + 0.8, dw - 0.12));
+    }
+    function railValid(isl, x, z, ignoreStops) {
+      if (!railInside(isl, x, z, 1.25)) return false;
+      if (!ignoreStops) for (const st of stops) {
+        if (st.era !== isl) continue;
+        if (Math.hypot(x - st.position.x, z - st.position.z) < stationRailRadius(st)) return false;
+      }
+      for (const br of islandBridges(isl)) if (bridgeSpanDist(br, x, z).d < BR_CLEAR) return false;
+      return true;
+    }
+    function segClear(isl, a, b) {
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      const n = Math.max(1, Math.ceil(L / 0.2));
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        if (!railValid(isl, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, false)) return false;
+      }
+      return true;
+    }
+    // Visibility-graph routing from a to b around station keep-outs, bridge corridors and the rim.
+    function routeLeg(isl, a, b) {
+      if (segClear(isl, a, b)) return [a, b];
+      const cand = [];
+      const addC = (x, z) => {
+        if (!railValid(isl, x, z, false)) return;
+        if (Math.hypot(x - a.x, z - a.z) < 0.05 || Math.hypot(x - b.x, z - b.z) < 0.05) return;
+        cand.push({ x, z });
       };
-      stops.forEach((stop, i) => {
-        if (i > 0 && stops[i - 1].era !== stop.era) {
-          const br = bridges[stop.era.index - 1];
-          if (br) {
-            const smp = br.samples;
-            const a = stops[i - 1].walkPos;
-            const fwd = Math.hypot(smp[0].x - a.x, smp[0].z - a.z) < Math.hypot(smp[smp.length - 1].x - a.x, smp[smp.length - 1].z - a.z);
-            const list = fwd ? smp : smp.slice().reverse();
-            for (let k = 2; k < list.length - 2; k += 3) push(list[k].x, list[k].z);
+      for (const st of stops) {
+        if (st.era !== isl) continue;
+        const R0 = stationRailRadius(st);
+        // Only stations near this leg matter.
+        const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
+        let t = ((st.position.x - a.x) * dx + (st.position.z - a.z) * dz) / l2;
+        t = Math.max(0, Math.min(1, t));
+        if (Math.hypot(a.x + dx * t - st.position.x, a.z + dz * t - st.position.z) > R0 + 3) continue;
+        for (const R of [R0 + 0.3, R0 + 1.2]) for (let m = 0; m < 24; m++) {
+          const ang = (m / 24) * Math.PI * 2;
+          addC(st.position.x + Math.cos(ang) * R, st.position.z + Math.sin(ang) * R);
+        }
+      }
+      for (const br of islandBridges(isl)) {
+        const smp = br.samples;
+        for (let i = 0; i < smp.length; i += 2) {
+          const p0 = smp[Math.max(0, i - 1)], p1 = smp[Math.min(smp.length - 1, i + 1)];
+          let nx = -(p1.z - p0.z), nz = p1.x - p0.x;
+          const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+          for (const sgn of [1, -1]) for (const off of [BR_CLEAR + 0.3, BR_CLEAR + 1.4]) addC(smp[i].x + nx * sgn * off, smp[i].z + nz * sgn * off);
+        }
+        // Points just outside the deck ends, beside the entrance.
+        for (const e of [0, smp.length - 1]) {
+          const n = e === 0 ? smp[1] : smp[smp.length - 2];
+          let tx = smp[e].x - n.x, tz = smp[e].z - n.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+          for (const sgn of [1, -1]) addC(smp[e].x + tx * 1.0 - tz * sgn * (BR_CLEAR + 0.4), smp[e].z + tz * 1.0 + tx * sgn * (BR_CLEAR + 0.4));
+        }
+      }
+      const V = [a, b, ...cand];
+      const n = V.length;
+      const dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+      dist[0] = 0;
+      for (let it = 0; it < n; it++) {
+        let u = -1;
+        for (let i = 0; i < n; i++) if (!done[i] && (u < 0 || dist[i] < dist[u])) u = i;
+        if (u < 0 || dist[u] === Infinity || u === 1) break;
+        done[u] = true;
+        for (let v = 0; v < n; v++) {
+          if (done[v] || v === u) continue;
+          const w = Math.hypot(V[v].x - V[u].x, V[v].z - V[u].z);
+          if (dist[u] + w >= dist[v]) continue;
+          if (!segClear(isl, V[u], V[v])) continue;
+          dist[v] = dist[u] + w; prev[v] = u;
+        }
+      }
+      if (dist[1] === Infinity) {
+        // Fallback: straight leg, then push samples out of stations / bridge corridors.
+        const L = Math.hypot(b.x - a.x, b.z - a.z);
+        const n = Math.max(2, Math.round(L / RAIL_STEP));
+        const out = [a];
+        for (let k = 1; k < n; k++) {
+          const t = k / n;
+          let q = pushOutOfStationsOn(isl, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+          q = clampInsideIsland(isl, q.x, q.z, 1.25);
+          out.push({ x: q.x, z: q.z });
+        }
+        out.push(b);
+        return out;
+      }
+      const path = [];
+      for (let u = 1; u !== -1; u = prev[u]) path.push(V[u]);
+      return path.reverse();
+    }
+    // Sample a polyline with gently rounded corners (quadratic fillets), keeping samples valid.
+    function samplePolyline(isl, nodes, step) {
+      const out = [];
+      const FILLET = 1.4;
+      const pieces = [];
+      for (let i = 0; i < nodes.length; i++) {
+        if (i === 0 || i === nodes.length - 1 || (nodes[i].stop != null && nodes[i].stop >= 0)) { pieces.push({ type: "pt", p: nodes[i] }); continue; }
+        const p = nodes[i - 1], c = nodes[i], q = nodes[i + 1];
+        const d1 = Math.hypot(c.x - p.x, c.z - p.z), d2 = Math.hypot(q.x - c.x, q.z - c.z);
+        const f = Math.min(FILLET, d1 * 0.4, d2 * 0.4);
+        const a = { x: c.x + ((p.x - c.x) / (d1 || 1)) * f, z: c.z + ((p.z - c.z) / (d1 || 1)) * f };
+        const b = { x: c.x + ((q.x - c.x) / (d2 || 1)) * f, z: c.z + ((q.z - c.z) / (d2 || 1)) * f };
+        // Only round if the fillet stays valid; otherwise keep the sharp corner.
+        let ok = true;
+        for (let k = 0; k <= 6 && ok; k++) {
+          const t = k / 6, u = 1 - t;
+          const x = u * u * a.x + 2 * u * t * c.x + t * t * b.x;
+          const z = u * u * a.z + 2 * u * t * c.z + t * t * b.z;
+          if (!railValid(isl, x, z, false)) ok = false;
+        }
+        if (ok && f > 0.05) pieces.push({ type: "fillet", a, c, b });
+        else pieces.push({ type: "pt", p: c });
+      }
+      const emit = (x, z, node) => {
+        const last = out[out.length - 1];
+        if (last && Math.hypot(last.x - x, last.z - z) < 1e-3) { if (node) last.node = node; return; }
+        out.push({ x, z, node: node || null });
+      };
+      for (let i = 0; i < pieces.length; i++) {
+        const pc = pieces[i];
+        if (pc.type === "pt") emit(pc.p.x, pc.p.z, pc.p);
+        else {
+          const n = 8;
+          for (let k = 0; k <= n; k++) {
+            const t = k / n, u = 1 - t;
+            emit(u * u * pc.a.x + 2 * u * t * pc.c.x + t * t * pc.b.x, u * u * pc.a.z + 2 * u * t * pc.c.z + t * t * pc.b.z, k === 0 || k === n ? null : null);
           }
         }
-        push(stop.walkPos.x, stop.walkPos.z, i);
-      });
-      const vpts = ctrl.map((c) => new THREE.Vector3(c.x, 0, c.z));
-      const curve = new THREE.CatmullRomCurve3(vpts, false, "centripetal", 0.5);
-      const dense = curve.getSpacedPoints(Math.max(200, Math.round(curve.getLength() / RAIL_STEP)));
-      const pinAt = new Map();
-      ctrl.forEach((c) => {
-        if (c.stop < 0) return;
-        let bi = 0, bd = Infinity;
-        dense.forEach((p, j) => { const dd = Math.hypot(p.x - c.x, p.z - c.z); if (dd < bd) { bd = dd; bi = j; } });
-        pinAt.set(bi, c.stop);
-      });
-      const pts = dense.map((p, j) => ({ x: p.x, z: p.z, stop: pinAt.has(j) ? pinAt.get(j) : -1 }));
-      for (const p of pts) {
-        if (p.stop >= 0) { const w = stops[p.stop].walkPos; p.x = w.x; p.z = w.z; continue; }
-        const q = pushOutOfStations(p.x, p.z);
-        p.x = q.x; p.z = q.z;
       }
-      for (let it = 0; it < 6; it++) {
-        const copy = pts.map((p) => ({ ...p }));
-        for (let j = 1; j < pts.length - 1; j++) {
-          if (copy[j].stop >= 0) continue;
-          pts[j].x = copy[j].x * 0.5 + (copy[j - 1].x + copy[j + 1].x) * 0.25;
-          pts[j].z = copy[j].z * 0.5 + (copy[j - 1].z + copy[j + 1].z) * 0.25;
-        }
-        for (const p of pts) {
-          if (p.stop >= 0) continue;
-          const q = pushOutOfStations(p.x, p.z);
-          p.x = q.x; p.z = q.z;
+      // Densify straight runs.
+      const dense = [];
+      for (let i = 0; i < out.length; i++) {
+        dense.push(out[i]);
+        if (i < out.length - 1) {
+          const a = out[i], b = out[i + 1];
+          const L = Math.hypot(b.x - a.x, b.z - a.z);
+          const n = Math.floor(L / step);
+          for (let k = 1; k <= n; k++) {
+            const t = k / (n + 1);
+            dense.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, node: null });
+          }
         }
       }
-      for (const p of pts) {
-        if (p.stop >= 0) continue;
-        if (islandAt(p.x, p.z) || bridgeHit(p.x, p.z, 0.2)) continue;
-        const c = constrain({ x: p.x, z: p.z });
-        p.x = c.x; p.z = c.z;
+      return dense;
+    }
+    function moveStopOffBridges(stop) {
+      const isl = stop.era;
+      const w = stop.walkPos;
+      const bad = () => {
+        for (const br of islandBridges(isl)) if (bridgeSpanDist(br, w.x, w.z).d < BR_CLEAR + 0.2) return true;
+        return !railInside(isl, w.x, w.z, 1.3);
+      };
+      if (!bad()) return;
+      const R = stop.keep + 0.25;
+      let best = null;
+      for (let m = 0; m < 72; m++) {
+        const ang = (m / 72) * Math.PI * 2;
+        const x = stop.position.x + Math.cos(ang) * R, z = stop.position.z + Math.sin(ang) * R;
+        if (!railInside(isl, x, z, 1.3)) continue;
+        let ok = true;
+        for (const br of islandBridges(isl)) if (bridgeSpanDist(br, x, z).d < BR_CLEAR + 0.2) ok = false;
+        if (!ok) continue;
+        let clear = Infinity;
+        for (const o of stops) if (o !== stop && o.era === isl) clear = Math.min(clear, Math.hypot(o.position.x - x, o.position.z - z) - o.keep);
+        const near = Math.hypot(x - w.x, z - w.z);
+        const score = Math.min(clear, 4) * 2 - near * 0.1;
+        if (!best || score > best.score) best = { x, z, score };
       }
-      rail.pts = pts;
+      if (best) { w.x = best.x; w.z = best.z; }
+    }
+    function safeApproach(isl, ap) {
+      if (railValid(isl, ap.x, ap.z, false)) return ap;
+      let best = null;
+      for (let ri = 0; ri < 8; ri++) {
+        const rad = 0.5 + ri * 0.5;
+        for (let m = 0; m < 24; m++) {
+          const ang = (m / 24) * Math.PI * 2;
+          const x = ap.x + Math.cos(ang) * rad, z = ap.z + Math.sin(ang) * rad;
+          if (!railValid(isl, x, z, false)) continue;
+          // Prefer staying close to the approach axis in front of the entrance.
+          if (!best || rad < best.rad) best = { x, z, rad };
+        }
+        if (best) break;
+      }
+      return best ? { x: best.x, z: best.z } : ap;
+    }
+    // Where a bridge deck passes very close to a station ring, shift the walk line slightly
+    // sideways on the deck (never more than 0.45 from the centerline, well inside the rails).
+    function offsetBridgeAwayFromStations(out) {
+      const MAXOFF = 0.45, WANT = 0.3;
+      const n = out.length;
+      let j = 0;
+      while (j < n) {
+        if (!out[j].bridge) { j++; continue; }
+        let e = j;
+        while (e + 1 < n && out[e + 1].bridge) e++;
+        const m = e - j + 1;
+        const off = new Array(m).fill(0);
+        for (let k = 0; k < m; k++) {
+          const p = out[j + k];
+          const a = out[Math.max(j, j + k - 1)], b = out[Math.min(e, j + k + 1)];
+          let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+          const nx = -tz, nz = tx;
+          let bestOff = 0, bestClear = -Infinity;
+          for (let o = -MAXOFF; o <= MAXOFF + 1e-9; o += 0.05) {
+            const x = p.x + nx * o, z = p.z + nz * o;
+            let clear = Infinity;
+            for (const st of stops) clear = Math.min(clear, Math.hypot(x - st.position.x, z - st.position.z) - st.ringOuter);
+            const score = Math.min(clear, WANT) - Math.abs(o) * 0.02;
+            if (score > bestClear) { bestClear = score; bestOff = o; }
+          }
+          off[k] = bestOff;
+        }
+        // Smooth and taper offsets to zero at both ends of the bridge piece.
+        for (let it = 0; it < 12; it++) {
+          const c = off.slice();
+          for (let k = 1; k < m - 1; k++) off[k] = c[k] * 0.5 + (c[k - 1] + c[k + 1]) * 0.25;
+        }
+        for (let k = 0; k < m; k++) {
+          const taper = Math.min(1, k / 6, (m - 1 - k) / 6);
+          off[k] *= Math.max(0, taper);
+        }
+        for (let k = 0; k < m; k++) {
+          const p = out[j + k];
+          const a = out[Math.max(j, j + k - 1)], b = out[Math.min(e, j + k + 1)];
+          let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+          p.x += -tz * off[k]; p.z += tx * off[k];
+        }
+        j = e + 1;
+      }
+    }
+    function buildRail() {
+      placeWalkStops();
+      for (const stop of stops) {
+        const isl = stop.era;
+        const w = stop.walkPos;
+        if (!railInside(isl, w.x, w.z, 1.3)) {
+          const c = clampInsideIsland(isl, w.x, w.z, 1.35);
+          const q = pushOutOfStationsOn(isl, c.x, c.z);
+          w.x = q.x; w.z = q.z;
+        }
+        moveStopOffBridges(stop);
+        w.y = railGroundY(w.x, w.z);
+      }
+      const out = [];
+      const add = (x, z, y, bridge, stop) => {
+        const last = out[out.length - 1];
+        if (last && Math.hypot(last.x - x, last.z - z) < 0.05 && (stop == null || stop < 0) && last.stop < 0) return;
+        out.push({ x, z, y, bridge: !!bridge, stop: stop == null ? -1 : stop });
+      };
+      for (let ei = 0; ei < islands.length; ei++) {
+        const isl = islands[ei];
+        const islStops = stops.filter((st) => st.era === isl);
+        if (!islStops.length) continue;
+        const inAp = isl.inGate ? safeApproach(isl, bridgeApproach(isl.inGate.bridge, false)) : null;
+        const outAp = isl.outGate ? safeApproach(isl, bridgeApproach(isl.outGate.bridge, true)) : null;
+        const nodes = [];
+        if (inAp) nodes.push({ x: inAp.x, z: inAp.z, stop: -1 });
+        for (const st of islStops) nodes.push({ x: st.walkPos.x, z: st.walkPos.z, stop: stops.indexOf(st) });
+        if (outAp) nodes.push({ x: outAp.x, z: outAp.z, stop: -1 });
+        const routed = [nodes[0]];
+        for (let i = 0; i < nodes.length - 1; i++) {
+          const leg = routeLeg(isl, nodes[i], nodes[i + 1]);
+          for (let k = 1; k < leg.length; k++) routed.push(leg[k]);
+        }
+        const dense = nodes.length === 1 ? [{ x: nodes[0].x, z: nodes[0].z, node: nodes[0] }] : samplePolyline(isl, routed, RAIL_STEP);
+        for (const p of dense) {
+          const stIdx = p.node && p.node.stop != null ? p.node.stop : -1;
+          add(p.x, p.z, terrainY(isl, p.x, p.z), false, stIdx);
+        }
+        if (outAp && ei < islands.length - 1) {
+          const br = isl.outGate.bridge;
+          const smp = br.samples;
+          const steps = 8;
+          for (let k = 1; k <= steps; k++) {
+            const t = k / steps;
+            const x = outAp.x + (smp[0].x - outAp.x) * t, z = outAp.z + (smp[0].z - outAp.z) * t;
+            const islY = terrainY(islandAt(x, z) || isl, x, z);
+            add(x, z, Math.max(islY, smp[0].y + 0.02), k === steps, -1);
+          }
+          for (let k = 1; k < smp.length; k++) add(smp[k].x, smp[k].z, smp[k].y + 0.02, true, -1);
+          const next = islands[ei + 1];
+          const nAp = bridgeApproach(br, false);
+          const last = smp[smp.length - 1];
+          for (let k = 1; k <= steps; k++) {
+            const t = k / steps;
+            const x = last.x + (nAp.x - last.x) * t, z = last.z + (nAp.z - last.z) * t;
+            const islY = terrainY(islandAt(x, z) || next, x, z);
+            add(x, z, k === steps ? islY : Math.max(islY, last.y + 0.02), k === 1, -1);
+          }
+        }
+      }
+      offsetBridgeAwayFromStations(out);
+      rail.pts = out;
       rail.cum = [0];
-      for (let j = 1; j < pts.length; j++) rail.cum.push(rail.cum[j - 1] + Math.hypot(pts[j].x - pts[j - 1].x, pts[j].z - pts[j - 1].z));
+      for (let j = 1; j < out.length; j++) rail.cum.push(rail.cum[j - 1] + Math.hypot(out[j].x - out[j - 1].x, out[j].z - out[j - 1].z));
       rail.len = rail.cum[rail.cum.length - 1];
       rail.stopS = stops.map(() => 0);
-      pts.forEach((p, j) => { if (p.stop >= 0) rail.stopS[p.stop] = rail.cum[j]; });
+      out.forEach((p, j) => { if (p.stop >= 0) rail.stopS[p.stop] = rail.cum[j]; });
     }
     function railIndexAt(s) {
       const cum = rail.cum;
@@ -1878,7 +2223,9 @@ let ArchipelagoWorld;
       const seg = rail.cum[j + 1] - rail.cum[j] || 1;
       const t = Math.max(0, Math.min(1, (s - rail.cum[j]) / seg));
       const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-      return { x, z, y: railGroundY(x, z) };
+      let y = railGroundY(x, z);
+      if (a.y != null && b.y != null && (a.bridge || b.bridge)) y = Math.max(y, a.y + (b.y - a.y) * t);
+      return { x, z, y };
     };
     rail.tangent = function (s) {
       const a = rail.at(s - 0.4), b = rail.at(s + 0.4);

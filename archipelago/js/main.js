@@ -688,15 +688,8 @@ window.THREE = THREE;
   let pivotReady = false;
   function orbitTargetPivot(out) {
     const t = world.traveler.position;
+    // Always pivot on Indy's body so he stays centered while walking and while orbiting.
     out.set(t.x, t.y + 1.25, t.z);
-    if (mode === "island" && !railMoving && selected && selected.era === currentEra) {
-      const w = walkPosOf(selected);
-      if (Math.hypot(w.x - t.x, w.z - t.z) < 1.2) {
-        out.x += (selected.position.x - t.x) * 0.5;
-        out.z += (selected.position.z - t.z) * 0.5;
-        out.y = t.y + 1.35;
-      }
-    }
     return out;
   }
   const _pv = new THREE.Vector3();
@@ -724,7 +717,7 @@ window.THREE = THREE;
     writeFollow(world.traveler.position, _fp, _fl, camYaw, camPitch, camDist, orbitPivot);
     const floor = world.railGroundY(_fp.x, _fp.z) + 0.45;
     if (_fp.y < floor) _fp.y = floor;
-    const lift = framingLift();
+    const lift = 0; // keep Indy vertically centered on screen
     _fl.y -= lift;
     if (!camReady || dt == null) {
       camPos.copy(_fp);
@@ -1150,9 +1143,7 @@ window.THREE = THREE;
         if (st !== selected && Math.abs(rail.stopS[near] - railS) < 5.5) selectStop(st, { quiet: !railTrip });
         // Softly ease the camera behind Indy while walking, unless the user looked around recently.
         const nowS = performance.now() / 1000;
-        if (!drag && nowS - lastLookAt > 1.4 && !(railTrip && railTrip.glide)) {
-          yaw = dampAngle(yaw, face, 1.1, dt);
-        }
+        // Camera yaw stays exactly where the user left it (no auto-rotate behind Indy).
       } else {
         railMoving = false;
         const p = rail.at(railS);
