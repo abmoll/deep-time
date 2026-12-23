@@ -1241,6 +1241,9 @@ let ArchipelagoWorld;
 
     const traveler = new THREE.Group();
     traveler.name = "traveler";
+    // Draw Indy's figure (GLB or cone fallback). traveler.visible still means "in the 3D walk"
+    // and drives mood, sky, stars, and lazy island-model loading, so leave the group itself alone.
+    const SHOW_TRAVELER_FIGURE = false;
     const cloak = new THREE.Mesh(
       new THREE.ConeGeometry(0.42, 0.95, 8),
       new THREE.MeshLambertMaterial({ color: 0x221c38, emissive: 0x3a2a68, emissiveIntensity: 0.4 })
@@ -1261,6 +1264,13 @@ let ArchipelagoWorld;
     // The simple cone above stays only as a fallback until the model loads (or if it fails).
     const ranger = { mixer: null, walk: null, bones: null, model: null, last: null, speed: 0, blend: 0 };
     traveler.userData.ranger = ranger;
+    function applyTravelerFigure() {
+      const draw = SHOW_TRAVELER_FIGURE;
+      if (ranger.model) ranger.model.visible = draw;
+      const fallback = draw && !ranger.model;
+      for (const part of [cloak, head, hood, lamp]) part.visible = fallback;
+    }
+    applyTravelerFigure();
     Promise.all([
       import("three/addons/loaders/GLTFLoader.js"),
       import("three/addons/libs/meshopt_decoder.module.js"),
@@ -1330,8 +1340,8 @@ let ArchipelagoWorld;
         fit.scale.setScalar(k);
         // Model faces +Z and main.js turns the traveler with atan2(dx, dz), so no extra yaw.
         traveler.add(fit);
-        for (const part of [cloak, head, hood, lamp]) part.visible = false;
         Object.assign(ranger, { mixer, walk, bones, model: fit, clipDuration: walkClip ? walkClip.duration : 1 });
+        applyTravelerFigure();
         if (!walk) {
           // Static model (no clips): remember its extent so the procedural sway can never dip a boot below the soles.
           ranger.static = true;
