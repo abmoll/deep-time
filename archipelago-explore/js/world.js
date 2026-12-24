@@ -941,8 +941,13 @@ let ArchipelagoWorld;
     const geo = new THREE.CylinderGeometry(radius, radius, height, 96, 1, true);
     const mat = new THREE.MeshBasicMaterial({
       side: THREE.BackSide,
+      // Stars sit inside this ring and draw after it, so they paint onto the peaks.
+      // Keep the sky cutout, draw the faces opaque, and cover the stars afterward.
       transparent: true,
-      depthWrite: false,
+      blending: THREE.NoBlending,
+      alphaTest: 0.45,
+      depthWrite: true,
+      depthTest: true,
       fog: false,
       toneMapped: false,
     });
@@ -951,7 +956,7 @@ let ArchipelagoWorld;
     mesh.position.set(center.x, -15 + height / 2, center.z);
     mesh.frustumCulled = false;
     mesh.userData.scenery = true;
-    mesh.renderOrder = -5;
+    mesh.renderOrder = 1;
     group.add(mesh);
     new THREE.TextureLoader().load(new URL("../../archipelago/textures/alpine_horizon.webp", import.meta.url).href, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -1221,6 +1226,8 @@ let ArchipelagoWorld;
         fog: false,
         transparent: true,
         opacity: 0.95,
+        // Stars must not write depth, or the horizon drawn after them cannot cover the peaks.
+        depthWrite: false,
       })
     );
     scene.add(stars);
