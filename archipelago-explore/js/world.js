@@ -953,7 +953,7 @@ let ArchipelagoWorld;
     mesh.userData.scenery = true;
     mesh.renderOrder = -5;
     group.add(mesh);
-    new THREE.TextureLoader().load("textures/alpine_horizon.webp", (tex) => {
+    new THREE.TextureLoader().load(new URL("../../archipelago/textures/alpine_horizon.webp", import.meta.url).href, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
