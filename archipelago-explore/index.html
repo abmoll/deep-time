@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Archipelago of Eras — Explore preview — Deep Time</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#03050d" />
+    <meta name="description" content="Walk the Deep Time timeline as an archipelago of eras, from the Big Bang to today." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="../icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Archipelago of Eras, a three-dimensional map of the Deep Time timeline"></canvas>
+    <div id="veil" aria-hidden="true"></div>
+
+    <header class="top">
+      <div class="brand">
+        <a class="wordmark" href="../">DEEP TIME</a>
+        <h1 id="era-title" hidden></h1>
+        <button id="back" type="button" hidden>← Back to map</button>
+        <button id="walk-3d" type="button" hidden>Walk in 3D</button>
+      </div>
+      <div class="hud-tools">
+        <button id="indy-btn" type="button" aria-pressed="true" title="Show or hide Indy">Indy on</button>
+        <button id="sound-btn" type="button" aria-pressed="false" title="Era ambience, off until you turn it on">Sound off</button>
+        <button id="credits-btn" type="button" aria-expanded="false" aria-controls="credits">Credits</button>
+        <button id="videos-btn" type="button" aria-expanded="false" aria-controls="videos-panel">Videos</button>
+      </div>
+    </header>
+
+    <div id="earth-layout" role="group" aria-label="Earth station layout" hidden>
+      <button type="button" data-layout="current" aria-pressed="true">Current layout</button>
+      <button type="button" data-layout="line" aria-pressed="false">Line</button>
+    </div>
+
+    <div id="labels"></div>
+    <div id="pin" hidden>you are here</div>
+
+    <div id="plate" hidden>
+      <img id="plate-back" alt="" />
+      <div id="plate-scene">
+        <img id="plate-img" alt="" />
+        <img id="plate-sky" alt="" />
+        <canvas id="plate-fx"></canvas>
+        <div id="plate-lifts"></div>
+        <svg id="plate-hot" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+      </div>
+      <div id="plate-labels"></div>
+      <div id="here-pin" hidden>you are here</div>
+    </div>
+
+    <aside id="teaser" hidden>
+      <p class="kicker"><i id="teaser-mark" aria-hidden="true"></i><span id="teaser-dates"></span></p>
+      <h2 id="teaser-name"></h2>
+      <p id="teaser-meta"></p>
+      <ul id="teaser-heads"></ul>
+      <div class="teaser-actions">
+        <button id="teaser-enter" type="button">Enter era →</button>
+        <button id="teaser-walk" type="button">Walk in 3D</button>
+      </div>
+    </aside>
+
+    <article id="card" hidden aria-live="polite">
+      <button id="card-close" type="button" aria-label="Close">✕</button>
+      <p class="kicker"><i id="card-mark" aria-hidden="true"></i><span id="card-date"></span><span id="card-episode" hidden>▶ Episode</span></p>
+      <h2 id="card-name"></h2>
+      <p id="card-text"></p>
+      <button id="card-play" type="button" hidden>▶ Play episode</button>
+    </article>
+
+    <div id="bottom" class="bottom">
+      <div class="controls">
+        <button id="prev" type="button" aria-label="Previous event" hidden>‹</button>
+        <div id="bar" class="bar" role="group" aria-label="Timeline"></div>
+        <button id="next" type="button" aria-label="Next event" hidden>›</button>
+      </div>
+      <p id="hint"></p>
+    </div>
+
+    <div id="stick" aria-hidden="true">
+      <div id="knob"></div>
+    </div>
+
+    <div id="videos-panel" hidden role="region" aria-label="Episode videos">
+      <div class="panel-head">
+        <strong>Videos</strong>
+        <button id="videos-close" type="button" aria-label="Close video list">×</button>
+      </div>
+      <ul id="videos-list"></ul>
+    </div>
+
+    <div id="player" hidden>
+      <div id="player-backdrop" class="player-backdrop"></div>
+      <div class="player-frame" role="dialog" aria-modal="true" aria-labelledby="player-title">
+        <div class="player-head">
+          <h2 id="player-title"></h2>
+          <button id="player-close" type="button" aria-label="Close video">×</button>
+        </div>
+        <video id="player-video" controls playsinline webkit-playsinline preload="metadata"></video>
+      </div>
+    </div>
+
+    <div id="credits" hidden role="dialog" aria-label="Asset credits">
+      <div class="panel-head"><strong>Credits</strong><button id="credits-close" type="button" aria-label="Close credits">×</button></div>
+      <p>Ground, cliff, sand, and volcanic textures are CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: aerial_rocks_02, grass_ground, sand_01, volcanic_rock_tiles, and cracked_red_ground, by Poly Haven contributors.</p>
+      <p>The Moon image is the public-domain NASA lunar map shipped with three.js examples.</p>
+      <p>Realistic environment pass, CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: leafy_grass, mossy_rock, dark_rock, dry_ground_01, weathered_planks and bark_brown_02 surface textures, the kloofendal_43d_clear_puresky sky for lighting and reflections, and the fern_02, rock_07 and rock_09 models.</p>
+      <p>The overview and the Early Civilizations close-up are original paintings made for this page. The other eras open the 3D walk.</p>
+      <p>Islands, landmarks, water, and the era ambience in the 3D walk are original to this page. Ambience stays off until you turn Sound on.</p>
+    </div>
+
+    <div id="loading">Entering the archipelago…</div>
+    <div id="boot-error" hidden></div>
+    <pre id="audit" hidden></pre>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script src="../js/timeline-data.js"></script>
+    <script type="module" src="js/boot.js"></script>
+  </body>
+</html>
