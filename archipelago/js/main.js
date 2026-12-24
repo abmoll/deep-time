@@ -34,10 +34,6 @@ window.THREE = THREE;
   const video = document.getElementById("player-video");
   const stick = document.getElementById("stick");
   const knob = document.getElementById("knob");
-  const lookPad = document.getElementById("look-pad");
-  const lookLeftBtn = document.getElementById("look-left");
-  const lookRightBtn = document.getElementById("look-right");
-  const riseBtn = document.getElementById("rise-btn");
   const pin = document.getElementById("pin");
   const labelLayer = document.getElementById("labels");
   const auditEl = document.getElementById("audit");
@@ -167,7 +163,6 @@ window.THREE = THREE;
     document.body.classList.toggle("island", mode === "island" || mode === "fly");
     document.body.classList.toggle("overview", mode === "overview");
     document.body.classList.toggle("show-stick", showStick());
-    syncLookPad();
   }
 
   function eventDate(event) {
@@ -354,8 +349,8 @@ window.THREE = THREE;
   }
   function hintText() {
     if (mode === "overview") return "Click an island, or choose an era along the bottom.";
-    if (showStick()) return "‹ › step · Left / Right look · Rise above";
-    return "Drag or Left / Right to look · Rise above · ‹ › walks time";
+    if (showStick()) return "‹ › step · Drag to look · Drag up to rise";
+    return "Drag to look · Drag up to rise · ‹ › walks time";
   }
   function showChrome() {
     syncChromeClass();
@@ -695,7 +690,12 @@ window.THREE = THREE;
   let pivotReady = false;
   function orbitTargetPivot(out) {
     const t = world.traveler.position;
-    // Always pivot on Indy's body so he stays centered while walking and while orbiting.
+    // Walk view pivots on the traveler so he stays centered. Rise-above pivots on the
+    // island center so the camera looks down over the surface and track, not the cliff.
+    if (risen && currentEra) {
+      out.set(currentEra.cx, world.SURFACE + 1.4, currentEra.cz);
+      return out;
+    }
     out.set(t.x, t.y + 1.25, t.z);
     return out;
   }
@@ -712,28 +712,17 @@ window.THREE = THREE;
   const PITCH_MIN = 0.06;
   const PITCH_MAX = 1.35;
   const WALK_PITCH = 0.2;
-  const RISE_PITCH = 1.48;
-  const RISE_PITCH_MIN = 1.18;
-  const RISE_PITCH_MAX = 1.52;
-  const LOOK_TURN_SPEED = 1.7;
+  const RISE_PITCH = 1.42;
+  const RISE_DRAG_PX = 56;
   const ZOOM_MIN = 3.4;
   const ZOOM_MAX = 18;
   let risen = false;
-  let lookHold = 0;
   function walkDist() {
     return followDistInit();
   }
   function riseDist() {
-    const span = currentEra && currentEra.walk ? currentEra.walk : 28;
-    return Math.max(tier === "phone" ? 26 : 22, span * 1.2);
-  }
-  function pitchLimits() {
-    return risen ? { min: RISE_PITCH_MIN, max: RISE_PITCH_MAX } : { min: PITCH_MIN, max: PITCH_MAX };
-  }
-  function syncRiseButton() {
-    if (!riseBtn) return;
-    riseBtn.setAttribute("aria-pressed", risen ? "true" : "false");
-    riseBtn.textContent = risen ? "Walk view" : "Rise above";
+    const radius = currentEra && currentEra.rockR ? currentEra.rockR : 32;
+    return Math.max(tier === "phone" ? 48 : 42, radius * 2.15);
   }
   function setRisen(on) {
     risen = !!on;
@@ -745,17 +734,16 @@ window.THREE = THREE;
       followDist = walkDist();
     }
     lastLookAt = performance.now() / 1000;
-    syncRiseButton();
   }
   function resetLook() {
-    lookHold = 0;
     setRisen(false);
   }
-  function syncLookPad() {
-    if (!lookPad) return;
-    const show = (mode === "island" || mode === "fly") && !document.body.classList.contains("plate-mode");
-    lookPad.hidden = !show;
-    syncRiseButton();
+  function applyRiseDrag(totalDx, totalDy) {
+    if (mode !== "island" && mode !== "fly") return;
+    if (Math.abs(totalDy) < RISE_DRAG_PX) return;
+    if (Math.abs(totalDy) < Math.abs(totalDx) * 0.9) return;
+    if (!risen && totalDy < 0) setRisen(true);
+    else if (risen && totalDy > 0) setRisen(false);
   }
   const _fp = new THREE.Vector3();
   const _fl = new THREE.Vector3();
@@ -1214,15 +1202,7 @@ window.THREE = THREE;
         showChrome();
         if (selected && selected.era !== stood) selectStop(world.stops[nearestRailStop()], { quiet: true });
       }
-      if (lookHold) {
-        yaw += lookHold * LOOK_TURN_SPEED * dt;
-        lastLookAt = performance.now() / 1000;
-      }
-      if (Math.abs(stickVec.x) > 0.12) {
-        yaw -= stickVec.x * LOOK_TURN_SPEED * dt;
-        lastLookAt = performance.now() / 1000;
-      }
-      camYaw = dampAngle(camYaw, yaw, drag || lookHold ? 14 : 4.5, dt);
+      camYaw = dampAngle(camYaw, yaw, drag ? 14 : 4.5, dt);
       camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, risen ? 8 : 5.5, dt);
       camDist = THREE.MathUtils.damp(camDist, followDist, risen ? 7 : 4, dt);
       applyFollow(dt);
@@ -1351,8 +1331,7 @@ window.THREE = THREE;
     } else if (mode === "island" || mode === "fly") {
       const sens = drag.touch ? LOOK_SENS_TOUCH : LOOK_SENS_MOUSE;
       yaw = drag.yaw - (event.clientX - drag.x) * sens;
-      const limits = pitchLimits();
-      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * sens * 0.7, limits.min, limits.max);
+      applyRiseDrag(event.clientX - drag.x, event.clientY - drag.y);
     }
   });
   canvas.addEventListener("pointerup", (event) => {
@@ -1366,6 +1345,7 @@ window.THREE = THREE;
     const dt = performance.now() - drag.t;
     // Dragging always just looks around; events change only via taps, buttons, or keys.
     if (drag.moved < 8) activate(pick(event.clientX, event.clientY));
+    else applyRiseDrag(dx, dy);
     if (drag.moved >= 8) lastLookAt = performance.now() / 1000;
     drag = null;
     endTouch(event);
@@ -1452,38 +1432,6 @@ window.THREE = THREE;
   }
   stick.addEventListener("pointerup", endStick);
   stick.addEventListener("pointercancel", endStick);
-
-  function bindLookHold(btn, dir) {
-    if (!btn) return;
-    let pid = null;
-    const stop = () => {
-      if (lookHold === dir) lookHold = 0;
-      pid = null;
-    };
-    btn.addEventListener("pointerdown", (event) => {
-      if (event.button != null && event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      pid = event.pointerId;
-      try { btn.setPointerCapture(pid); } catch (err) {}
-      lookHold = dir;
-      lastLookAt = performance.now() / 1000;
-    });
-    btn.addEventListener("pointerup", stop);
-    btn.addEventListener("pointercancel", stop);
-    btn.addEventListener("lostpointercapture", stop);
-    btn.addEventListener("contextmenu", (event) => event.preventDefault());
-  }
-  bindLookHold(lookLeftBtn, 1);
-  bindLookHold(lookRightBtn, -1);
-  if (riseBtn) {
-    riseBtn.addEventListener("pointerdown", (event) => event.stopPropagation());
-    riseBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if (mode !== "island" && mode !== "fly") return;
-      setRisen(!risen);
-    });
-  }
 
   if (!window.__PLATE_UI__) backBtn.addEventListener("click", enterOverview);
   // Tap ‹ / › = walk to the previous / next station. Hold (> 220 ms) = walk continuously

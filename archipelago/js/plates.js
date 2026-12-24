@@ -27,7 +27,6 @@
   const cardText = document.getElementById("card-text");
   const cardPlay = document.getElementById("card-play");
   const cardMark = document.getElementById("card-mark");
-  const lookPad = document.getElementById("look-pad");
   const videosBtn = document.getElementById("videos-btn");
   const videosPanel = document.getElementById("videos-panel");
   const videosList = document.getElementById("videos-list");
@@ -722,7 +721,6 @@
     eraTitle.hidden = true;
     prevBtn.hidden = true;
     nextBtn.hidden = true;
-    if (lookPad) lookPad.hidden = true;
     card.hidden = true;
     herePin.hidden = false;
     labelLayer.hidden = false;
