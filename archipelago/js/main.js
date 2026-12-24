@@ -22,6 +22,7 @@ window.THREE = THREE;
   const nextBtn = document.getElementById("next");
   const bar = document.getElementById("bar");
   const hint = document.getElementById("hint");
+  const indyBtn = document.getElementById("indy-btn");
   const videosBtn = document.getElementById("videos-btn");
   const videosPanel = document.getElementById("videos-panel");
   const videosList = document.getElementById("videos-list");
@@ -355,6 +356,7 @@ window.THREE = THREE;
     syncChromeClass();
     const onMap = mode === "overview";
     backBtn.hidden = onMap;
+    if (indyBtn) indyBtn.hidden = onMap;
     eraTitle.hidden = onMap;
     prevBtn.hidden = onMap;
     nextBtn.hidden = onMap;
@@ -1727,10 +1729,14 @@ window.THREE = THREE;
     setEarthLayout: (k) => switchEarthLayout(k),
     railState() {
       const p = world.traveler.position;
+      const nearS = rail.nearestS(p.x, p.z);
+      const near = rail.at(nearS);
       return { s: railS, len: rail.len, mode, moving: railMoving, trip: !!railTrip, selected: selected ? selected.event.n : null, selectedIndex: selected ? selected.index : -1,
         x: p.x, z: p.z, y: p.y, ground: world.railGroundY(p.x, p.z), yaw, pitch: pitchAngle, camYaw, camPitch, dist: followDist,
-        nearest: nearestRailStop(), camPos: camera.position.toArray() };
+        nearest: nearestRailStop(), camPos: camera.position.toArray(),
+        railDist: Math.hypot(p.x - near.x, p.z - near.z), indy: world.travelerFigure() };
     },
+    setIndy(on) { setIndyVisible(on); return world.travelerFigure(); },
     railGo(name) { const st = findStop(name); if (st) goToStation(st); return !!st; },
     railReport() {
       // Clearance of every walk stop and every rail sample from every station.
@@ -1855,6 +1861,17 @@ window.THREE = THREE;
       soundBtn._filter = filter;
     }
     audioCtx.resume();
+  }
+  function setIndyVisible(on) {
+    world.setTravelerFigure(on);
+    if (indyBtn) {
+      indyBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      indyBtn.textContent = on ? "Indy on" : "Indy off";
+    }
+  }
+  if (indyBtn) {
+    indyBtn.addEventListener("click", () => setIndyVisible(!world.travelerFigure()));
+    indyBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   }
   if (soundBtn && !window.__PLATE_UI__) soundBtn.addEventListener("click", () => setSound(!audioOn));
   if (!window.__PLATE_UI__ && creditsBtn && credits) {

@@ -1243,7 +1243,8 @@ let ArchipelagoWorld;
     traveler.name = "traveler";
     // Draw Indy's figure (GLB or cone fallback). traveler.visible still means "in the 3D walk"
     // and drives mood, sky, stars, and lazy island-model loading, so leave the group itself alone.
-    const SHOW_TRAVELER_FIGURE = false;
+    // Default: Indy stays hidden. The HUD switch can show the figure.
+    let showTravelerFigure = false;
     const cloak = new THREE.Mesh(
       new THREE.ConeGeometry(0.42, 0.95, 8),
       new THREE.MeshLambertMaterial({ color: 0x221c38, emissive: 0x3a2a68, emissiveIntensity: 0.4 })
@@ -1265,10 +1266,15 @@ let ArchipelagoWorld;
     const ranger = { mixer: null, walk: null, bones: null, model: null, last: null, speed: 0, blend: 0 };
     traveler.userData.ranger = ranger;
     function applyTravelerFigure() {
-      const draw = SHOW_TRAVELER_FIGURE;
+      const draw = showTravelerFigure;
       if (ranger.model) ranger.model.visible = draw;
       const fallback = draw && !ranger.model;
       for (const part of [cloak, head, hood, lamp]) part.visible = fallback;
+    }
+    function setTravelerFigure(on) {
+      showTravelerFigure = !!on;
+      applyTravelerFigure();
+      return showTravelerFigure;
     }
     applyTravelerFigure();
     Promise.all([
@@ -2483,12 +2489,76 @@ let ArchipelagoWorld;
       for (const p of isl.local) route.push({ x: p.x, z: p.z });
       if (isl.outGate) route.push({ x: isl.outGate.position.x - isl.cx, z: isl.outGate.position.z - isl.cz });
       isl.local.route = route;
-      buildRail();
+      rail.rebuild();
       return earthLayout;
     }
 
-    rail.rebuild = buildRail;
+    rail.rebuild = function () {
+      buildRail();
+      rebuildTimeTrack();
+    };
     buildRail();
+
+    /* Faint glowing chronological track, so the story route stays visible while walking. */
+    const timeTrack = new THREE.Group();
+    timeTrack.name = "time-track";
+    scene.add(timeTrack);
+    function ribbonFromRail(half, yLift) {
+      const pts = rail.pts;
+      const n = pts.length;
+      const pos = new Float32Array(n * 2 * 3);
+      const idx = [];
+      for (let i = 0; i < n; i++) {
+        const prev = pts[Math.max(0, i - 1)];
+        const next = pts[Math.min(n - 1, i + 1)];
+        let tx = next.x - prev.x, tz = next.z - prev.z;
+        const len = Math.hypot(tx, tz) || 1;
+        tx /= len; tz /= len;
+        const sx = -tz, sz = tx;
+        const y = (pts[i].y != null ? pts[i].y : railGroundY(pts[i].x, pts[i].z)) + yLift;
+        pos[i * 6] = pts[i].x + sx * half;
+        pos[i * 6 + 1] = y;
+        pos[i * 6 + 2] = pts[i].z + sz * half;
+        pos[i * 6 + 3] = pts[i].x - sx * half;
+        pos[i * 6 + 4] = y;
+        pos[i * 6 + 5] = pts[i].z - sz * half;
+        if (i < n - 1) {
+          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+          idx.push(a, b, c, b, d, c);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    function rebuildTimeTrack() {
+      while (timeTrack.children.length) {
+        const child = timeTrack.children[0];
+        timeTrack.remove(child);
+        if (child.geometry) child.geometry.dispose();
+      }
+      if (!rail.pts || rail.pts.length < 2) return;
+      const glow = new THREE.Mesh(
+        ribbonFromRail(0.42, 0.045),
+        new THREE.MeshBasicMaterial({
+          color: 0xffd79a, transparent: true, opacity: 0.22, depthWrite: false,
+          blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        })
+      );
+      const core = new THREE.Mesh(
+        ribbonFromRail(0.13, 0.055),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe6b8, transparent: true, opacity: 0.48, depthWrite: false,
+          blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        })
+      );
+      glow.renderOrder = 2;
+      core.renderOrder = 3;
+      timeTrack.add(glow, core);
+    }
+    rebuildTimeTrack();
 
     let reflectFailed = false;
     return {
@@ -2512,6 +2582,9 @@ let ArchipelagoWorld;
         return best;
       },
       traveler,
+      setTravelerFigure,
+      travelerFigure: () => showTravelerFigure,
+      timeTrack,
       ocean,
       overviewCenter,
       overviewSize: size,
@@ -2533,6 +2606,7 @@ let ArchipelagoWorld;
         for (const mat of flowMats) mat.uniforms.uTime.value = time;
         for (const mat of grassMats) if (mat.userData.shader) mat.userData.shader.uniforms.uTime.value = time;
         ocean.update(time, camera);
+        timeTrack.visible = traveler.visible;
         // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
         if (traveler.visible) {
           const px = traveler.position.x, pz = traveler.position.z;

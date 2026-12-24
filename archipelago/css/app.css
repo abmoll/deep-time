@@ -80,7 +80,7 @@ button:focus-visible, a:focus-visible {
 #videos-btn, #prev, #next, .dot, .era-btn, .v-item, #card-play, #player-close, #videos-close {
   cursor: pointer;
 }
-#videos-btn, #sound-btn, #credits-btn {
+#videos-btn, #sound-btn, #credits-btn, #indy-btn {
   border: 1px solid var(--line);
   background: var(--panel);
   color: #fff;
@@ -729,7 +729,7 @@ body.plate-mode .brand {
   .stop-num { width: 14px; height: 14px; font-size: 9px; }
   #teaser { left: 12px; right: 12px; width: auto; }
   #teaser h2 { font-size: 22px; }
-  #videos-btn, #sound-btn, #credits-btn { padding: 7px 10px; font-size: 12px; }
+  #videos-btn, #sound-btn, #credits-btn, #indy-btn { padding: 7px 10px; font-size: 12px; }
 }
 
 /* 3D walk: nearby stop name tags and bridge gateway signs */
@@ -812,3 +812,6 @@ body.plate-mode .brand {
   background: rgba(255, 214, 150, 0.92);
   color: #2a1a0c;
 }
+
+#indy-btn[hidden] { display: none; }
+#indy-btn[aria-pressed="false"] { opacity: 0.72; }
