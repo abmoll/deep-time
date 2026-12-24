@@ -1,5 +1,5 @@
-/* Living 2.5D map. The overview and the Early Civilizations close-up are painted
-   plates. Other eras fall through to the existing 3D walk. */
+/* Living 2.5D map. The overview is a painted plate. Every era, including Early
+   Civilizations, opens the existing 3D walk. */
 (function () {
   const DT = window.DeepTime;
   const plate = document.getElementById("plate");
@@ -27,7 +27,7 @@
   const cardText = document.getElementById("card-text");
   const cardPlay = document.getElementById("card-play");
   const cardMark = document.getElementById("card-mark");
-  const walkBtn = document.getElementById("walk-3d");
+  const lookPad = document.getElementById("look-pad");
   const videosBtn = document.getElementById("videos-btn");
   const videosPanel = document.getElementById("videos-panel");
   const videosList = document.getElementById("videos-list");
@@ -476,7 +476,7 @@
         return;
       }
       if (view === "overview") {
-        if (key === DETAIL_ERA || (hotName === key && poly.dataset.pointer !== "mouse")) enterEra(key);
+        if (hotName === key && poly.dataset.pointer !== "mouse") enterEra(key);
         else focusIsland(key, false);
       } else {
         const idx = detailEvents.findIndex((e) => e.n === key);
@@ -628,9 +628,8 @@
       li.textContent = ev.n;
       ul.appendChild(li);
     }
-    document.getElementById("teaser-enter").textContent = name === DETAIL_ERA ? "Enter era →" : "Enter era →";
+    document.getElementById("teaser-enter").textContent = "Enter era →";
     document.getElementById("teaser-enter").onclick = () => enterEra(name);
-    document.getElementById("teaser-walk").onclick = () => open3D(name);
   }
   function hideTeaser() {
     teaser.hidden = true;
@@ -723,7 +722,7 @@
     eraTitle.hidden = true;
     prevBtn.hidden = true;
     nextBtn.hidden = true;
-    walkBtn.hidden = true;
+    if (lookPad) lookPad.hidden = true;
     card.hidden = true;
     herePin.hidden = false;
     labelLayer.hidden = false;
@@ -739,7 +738,6 @@
     eraTitle.style.color = eraColor(DETAIL_ERA);
     prevBtn.hidden = false;
     nextBtn.hidden = false;
-    walkBtn.hidden = false;
     hideTeaser();
     herePin.hidden = true;
     bar.hidden = false;
@@ -829,8 +827,8 @@
     hotName = name;
     hideTeaser();
     applyHotVisual();
-    if (name !== DETAIL_ERA) window.__ARCH_ENTER__ = name;
-    const threePromise = name === DETAIL_ERA ? null : import("./main.js");
+    window.__ARCH_ENTER__ = name;
+    const threePromise = import("./main.js");
     const pts = (spec.islands && spec.islands[name]) || null;
     const box = pts ? bbox(pts) : { cx: 0.5, cy: 0.5 };
     pose = "zoom";
@@ -839,16 +837,13 @@
     scene.style.opacity = "0";
     await wait(reduced ? 80 : 380);
     try {
-      if (name === DETAIL_ERA) await openDetail();
-      else {
-        if (threePromise) await threePromise;
-        await window.ARCH.ready;
-        if (window.ARCH.wake) window.ARCH.wake();
-        window.ARCH.enterEra(name);
-        plate.hidden = true;
-        running = false;
-        cancelAnimationFrame(raf);
-      }
+      if (threePromise) await threePromise;
+      await window.ARCH.ready;
+      if (window.ARCH.wake) window.ARCH.wake();
+      window.ARCH.enterEra(name);
+      plate.hidden = true;
+      running = false;
+      cancelAnimationFrame(raf);
     } finally {
       scene.style.opacity = "1";
       busy = false;
@@ -856,27 +851,8 @@
   }
 
   async function openDetail() {
-    view = "detail";
-    plateKey = "civ";
-    plate.hidden = false;
-    document.body.classList.add("plate-mode");
-    detailEvents = eraEvents(DETAIL_ERA);
-    await useSpec(CIV, "detail");
-    chromeDetail();
-    pose = "hold";
-    goal.x = cam.x = 0;
-    goal.y = cam.y = 0;
-    goal.s = cam.s = 1.02;
-    goal.ox = cam.ox = 0.5;
-    goal.oy = cam.oy = 0.5;
-    delete goal._base;
-    const opening = Math.max(0, detailEvents.findIndex((e) => e.n === "Göbekli Tepe"));
-    selectDetail(opening, false);
-    applyCam();
-    if (!running) start();
-    if (!(history.state && history.state.archipelago === "detail")) {
-      history.pushState({ archipelago: "detail" }, "");
-    }
+    // Painted Early Civilizations close-up is retired; Enter era always opens the 3D walk.
+    await enterEra(DETAIL_ERA);
   }
 
   async function open3D(name) {
@@ -1369,22 +1345,12 @@
         btn.addEventListener("click", () => {
           videosPanel.hidden = true;
           videosBtn.setAttribute("aria-expanded", "false");
-          const inEra = eraEvents(era);
           if (document.body.classList.contains("view-3d") && window.ARCH) {
             window.ARCH.goto(event.n);
             return;
           }
-          if (era === DETAIL_ERA && view === "detail") {
-            const idx = inEra.findIndex((e) => e.n === event.n);
-            if (idx >= 0) selectDetail(idx, true);
-            if (DT.VIDEOS[event.n]) openPlateVideo(event);
-            return;
-          }
           enterEra(era).then(() => {
-            if (era === DETAIL_ERA) {
-              const idx = eraEvents(era).findIndex((e) => e.n === event.n);
-              if (idx >= 0) selectDetail(idx, true);
-            }
+            if (window.ARCH) window.ARCH.goto(event.n);
           });
         });
         li.appendChild(btn);
@@ -1488,7 +1454,7 @@
   }
   backBtn.addEventListener("click", () => PlateMap.back());
   addEventListener("popstate", () => {
-    if (view === "detail" && !(history.state && history.state.archipelago === "detail")) leaveDetail();
+    if (history.state && history.state.archipelago === "detail") showOverview();
   });
   let edgeSwipe = null;
   plate.addEventListener("pointerdown", (event) => {
@@ -1506,10 +1472,6 @@
   });
   nextBtn.addEventListener("click", () => {
     if (document.body.classList.contains("plate-mode")) step(1);
-  });
-  walkBtn.addEventListener("click", () => {
-    const name = view === "detail" ? DETAIL_ERA : hotName || hereEra;
-    open3D(name);
   });
   addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("plate-mode")) return;
@@ -1553,33 +1515,18 @@
         return;
       }
       if (view === "detail") {
-        if (history.state && history.state.archipelago === "detail") {
-          history.back();
-          return;
-        }
-        leaveDetail();
+        showOverview();
       }
     },
     auditDetail() {
-      return openDetail().then(() => {
-        const errors = [];
-        const events = eraEvents(DETAIL_ERA);
-        if (view !== "detail") errors.push("Detail view did not open");
-        if (plate.hidden) errors.push("Detail plate is hidden");
-        if (backBtn.hidden) errors.push("Back to map is hidden in the detail view");
-        if (!img.src.includes("early-civ")) errors.push("Detail view is not the Early Civilizations plate");
-        if (detailEvents.length !== events.length) errors.push("Detail lists " + detailEvents.length + " of " + events.length + " Early Civilizations events");
-        const pins = [...labelLayer.querySelectorAll(".era-pin")].map((pin) => pin.dataset.event);
-        for (const event of events) {
-          if (!pins.includes(event.n)) errors.push("Detail marker missing for " + event.n);
-        }
-        const labels = [...bar.querySelectorAll(".dot")].map((btn) => btn.getAttribute("aria-label") || "");
-        for (const event of events) {
-          if (!labels.some((label) => label.includes(event.n))) errors.push("Detail timeline missing " + event.n);
-        }
-        if (card.hidden || cardName.textContent !== detailEvents[detailIndex].n) errors.push("Detail card is not showing the selected event");
-        return errors;
-      });
+      const errors = [];
+      const events = eraEvents(DETAIL_ERA);
+      if (!events.length) errors.push("Early Civilizations has no events");
+      if (document.getElementById("teaser-walk")) errors.push("Teaser still has a Walk in 3D button");
+      if (document.getElementById("walk-3d")) errors.push("Header still has a Walk in 3D button");
+      if (view === "detail" || plateKey === "civ") errors.push("Painted Early Civilizations close-up is still open");
+      if ((img.getAttribute("src") || "").includes("early-civ")) errors.push("Painted Early Civilizations close-up plate is showing");
+      return Promise.resolve(errors);
     },
     detailCount() {
       return eraEvents(DETAIL_ERA).length;
@@ -1602,7 +1549,7 @@
     loading.hidden = true;
   });
 
-  /* Closing the event card in plate-mode (Early Civs detail view and overview landmark cards). */
+  /* Closing the event card in plate-mode (overview landmark cards). */
   document.getElementById("card-close").addEventListener("click", (event) => {
     event.stopPropagation();
     if (!document.body.classList.contains("plate-mode")) return;

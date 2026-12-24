@@ -22,7 +22,6 @@
         <a class="wordmark" href="../">DEEP TIME</a>
         <h1 id="era-title" hidden></h1>
         <button id="back" type="button" hidden>← Back to map</button>
-        <button id="walk-3d" type="button" hidden>Walk in 3D</button>
       </div>
       <div class="hud-tools">
         <button id="indy-btn" type="button" aria-pressed="false" title="Show or hide Indy" hidden>Indy off</button>
@@ -60,7 +59,6 @@
       <ul id="teaser-heads"></ul>
       <div class="teaser-actions">
         <button id="teaser-enter" type="button">Enter era →</button>
-        <button id="teaser-walk" type="button">Walk in 3D</button>
       </div>
     </aside>
 
@@ -83,6 +81,14 @@
 
     <div id="stick" aria-hidden="true">
       <div id="knob"></div>
+    </div>
+
+    <div id="look-pad" hidden role="group" aria-label="Look around">
+      <div class="look-turn">
+        <button id="look-left" type="button" aria-label="Look left">◀ Left</button>
+        <button id="look-right" type="button" aria-label="Look right">Right ▶</button>
+      </div>
+      <button id="rise-btn" type="button" aria-pressed="false">Rise above</button>
     </div>
 
     <div id="videos-panel" hidden role="region" aria-label="Episode videos">
@@ -109,7 +115,7 @@
       <p>Ground, cliff, sand, and volcanic textures are CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: aerial_rocks_02, grass_ground, sand_01, volcanic_rock_tiles, and cracked_red_ground, by Poly Haven contributors.</p>
       <p>The Moon image is the public-domain NASA lunar map shipped with three.js examples.</p>
       <p>Realistic environment pass, CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: leafy_grass, mossy_rock, dark_rock, dry_ground_01, weathered_planks and bark_brown_02 surface textures, the kloofendal_43d_clear_puresky sky for lighting and reflections, and the fern_02, rock_07 and rock_09 models.</p>
-      <p>The overview and the Early Civilizations close-up are original paintings made for this page. The other eras open the 3D walk.</p>
+      <p>The overview is an original painting made for this page. Each era opens the 3D walk.</p>
       <p>Islands, landmarks, water, and the era ambience in the 3D walk are original to this page. Ambience stays off until you turn Sound on.</p>
     </div>
 

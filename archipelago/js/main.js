@@ -34,6 +34,10 @@ window.THREE = THREE;
   const video = document.getElementById("player-video");
   const stick = document.getElementById("stick");
   const knob = document.getElementById("knob");
+  const lookPad = document.getElementById("look-pad");
+  const lookLeftBtn = document.getElementById("look-left");
+  const lookRightBtn = document.getElementById("look-right");
+  const riseBtn = document.getElementById("rise-btn");
   const pin = document.getElementById("pin");
   const labelLayer = document.getElementById("labels");
   const auditEl = document.getElementById("audit");
@@ -163,6 +167,7 @@ window.THREE = THREE;
     document.body.classList.toggle("island", mode === "island" || mode === "fly");
     document.body.classList.toggle("overview", mode === "overview");
     document.body.classList.toggle("show-stick", showStick());
+    syncLookPad();
   }
 
   function eventDate(event) {
@@ -349,8 +354,8 @@ window.THREE = THREE;
   }
   function hintText() {
     if (mode === "overview") return "Click an island, or choose an era along the bottom.";
-    if (showStick()) return "Tap ‹ › to step · Hold to walk time · Tap a station to skip · Drag to orbit 360°";
-    return "Hold ↑/↓ or ‹ › to walk time · Tap any station to skip · Drag to orbit 360°";
+    if (showStick()) return "‹ › step · Left / Right look · Rise above";
+    return "Drag or Left / Right to look · Rise above · ‹ › walks time";
   }
   function showChrome() {
     syncChromeClass();
@@ -706,8 +711,52 @@ window.THREE = THREE;
   }
   const PITCH_MIN = 0.06;
   const PITCH_MAX = 1.35;
+  const WALK_PITCH = 0.2;
+  const RISE_PITCH = 1.48;
+  const RISE_PITCH_MIN = 1.18;
+  const RISE_PITCH_MAX = 1.52;
+  const LOOK_TURN_SPEED = 1.7;
   const ZOOM_MIN = 3.4;
   const ZOOM_MAX = 18;
+  let risen = false;
+  let lookHold = 0;
+  function walkDist() {
+    return followDistInit();
+  }
+  function riseDist() {
+    const span = currentEra && currentEra.walk ? currentEra.walk : 28;
+    return Math.max(tier === "phone" ? 26 : 22, span * 1.2);
+  }
+  function pitchLimits() {
+    return risen ? { min: RISE_PITCH_MIN, max: RISE_PITCH_MAX } : { min: PITCH_MIN, max: PITCH_MAX };
+  }
+  function syncRiseButton() {
+    if (!riseBtn) return;
+    riseBtn.setAttribute("aria-pressed", risen ? "true" : "false");
+    riseBtn.textContent = risen ? "Walk view" : "Rise above";
+  }
+  function setRisen(on) {
+    risen = !!on;
+    if (risen) {
+      pitchAngle = RISE_PITCH;
+      followDist = riseDist();
+    } else {
+      pitchAngle = WALK_PITCH;
+      followDist = walkDist();
+    }
+    lastLookAt = performance.now() / 1000;
+    syncRiseButton();
+  }
+  function resetLook() {
+    lookHold = 0;
+    setRisen(false);
+  }
+  function syncLookPad() {
+    if (!lookPad) return;
+    const show = (mode === "island" || mode === "fly") && !document.body.classList.contains("plate-mode");
+    lookPad.hidden = !show;
+    syncRiseButton();
+  }
   const _fp = new THREE.Vector3();
   const _fl = new THREE.Vector3();
   function applyFollow(dt) {
@@ -761,8 +810,9 @@ window.THREE = THREE;
     const endYaw = approachYaw(stop);
     const prevYaw = yaw;
     yaw = endYaw;
-    pitchAngle = 0.2;
-    followDist = tier === "phone" ? 7.6 : 6.1;
+    resetLook();
+    pitchAngle = WALK_PITCH;
+    followDist = walkDist();
     const destPos = new THREE.Vector3();
     const destLook = new THREE.Vector3();
     writeFollow(walkPosOf(stop), destPos, destLook, endYaw, 0.2, followDist, walkPosOf(stop).clone().setY(walkPosOf(stop).y + 1.25));
@@ -789,7 +839,7 @@ window.THREE = THREE;
   function finishFlight() {
     const done = flight.done;
     const stop = flight.stop;
-    pitchAngle = 0.2;
+    pitchAngle = risen ? pitchAngle : WALK_PITCH;
     mode = "island";
     currentEra = stop.era;
     placeTraveler(stop);
@@ -1164,9 +1214,17 @@ window.THREE = THREE;
         showChrome();
         if (selected && selected.era !== stood) selectStop(world.stops[nearestRailStop()], { quiet: true });
       }
-      camYaw = dampAngle(camYaw, yaw, drag ? 14 : 4.5, dt);
-      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, 5.5, dt);
-      camDist = THREE.MathUtils.damp(camDist, followDist, 4, dt);
+      if (lookHold) {
+        yaw += lookHold * LOOK_TURN_SPEED * dt;
+        lastLookAt = performance.now() / 1000;
+      }
+      if (Math.abs(stickVec.x) > 0.12) {
+        yaw -= stickVec.x * LOOK_TURN_SPEED * dt;
+        lastLookAt = performance.now() / 1000;
+      }
+      camYaw = dampAngle(camYaw, yaw, drag || lookHold ? 14 : 4.5, dt);
+      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, risen ? 8 : 5.5, dt);
+      camDist = THREE.MathUtils.damp(camDist, followDist, risen ? 7 : 4, dt);
       applyFollow(dt);
     }
 
@@ -1275,7 +1333,7 @@ window.THREE = THREE;
       if (pinch) {
         const gap = pinchGap();
         if (mode === "island" && pinch.gap > 0 && gap > 0) {
-          followDist = THREE.MathUtils.clamp(pinch.dist * Math.pow(pinch.gap / gap, 0.8), ZOOM_MIN, ZOOM_MAX);
+          followDist = THREE.MathUtils.clamp(pinch.dist * Math.pow(pinch.gap / gap, 0.8), ZOOM_MIN, risen ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
         }
         return;
       }
@@ -1293,7 +1351,8 @@ window.THREE = THREE;
     } else if (mode === "island" || mode === "fly") {
       const sens = drag.touch ? LOOK_SENS_TOUCH : LOOK_SENS_MOUSE;
       yaw = drag.yaw - (event.clientX - drag.x) * sens;
-      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * sens * 0.7, PITCH_MIN, PITCH_MAX);
+      const limits = pitchLimits();
+      pitchAngle = THREE.MathUtils.clamp(drag.pitch - (event.clientY - drag.y) * sens * 0.7, limits.min, limits.max);
     }
   });
   canvas.addEventListener("pointerup", (event) => {
@@ -1335,7 +1394,7 @@ window.THREE = THREE;
     if (event.target.closest("#card-text, #videos-panel")) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : 1;
-    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, ZOOM_MAX);
+    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, risen ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
   }, { passive: false });
 
   addEventListener("keydown", (event) => {
@@ -1393,6 +1452,38 @@ window.THREE = THREE;
   }
   stick.addEventListener("pointerup", endStick);
   stick.addEventListener("pointercancel", endStick);
+
+  function bindLookHold(btn, dir) {
+    if (!btn) return;
+    let pid = null;
+    const stop = () => {
+      if (lookHold === dir) lookHold = 0;
+      pid = null;
+    };
+    btn.addEventListener("pointerdown", (event) => {
+      if (event.button != null && event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pid = event.pointerId;
+      try { btn.setPointerCapture(pid); } catch (err) {}
+      lookHold = dir;
+      lastLookAt = performance.now() / 1000;
+    });
+    btn.addEventListener("pointerup", stop);
+    btn.addEventListener("pointercancel", stop);
+    btn.addEventListener("lostpointercapture", stop);
+    btn.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
+  bindLookHold(lookLeftBtn, 1);
+  bindLookHold(lookRightBtn, -1);
+  if (riseBtn) {
+    riseBtn.addEventListener("pointerdown", (event) => event.stopPropagation());
+    riseBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (mode !== "island" && mode !== "fly") return;
+      setRisen(!risen);
+    });
+  }
 
   if (!window.__PLATE_UI__) backBtn.addEventListener("click", enterOverview);
   // Tap ‹ / › = walk to the previous / next station. Hold (> 220 ms) = walk continuously
@@ -1473,6 +1564,7 @@ window.THREE = THREE;
     guide = null;
     flight = null;
     mode = "overview";
+    resetLook();
     world.traveler.visible = false;
     if (window.PlateMap && !new URLSearchParams(location.search).has("audit")) {
       pauseRender();
@@ -1492,6 +1584,7 @@ window.THREE = THREE;
     document.body.classList.remove("plate-mode");
     currentEra = stop.era;
     placeTraveler(stop);
+    resetLook();
     if (opts.yaw != null) yaw = opts.yaw;
     if (opts.pitch != null) pitchAngle = opts.pitch;
     if (opts.dist != null) followDist = opts.dist;
@@ -1539,7 +1632,7 @@ window.THREE = THREE;
     const notes = [];
     pauseRender();
     if (world.stops.length !== DT.ev.length) errors.push("Expected " + DT.ev.length + " landmarks, built " + world.stops.length);
-    for (const file of ["plates/overview-16x9.jpg", "plates/overview-9x16.jpg", "plates/early-civ-16x9.jpg"]) {
+    for (const file of ["plates/overview-16x9.jpg", "plates/overview-9x16.jpg"]) {
       const status = await probe(new URL(file, document.baseURI).href);
       if (status !== 200 && status !== 206) errors.push("Plate " + file + " returned " + status);
     }
@@ -1652,7 +1745,7 @@ window.THREE = THREE;
       await import("./plates.js");
       const detailErrors = await window.PlateMap.auditDetail();
       for (const err of detailErrors) errors.push(err);
-      notes.push("Early Civilizations detail lists " + window.PlateMap.detailCount() + " events");
+      notes.push("Early Civilizations opens in the 3D walk (" + window.PlateMap.detailCount() + " events)");
     } catch (err) {
       errors.push("Detail view did not open: " + (err && err.message ? err.message : err));
     }
@@ -1815,6 +1908,20 @@ window.THREE = THREE;
       enterIsland(stop, { back: 3.05 });
       return stop;
     },
+    look(dir) {
+      if (mode !== "island") return yaw;
+      yaw += (dir < 0 ? -1 : 1) * 0.7;
+      lastLookAt = performance.now() / 1000;
+      return yaw;
+    },
+    rise(on) {
+      if (mode !== "island" && mode !== "fly") return risen;
+      setRisen(on == null ? !risen : !!on);
+      return risen;
+    },
+    risen: () => risen,
+    yaw: () => yaw,
+    pitch: () => pitchAngle,
   };
 
   const soundBtn = document.getElementById("sound-btn");

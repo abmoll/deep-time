@@ -469,17 +469,6 @@ body.show-stick.island #card { bottom: calc(148px + env(safe-area-inset-bottom))
   gap: 6px;
   margin-left: auto;
 }
-#walk-3d {
-  margin-top: 4px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: #fff;
-  font: 600 12px/1 system-ui;
-  letter-spacing: 0.12em;
-  cursor: pointer;
-}
-#walk-3d[hidden] { display: none; }
 body.plate-mode #view,
 body.plate-mode #veil,
 body.plate-mode #labels,
@@ -711,17 +700,14 @@ body.plate-mode .brand {
   font: 15px/1.45 Georgia, serif;
 }
 .teaser-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#teaser-enter, #teaser-walk {
+#teaser-enter {
   border-radius: 999px;
   padding: 8px 14px;
   font: 700 14px system-ui, sans-serif;
   cursor: pointer;
-}
-#teaser-enter { border: 0; background: #f4f1ea; color: #16140f; }
-#teaser-walk {
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: transparent;
-  color: #fff;
+  border: 0;
+  background: #f4f1ea;
+  color: #16140f;
 }
 @media (max-width: 700px) {
   .plate-label strong { font-size: 11px; letter-spacing: 0.06em; }
@@ -779,7 +765,7 @@ body.plate-mode .brand {
 
 /* Rail walk hints: keep the bottom hint on one clean row on phones. */
 #hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 760px) { #hint { font-size: 10.5px; white-space: nowrap; } }
+@media (max-width: 760px) { #hint { font-size: 10.5px; white-space: normal; } }
 
 
 /* Earth station layout toggle (3D walk, Earth island only). */
@@ -815,3 +801,47 @@ body.plate-mode .brand {
 
 #indy-btn[hidden] { display: none; }
 #indy-btn[aria-pressed="false"] { opacity: 0.72; }
+
+/* 3D walk: look left / right and rise above. */
+#look-pad {
+  position: fixed;
+  z-index: 5;
+  right: calc(12px + env(safe-area-inset-right));
+  top: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+#look-pad[hidden] { display: none; }
+#look-pad .look-turn {
+  display: flex;
+  gap: 8px;
+}
+#look-pad button {
+  pointer-events: auto;
+  min-width: 78px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(8, 10, 18, 0.72);
+  color: #fff;
+  font: 700 13px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: none;
+  backdrop-filter: blur(6px);
+}
+#look-pad #rise-btn { width: 100%; }
+#look-pad button:active,
+#look-pad #rise-btn[aria-pressed="true"] {
+  background: rgba(244, 241, 234, 0.94);
+  color: #16140f;
+  border-color: transparent;
+}
+body.plate-mode #look-pad { display: none; }
+@media (max-width: 760px) {
+  #look-pad { top: 36%; }
+  #look-pad button { min-width: 72px; font-size: 12px; }
+}
