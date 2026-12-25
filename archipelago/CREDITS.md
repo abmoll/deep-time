@@ -42,3 +42,13 @@ Life island creatures — loaded only when you enter Life (or step onto a bridge
 - Fern at "First land plants": "[Fern](https://grab3d.com/models/nature/fern/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Dead tree at "Great Dying": "[Dead Tree](https://grab3d.com/models/nature/dead-tree/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Poppy cluster at "First flowering plants": "[Poppy Cluster](https://grab3d.com/models/nature/poppy/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+Cosmos island station imagery — loaded only when you enter Cosmos (or step onto a bridge leading to it), cropped and compressed to small WebP for phones. NASA media are generally not subject to copyright in the United States; credit NASA and the listed teams:
+
+- Sun surface at "Sun forms": NASA Solar Dynamics Observatory AIA 304 Å full-disk image, courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. [SDO data](https://sdo.gsfc.nasa.gov/data/)
+- Solar corona detail at "Sun forms": NASA SDO AIA 171 Å full-disk image, courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.
+- Crab Nebula at "First supernovae": [PIA03606](https://images.nasa.gov/details/PIA03606), NASA/ESA/JPL/Arizona State University; Hubble mosaic by J. Hester and A. Loll.
+- Orion Nebula haze at "First stars": [PIA01322](https://images.nasa.gov/details/PIA01322), NASA/JPL-Caltech/STScI (Hubble and Spitzer).
+- Andromeda Galaxy at "Andromeda forms": [PIA15416](https://images.nasa.gov/details/PIA15416), NASA/JPL-Caltech (GALEX).
+- Carina Nebula at "Peak star formation": Hubble 20th-anniversary Carina pillar, NASA, ESA, and M. Livio and the Hubble 20th Anniversary Team (STScI).
+- Pillars of Creation (near-infrared) at "Peak star formation": NASA, ESA, and the Hubble Heritage Team (STScI/AURA).
