@@ -42,6 +42,10 @@ Life island creatures — loaded only when you enter Life (or step onto a bridge
 - Fern at "First land plants": "[Fern](https://grab3d.com/models/nature/fern/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Dead tree at "Great Dying": "[Dead Tree](https://grab3d.com/models/nature/dead-tree/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Poppy cluster at "First flowering plants": "[Poppy Cluster](https://grab3d.com/models/nature/poppy/)" by [Grab3D](https://grab3d.com), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- First life at "First life": an original hydrothermal-vent exhibit modeled for this project — a basalt chimney with a mineral crust and glowing throat, a cluster of translucent prokaryotic cells with visible nucleoids, and drifting micro-bubbles. Basalt color, normal, and roughness maps are the existing CC0 Poly Haven basalt set already credited above.
+- Stromatolites at "Stromatolites": an original Shark Bay–style multi-dome cluster modeled for this project, with banded sedimentary layers, wet cyanobacterial caps, and a shallow tide-pool rim. Rock maps are the existing CC0 Poly Haven basalt set already credited above.
+- Eukaryote at "Eukaryotes": an original translucent cell cutaway modeled for this project, with a glowing nucleus and nucleolus, mitochondria, endoplasmic reticulum, and a Golgi stack.
+- Bonobo at "First hominins": "[Bonobo](https://mint.gg/free-3d-models/bonobo)" by [Mint](https://mint.gg), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Full-body chimpanzee-like ape, compressed for phones.
 
 Cosmos island station imagery — loaded only when you enter Cosmos (or step onto a bridge leading to it), cropped and compressed to small WebP for phones. NASA media are generally not subject to copyright in the United States; credit NASA and the listed teams:
 
