@@ -931,6 +931,131 @@ let ArchipelagoWorld;
     scene.add(g);
   }
 
+  /* The alpine photo's alpha mask punches pinholes and channels through the
+     peaks. The browser also zeros the color of fully transparent texels, so
+     those holes cannot be told from sky by color. Rock is everything below the
+     ridgeline; open sky is only the gap above that line. */
+  function solidHorizonTexture(image) {
+    const w = image.width;
+    const h = image.height;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, w, h);
+    const data = pixels.data;
+    const src = new Uint8ClampedArray(data);
+    const fadeStart = Math.max(0, h - 40);
+    const photoSky = (o) => {
+      const r = src[o];
+      const g = src[o + 1];
+      const b = src[o + 2];
+      return src[o + 3] > 0 && b >= 165 && b >= r + 45 && b >= g + 20 && r <= 165 && g >= 120;
+    };
+    const seed = new Uint8Array(w * h);
+    for (let y = 0; y < fadeStart; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const o = i * 4;
+        const a = src[o + 3];
+        if (a >= 115 || (a > 0 && !photoSky(o))) seed[i] = 1;
+      }
+    }
+    const morph = (srcMask, dilate) => {
+      const dst = new Uint8Array(w * h);
+      for (let y = 0; y < fadeStart; y++) {
+        for (let x = 0; x < w; x++) {
+          let on = dilate ? 0 : 1;
+          for (let dy = -2; dy <= 2; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= fadeStart) {
+              if (!dilate) continue;
+              continue;
+            }
+            for (let dx = -2; dx <= 2; dx++) {
+              const bit = srcMask[ny * w + ((x + dx + w) % w)];
+              if (dilate && bit) on = 1;
+              if (!dilate && !bit) on = 0;
+            }
+          }
+          dst[y * w + x] = on;
+        }
+      }
+      return dst;
+    };
+    const closed = morph(morph(seed, true), false);
+    const solid = new Uint8Array(w * h);
+    for (let x = 0; x < w; x++) {
+      let ridge = -1;
+      for (let y = 0; y < fadeStart; y++) {
+        if (closed[y * w + x]) {
+          ridge = y;
+          break;
+        }
+      }
+      if (ridge < 0) continue;
+      for (let y = ridge; y < fadeStart; y++) solid[y * w + x] = 1;
+    }
+    const need = new Uint8Array(w * h);
+    for (let y = 0; y < fadeStart; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const o = i * 4;
+        if (!solid[i]) {
+          data[o + 3] = 0;
+          continue;
+        }
+        data[o + 3] = 255;
+        const blank = src[o + 3] === 0 || (src[o] < 8 && src[o + 1] < 8 && src[o + 2] < 8) || photoSky(o);
+        if (blank) need[i] = 1;
+        else {
+          data[o] = src[o];
+          data[o + 1] = src[o + 1];
+          data[o + 2] = src[o + 2];
+        }
+      }
+    }
+    // Fill punched texels from neighboring rock. Browser decode leaves them black.
+    for (let pass = 0; pass < 24; pass++) {
+      let filled = 0;
+      for (let y = 0; y < fadeStart; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          if (!need[i]) continue;
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          let n = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (!dx && !dy) continue;
+              const ny = y + dy;
+              if (ny < 0 || ny >= fadeStart) continue;
+              const ni = ny * w + ((x + dx + w) % w);
+              if (!solid[ni] || need[ni]) continue;
+              const no = ni * 4;
+              r += data[no];
+              g += data[no + 1];
+              b += data[no + 2];
+              n++;
+            }
+          }
+          if (!n) continue;
+          const o = i * 4;
+          data[o] = Math.round(r / n);
+          data[o + 1] = Math.round(g / n);
+          data[o + 2] = Math.round(b / n);
+          need[i] = 0;
+          filled++;
+        }
+      }
+      if (!filled) break;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return canvas;
+  }
+
   /* Distant photorealistic alpine horizon: one seamless 360 panorama strip on an
      open cylinder, with the sky above the ridgeline transparent. */
   function addMountainRing(scene, center, scale, coarse) {
@@ -941,8 +1066,12 @@ let ArchipelagoWorld;
     const geo = new THREE.CylinderGeometry(radius, radius, height, 96, 1, true);
     const mat = new THREE.MeshBasicMaterial({
       side: THREE.BackSide,
+      // Stars draw first. The repaired rock is opaque, writes depth, and covers them.
       transparent: true,
-      depthWrite: false,
+      blending: THREE.NoBlending,
+      alphaTest: 0.45,
+      depthWrite: true,
+      depthTest: true,
       fog: false,
       toneMapped: false,
     });
@@ -951,19 +1080,22 @@ let ArchipelagoWorld;
     mesh.position.set(center.x, -15 + height / 2, center.z);
     mesh.frustumCulled = false;
     mesh.userData.scenery = true;
-    mesh.renderOrder = -5;
+    mesh.renderOrder = 1;
     group.add(mesh);
     new THREE.TextureLoader().load(new URL("../../archipelago/textures/alpine_horizon.webp", import.meta.url).href, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
+      const canvas = solidHorizonTexture(tex.image);
+      tex.dispose();
+      const solid = new THREE.CanvasTexture(canvas);
+      solid.colorSpace = THREE.SRGBColorSpace;
+      solid.wrapS = THREE.RepeatWrapping;
+      solid.wrapT = THREE.ClampToEdgeWrapping;
       // Keep the photo's proportions: one repeat spans (circumference / repeat) horizontally
       // and the cylinder height vertically.
-      const aspect = tex.image && tex.image.height ? tex.image.width / tex.image.height : 2.117;
+      const aspect = canvas.height ? canvas.width / canvas.height : 2.117;
       const circumference = 2 * Math.PI * radius;
-      tex.repeat.set(Math.max(1, Math.round(circumference / (height * aspect))), 1);
-      tex.anisotropy = 4;
-      mat.map = tex;
+      solid.repeat.set(Math.max(1, Math.round(circumference / (height * aspect))), 1);
+      solid.anisotropy = 4;
+      mat.map = solid;
       mat.needsUpdate = true;
     });
     scene.add(group);
@@ -1221,6 +1353,8 @@ let ArchipelagoWorld;
         fog: false,
         transparent: true,
         opacity: 0.95,
+        // Stars must not write depth, or the horizon drawn after them cannot cover the peaks.
+        depthWrite: false,
       })
     );
     scene.add(stars);
