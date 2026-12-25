@@ -513,6 +513,7 @@ body.plate-mode #pin { visibility: hidden; }
   fill: transparent;
   stroke: transparent;
   cursor: pointer;
+  outline: none;
 }
 #plate-hot polygon:focus-visible {
   stroke: #fff;
