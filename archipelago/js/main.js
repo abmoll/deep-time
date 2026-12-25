@@ -276,10 +276,11 @@ window.THREE = THREE;
       return null;
     }
     el.hidden = false;
-    const bw = el.offsetWidth || 90;
+    const bw = el._bw || (el._bw = el.offsetWidth || 90);
+    const bh = el._bh || (el._bh = el.offsetHeight || 24);
     const cx = Math.max(bw * 0.5 + 6, Math.min(w - bw * 0.5 - 6, sx));
     el.style.transform = "translate(-50%, -100%) translate(" + cx.toFixed(1) + "px, " + sy.toFixed(1) + "px)";
-    return { x: cx, y: sy, w: bw, h: el.offsetHeight || 24 };
+    return { x: cx, y: sy, w: bw, h: bh };
   }
   function layoutWalkTags() {
     const active = mode === "island" && !document.body.classList.contains("plate-mode");
@@ -1083,8 +1084,8 @@ window.THREE = THREE;
         continue;
       }
       lab.hidden = false;
-      const bw = lab.offsetWidth || 140;
-      const bh = lab.offsetHeight || 34;
+      const bw = lab._bw || (lab._bw = lab.offsetWidth || 140);
+      const bh = lab._bh || (lab._bh = lab.offsetHeight || 34);
       let x = (projected.x * 0.5 + 0.5) * w;
       let y = (-projected.y * 0.5 + 0.5) * h - 6;
       for (let guard = 0; guard < 10; guard++) {
@@ -1121,6 +1122,9 @@ window.THREE = THREE;
     overviewDist = world.frameDistance(camera);
     syncChromeClass();
     if (mode === "island") hint.textContent = hintText();
+    stopTags.forEach((el) => { el._bw = 0; el._bh = 0; });
+    gateTags.forEach((el) => { el._bw = 0; el._bh = 0; });
+    eraLabels.forEach((lab) => { lab._bw = 0; lab._bh = 0; });
   }
 
   function pauseRender() {
@@ -1260,6 +1264,7 @@ window.THREE = THREE;
     layoutOverlays();
     layoutWalkTags();
     updateEarthLayoutToggle();
+    renderer.setRenderTarget(null);
     if (composer) composer.render();
     else renderer.render(scene, camera);
   }
@@ -1270,6 +1275,10 @@ window.THREE = THREE;
   function frame() {
     if (!running) return;
     requestAnimationFrame(frame);
+    if (document.body.classList.contains("plate-mode")) {
+      pauseRender();
+      return;
+    }
     fpsFrames++;
     const stamp = performance.now();
     if (stamp - fpsStamp >= 1000) {
@@ -1858,7 +1867,11 @@ window.THREE = THREE;
     toggleSound() { setSound(!audioOn); },
     pause() { pauseRender(); },
     resume() { if (pauses > 0) resumeRender(); },
-    sleep() { pauseRender(); },
+    sleep() {
+      pauseRender();
+      mode = "overview";
+      world.traveler.visible = false;
+    },
     wake() { while (pauses > 0) resumeRender(); },
     enterEra(eraName) {
       const stop = world.stops.find((s) => s.era.name === eraName);

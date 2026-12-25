@@ -226,6 +226,8 @@
   let spec = WIDE;
   let hereEra = "Cosmos";
   let hotName = null;
+  let lockedEra = null;
+  let lastSyncKey = "";
   let detailEvents = [];
   let detailIndex = 0;
   let pose = "idle";
@@ -324,6 +326,11 @@
       pw = Math.max(2, Math.round(pw * cap));
       ph = Math.max(2, Math.round(ph * cap));
     }
+    const useSharp = view === "overview" && zoomQ * dpr > 1.2 && pw > box.w * 1.15 && source.complete;
+    const srcId = source.src || "";
+    const syncKey = [pw, ph, view, useSharp ? 1 : 0, srcId].join("|");
+    if (syncKey === lastSyncKey && fx.width === pw && fx.height === ph) return;
+    lastSyncKey = syncKey;
     if (fx.width !== pw || fx.height !== ph) {
       fx.width = pw;
       fx.height = ph;
@@ -331,10 +338,7 @@
       fx.style.height = "100%";
       g = fx.getContext("2d", { alpha: true });
     }
-    const useSharp = view === "overview" && zoomQ * dpr > 1.2 && pw > box.w * 1.15 && source.complete;
     if (useSharp) {
-      lifts.querySelectorAll(".island-lift.hot").forEach((el) => el.classList.remove("hot"));
-      const srcId = source.src || "";
       if (photo.width !== pw || photo.height !== ph || photo.dataset.src !== srcId) {
         photo.width = pw;
         photo.height = ph;
@@ -460,6 +464,7 @@
     poly.setAttribute("aria-label", label);
     poly.addEventListener("pointerenter", (event) => {
       if (event.pointerType !== "mouse" || busy) return;
+      if (view === "overview" && lockedEra) return;
       if (opts.event) openLandmark(opts.event);
       else if (view === "overview") focusIsland(key, false);
       else if (view === "detail") previewLandmark(key);
@@ -476,7 +481,10 @@
       }
       if (view === "overview") {
         if (hotName === key && poly.dataset.pointer !== "mouse") enterEra(key);
-        else focusIsland(key, false);
+        else {
+          lockedEra = key;
+          focusIsland(key, false);
+        }
       } else {
         const idx = detailEvents.findIndex((e) => e.n === key);
         if (idx >= 0) selectDetail(idx, true);
@@ -485,7 +493,8 @@
     poly.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        poly.click();
+        if (view === "overview" && !opts.event && (lockedEra === key || hotName === key) && !teaser.hidden) enterEra(key);
+        else poly.click();
       }
     });
     svg.appendChild(poly);
@@ -633,6 +642,12 @@
   function hideTeaser() {
     teaser.hidden = true;
   }
+  function clearEraSelection() {
+    lockedEra = null;
+    hotName = null;
+    hideTeaser();
+    applyHotVisual();
+  }
 
   function showCard(event) {
     card.hidden = false;
@@ -757,6 +772,7 @@
         lift.style.backgroundImage = "url(\"" + next.hi + "\")";
       });
       photo.dataset.src = "";
+      lastSyncKey = "";
       syncBuffers();
     };
     el.onerror = () => {};
@@ -770,6 +786,7 @@
       const token = ++hiToken;
       sharp = null;
       photo.dataset.src = "";
+      lastSyncKey = "";
       photo.style.visibility = "hidden";
       img.style.visibility = "visible";
       sky.style.visibility = "visible";
@@ -823,6 +840,7 @@
     busy = true;
     hereEra = name;
     hotName = name;
+    lockedEra = name;
     hideTeaser();
     applyHotVisual();
     window.__ARCH_ENTER__ = name;
@@ -871,6 +889,7 @@
     view = "overview";
     pose = "idle";
     hotName = null;
+    lockedEra = null;
     hideTeaser();
     plate.hidden = false;
     document.body.classList.add("plate-mode");
@@ -1177,7 +1196,7 @@
     sky.style.transform = "translate(" + skyShift.toFixed(1) + "px," + skyShiftY.toFixed(1) + "px)";
     labelLayer.querySelectorAll(".plate-label").forEach((lab) => {
       const p = imageToScreen(Number(lab.dataset.nx), Number(lab.dataset.ny));
-      const half = lab.offsetWidth / 2 + 8;
+      const half = (lab._half || (lab._half = lab.offsetWidth / 2 + 8));
       const x = userZoom > 1.2 ? p.x : Math.max(half, Math.min(plate.clientWidth - half, p.x));
       const y = userZoom > 1.2 ? p.y : Math.max(58, Math.min(plate.clientHeight - 96, p.y));
       lab.style.transform = "translate(-50%, -100%) translate(" + x + "px," + y + "px)";
@@ -1483,14 +1502,19 @@
       } else if (view === "detail") PlateMap.back();
       else if (view === "overview" && !card.hidden) {
         card.hidden = true;
-        hotName = null;
-        applyHotVisual();
-      } else if (view === "overview" && !teaser.hidden) {
-        hideTeaser();
-        hotName = null;
-        applyHotVisual();
+        clearEraSelection();
+      } else if (view === "overview" && (!teaser.hidden || lockedEra)) {
+        clearEraSelection();
       }
       return;
+    }
+    if (view === "overview" && lockedEra && player.hidden && videosPanel.hidden) {
+      if (event.key === "Enter" || event.key === " " || event.key === "ArrowRight") {
+        if (event.target && event.target.closest && event.target.closest("button, a, input, textarea")) return;
+        event.preventDefault();
+        enterEra(lockedEra);
+        return;
+      }
     }
     if (view !== "detail" || !player.hidden) return;
     if (event.key === "ArrowRight") step(1);
@@ -1498,6 +1522,8 @@
   });
   addEventListener("resize", () => {
     if (!document.body.classList.contains("plate-mode")) return;
+    lastSyncKey = "";
+    labelLayer.querySelectorAll(".plate-label").forEach((lab) => { lab._half = 0; });
     const want = plateForViewport();
     if (view === "overview" && want !== spec) {
       useSpec(want, "overview").then(layoutScene);
@@ -1554,8 +1580,9 @@
     card.hidden = true;
   });
   plate.addEventListener("click", (event) => {
-    if (!document.body.classList.contains("plate-mode") || card.hidden || dragged) return;
+    if (!document.body.classList.contains("plate-mode") || dragged) return;
     if (event.target.closest && event.target.closest("polygon, .era-pin, .plate-label, button, a, #card, #teaser")) return;
-    card.hidden = true;
+    if (!card.hidden) card.hidden = true;
+    if (view === "overview" && (lockedEra || !teaser.hidden)) clearEraSelection();
   });
 })();

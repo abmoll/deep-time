@@ -953,7 +953,7 @@ let ArchipelagoMarkers;
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(1.05, 1.38, 28),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
     );
     ring.rotation.x = -H;
     ring.position.y = 0.06; // main.js keeps it flush with the ground (see rail walk)
