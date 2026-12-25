@@ -25,6 +25,8 @@ const TARGET_R = 1.78; // marker-local core radius after fit
 const MAX_R = 2.45; // loose bound; arms, corona, and wisps may extend past the core
 const MAX_H = 5.1; // tall nebulae can rise above the pedestal without filling the walk view
 const GLOW_MAX = 1.7;
+// Big Bang is the opening Cosmos landmark, so it is fitted larger than the other eight stations.
+const BIG_BANG_GROW = 1.52;
 const phone = typeof matchMedia === "function" && (matchMedia("(pointer: coarse)").matches || innerWidth < 900);
 
 const pending = [];
@@ -62,7 +64,7 @@ function makeStarSprite() {
   return starSprite;
 }
 
-function glowSprite(color, scale, opacity) {
+function glowSprite(color, scale, opacity, maxScale) {
   const mat = new THREE.SpriteMaterial({
     map: makeStarSprite(),
     color,
@@ -74,7 +76,7 @@ function glowSprite(color, scale, opacity) {
     toneMapped: false,
   });
   const s = new THREE.Sprite(mat);
-  s.scale.setScalar(Math.min(scale, GLOW_MAX));
+  s.scale.setScalar(Math.min(scale, maxScale == null ? GLOW_MAX : maxScale));
   s.renderOrder = 3;
   s.userData.noFootprint = true;
   s.userData.boundIgnore = true;
@@ -612,12 +614,15 @@ function fitGroup(group) {
   const span = measureYRange(group);
   const h = span.maxY - span.minY;
   if (!(r > 0.04)) return;
+  const targetR = group.userData.fitTargetR || TARGET_R;
+  const maxR = group.userData.fitMaxR || MAX_R;
+  const maxH = group.userData.fitMaxH || MAX_H;
   let scale = 1;
-  if (r < TARGET_R) scale = TARGET_R / r;
+  if (r < targetR) scale = targetR / r;
   // Soft outer pieces are ignored by measureRadius, so the core can grow while
-  // arms, corona, dust, and wisps bleed past MAX_R when that looks more natural.
-  if (r * scale > MAX_R) scale = MAX_R / r;
-  if (h * scale > MAX_H) scale = MAX_H / h;
+  // arms, corona, dust, and wisps bleed past maxR when that looks more natural.
+  if (r * scale > maxR) scale = maxR / r;
+  if (h * scale > maxH) scale = maxH / h;
   group.scale.setScalar(scale);
 }
 
@@ -650,55 +655,66 @@ function mount(marker, group, name) {
 
 function buildBigBang() {
   const g = new THREE.Group();
-  const burst = photoSprite(makeBurstTexture(), 2.45, 2.45, 1);
+  const burst = photoSprite(makeBurstTexture(), 2.7, 2.7, 1);
   burst.material.blending = THREE.NormalBlending;
-  burst.position.y = BASE_Y + 0.08;
+  burst.position.y = BASE_Y + 0.12;
   burst.renderOrder = 5;
   g.add(burst);
-  const plume = photoSprite(makeBurstTexture(), 1.7, 1.7, 0.38);
+  const plume = photoSprite(makeBurstTexture(), 2.05, 2.05, 0.4);
   plume.material.blending = THREE.AdditiveBlending;
   plume.material.rotation = 0.7;
   plume.material.color = new THREE.Color(0xffc48a);
-  plume.position.set(0.04, BASE_Y + 0.1, 0.02);
+  plume.position.set(0.04, BASE_Y + 0.14, 0.02);
   plume.renderOrder = 6;
   plume.userData.seatIgnore = true;
   g.add(plume);
-  const hot = glowSprite(0xffd2a0, 0.46, 0.28);
-  hot.position.set(0, BASE_Y + 0.08, 0);
+  const hot = glowSprite(0xffd2a0, 0.62, 0.32, 2.2);
+  hot.position.set(0, BASE_Y + 0.12, 0);
   hot.userData.seatIgnore = true;
   g.add(hot);
-  const cool = glowSprite(0x9ad8ff, 0.9, 0.1);
-  cool.position.set(0, BASE_Y + 0.08, 0);
+  const cool = glowSprite(0x9ad8ff, 1.28, 0.13, 2.2);
+  cool.position.set(0, BASE_Y + 0.12, 0);
   cool.userData.seatIgnore = true;
   g.add(cool);
+  const ray = glowSprite(0xffe0b0, 1.62, 0.11, 2.2);
+  ray.position.set(0, BASE_Y + 0.12, 0);
+  ray.userData.seatIgnore = true;
+  g.add(ray);
 
   const shells = [];
-  for (let i = 0; i < 2; i++) {
-    const shell = photoSprite(makeBurstTexture(), 1.7 + i * 0.22, 1.7 + i * 0.22, 0.16 - i * 0.04);
+  for (let i = 0; i < 3; i++) {
+    const size = 2.0 + i * 0.32;
+    const shell = photoSprite(makeBurstTexture(), size, size, 0.18 - i * 0.04);
     shell.material.blending = THREE.AdditiveBlending;
-    shell.material.color = new THREE.Color(i === 1 ? 0x9ad8ff : 0xffd090);
+    shell.material.color = new THREE.Color(i === 2 ? 0x9ad8ff : i === 1 ? 0xffc48a : 0xffd090);
     shell.material.rotation = i * 0.9;
-    shell.position.y = BASE_Y + 0.08;
+    shell.position.y = BASE_Y + 0.12;
     shell.userData.shock = i;
+    shell.userData.shockSize = size;
     shell.userData.boundIgnore = true;
     shell.userData.seatIgnore = true;
     g.add(shell);
     shells.push(shell);
   }
 
-  const ejecta = points(phone ? 120 : 200, (i, pos, col, color, t) => {
+  const ejecta = points(phone ? 130 : 220, (i, pos, col, color, t) => {
     const a = t * Math.PI * 2 * 7.3;
     const b = Math.acos(2 * ((i * 0.618) % 1) - 1);
-    const r = 0.28 + (i % 11) * 0.07;
+    const r = 0.34 + (i % 11) * 0.085;
     pos[i * 3] = Math.sin(b) * Math.cos(a) * r;
-    pos[i * 3 + 1] = BASE_Y + 0.08 + Math.cos(b) * r * 0.85;
+    pos[i * 3 + 1] = BASE_Y + 0.12 + Math.cos(b) * r * 0.85;
     pos[i * 3 + 2] = Math.sin(b) * Math.sin(a) * r;
     color.set(i % 3 ? 0xffe2a8 : 0x9fe7ff);
     col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b;
-  }, phone ? 0.1 : 0.08, 0.95);
+  }, phone ? 0.11 : 0.09, 0.95);
   g.add(ejecta);
 
-  g.userData.seatSink = 0.06;
+  g.userData.fitTargetR = TARGET_R * BIG_BANG_GROW;
+  g.userData.fitMaxR = MAX_R * BIG_BANG_GROW;
+  g.userData.fitMaxH = MAX_H * BIG_BANG_GROW;
+  // The burst sprite's faint fringe measures lower than the bright body, so sink
+  // enough that the radiant core sits just above the pedestal instead of floating.
+  g.userData.seatSink = 0.42;
   g.userData.tick = (time) => {
     burst.material.rotation = Math.sin(time * 0.15) * 0.04;
     plume.material.rotation = 0.7 + time * 0.05;
@@ -706,9 +722,9 @@ function buildBigBang() {
     ejecta.rotation.y = time * 0.16;
     for (const shell of shells) {
       const k = (time * 0.22 + shell.userData.shock * 0.33) % 1;
-      const s = (1.7 + shell.userData.shock * 0.22) * (0.96 + k * 0.1);
+      const s = shell.userData.shockSize * (0.96 + k * 0.12);
       shell.scale.set(s, s, 1);
-      shell.material.opacity = (0.16 - shell.userData.shock * 0.04) * (1 - k * 0.55);
+      shell.material.opacity = (0.18 - shell.userData.shock * 0.04) * (1 - k * 0.55);
     }
   };
   return g;
