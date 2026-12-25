@@ -1057,8 +1057,14 @@ let ArchipelagoWorld;
       "First land plants": { file: "fern-plant.glb", name: "fern-plant", targetSize: 2.0, rotationY: 0.5 },
       "Great Dying": { file: "dead-tree.glb", name: "dead-tree", targetSize: 2.6, rotationY: 0.3 },
       "First flowering plants": { file: "poppy.glb", name: "poppy", targetSize: 2.0, rotationY: 0.3 },
+      // Remaining primitive Life stations: sculpted exhibits plus a CC0 full-body ape.
+      "First life": { file: "first_life.glb", name: "first-life", targetSize: 2.45, rotationY: 0.15 },
+      Stromatolites: { file: "stromatolites.glb", name: "stromatolites", targetSize: 2.15, rotationY: 0.25 },
+      Eukaryotes: { file: "eukaryote.glb", name: "eukaryote", targetSize: 2.25, rotationY: -Math.PI / 2 },
+      "First hominins": { file: "first_hominin.glb", name: "first-hominin", targetSize: 2.4, rotationY: 0.35 },
     };
     const MODEL_DIR = new URL("../models/", import.meta.url);
+    const lifeMotion = [];
     function registerLifeCreature(event, marker) {
       if (event.n === "First tetrapods") {
         // Tiktaalik keeps its exact look and terracotta flower-pot pedestal; only its loading is deferred.
@@ -1083,7 +1089,15 @@ let ArchipelagoWorld;
         rotationY: spec.rotationY,
         tiltX: spec.tiltX || 0,
         baseY: 0.36,
-        mount: IslandModels.mountCreatureOnPedestal,
+        mount: (gltf, marker, mountSpec) => {
+          IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+          const fit = marker.getObjectByName("creature-model:" + mountSpec.name);
+          if (fit) {
+            fit.userData.baseRotY = fit.rotation.y;
+            fit.userData.baseY = fit.position.y;
+            if (mountSpec.name === "eukaryote" || mountSpec.name === "first-life") lifeMotion.push(fit);
+          }
+        },
       });
     }
 
@@ -2587,6 +2601,17 @@ let ArchipelagoWorld;
         for (const mat of grassMats) if (mat.userData.shader) mat.userData.shader.uniforms.uTime.value = time;
         ocean.update(time, camera);
         CosmosStations.update(time, camera);
+        for (const obj of lifeMotion) {
+          const baseRot = obj.userData.baseRotY || 0;
+          const baseY = obj.userData.baseY || 0;
+          if (obj.userData.creature === "eukaryote") {
+            obj.rotation.y = baseRot + Math.sin(time * 0.28) * 0.22;
+            obj.position.y = baseY + Math.sin(time * 0.7) * 0.025;
+          } else {
+            obj.rotation.y = baseRot + Math.sin(time * 0.18) * 0.08;
+            obj.position.y = baseY + Math.sin(time * 0.9) * 0.018;
+          }
+        }
         timeTrack.visible = traveler.visible;
         // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
         if (traveler.visible) {

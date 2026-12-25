@@ -601,6 +601,11 @@ window.THREE = THREE;
       const n = stop.event && stop.event.n;
       if (n === "Big Bang" || n === "Peak star formation" || n === "Milky Way forms" || n === "Andromeda forms") yaw = toStation;
     }
+    // Portrait phones otherwise park these Life exhibits against the screen edge.
+    if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Life") {
+      const n = stop.event && stop.event.n;
+      if (n === "First life" || n === "Stromatolites" || n === "Eukaryotes" || n === "First hominins") yaw = toStation;
+    }
   }
   function nearestRailStop() {
     let best = 0;
