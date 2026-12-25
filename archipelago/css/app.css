@@ -469,17 +469,6 @@ body.show-stick.island #card { bottom: calc(148px + env(safe-area-inset-bottom))
   gap: 6px;
   margin-left: auto;
 }
-#walk-3d {
-  margin-top: 4px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: #fff;
-  font: 600 12px/1 system-ui;
-  letter-spacing: 0.12em;
-  cursor: pointer;
-}
-#walk-3d[hidden] { display: none; }
 body.plate-mode #view,
 body.plate-mode #veil,
 body.plate-mode #labels,
@@ -711,17 +700,14 @@ body.plate-mode .brand {
   font: 15px/1.45 Georgia, serif;
 }
 .teaser-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#teaser-enter, #teaser-walk {
+#teaser-enter {
   border-radius: 999px;
   padding: 8px 14px;
   font: 700 14px system-ui, sans-serif;
   cursor: pointer;
-}
-#teaser-enter { border: 0; background: #f4f1ea; color: #16140f; }
-#teaser-walk {
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: transparent;
-  color: #fff;
+  border: 0;
+  background: #f4f1ea;
+  color: #16140f;
 }
 @media (max-width: 700px) {
   .plate-label strong { font-size: 11px; letter-spacing: 0.06em; }
@@ -779,7 +765,7 @@ body.plate-mode .brand {
 
 /* Rail walk hints: keep the bottom hint on one clean row on phones. */
 #hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 760px) { #hint { font-size: 10.5px; white-space: nowrap; } }
+@media (max-width: 760px) { #hint { font-size: 10.5px; white-space: normal; } }
 
 
 /* Earth station layout toggle (3D walk, Earth island only). */
