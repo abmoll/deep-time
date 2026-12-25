@@ -1050,7 +1050,7 @@ let ArchipelagoWorld;
       "First dinosaurs": { file: "stegosaurus.glb", name: "stegosaurus", targetSize: 3.4, rotationY: -Math.PI / 2 + 0.5 },
       "Dinosaur extinction": { file: "trex.glb", name: "t-rex", targetSize: 3.8, rotationY: -Math.PI / 2 + 0.5 },
       "First mammals": { file: "sabertooth.glb", name: "sabertooth", targetSize: 2.5, rotationY: -Math.PI / 2 + 0.5 },
-      "First primates": { file: "gorilla.glb", name: "gorilla", targetSize: 2.1, rotationY: -Math.PI / 2 },
+      "First primates": { file: "early_primate.glb", name: "early-primate", targetSize: 2.25, rotationY: 0.28 },
       // Second batch of Life stations (CC0 Grab3D models, see CREDITS.md).
       "Multicellular life": { file: "kelp.glb", name: "kelp", targetSize: 2.2, rotationY: 0.4 },
       "Ediacaran biota": { file: "jellyfish.glb", name: "jellyfish", targetSize: 2.0, rotationY: 0.3 },

@@ -604,7 +604,7 @@ window.THREE = THREE;
     // Portrait phones otherwise park these Life exhibits against the screen edge.
     if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Life") {
       const n = stop.event && stop.event.n;
-      if (n === "First life" || n === "Stromatolites" || n === "Eukaryotes" || n === "First hominins") yaw = toStation;
+      if (n === "First life" || n === "Stromatolites" || n === "Eukaryotes" || n === "First hominins" || n === "First primates") yaw = toStation;
     }
   }
   function nearestRailStop() {
