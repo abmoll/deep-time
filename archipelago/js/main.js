@@ -349,8 +349,8 @@ window.THREE = THREE;
   }
   function hintText() {
     if (mode === "overview") return "Click an island, or choose an era along the bottom.";
-    if (showStick()) return "‹ › step · Drag to look · Drag up to rise";
-    return "Drag to look · Drag up to rise · ‹ › walks time";
+    if (showStick()) return "‹ › step · Drag to look · Drag up or down for height";
+    return "Drag to look · Drag up or down for height · ‹ › walks time";
   }
   function showChrome() {
     syncChromeClass();
@@ -688,15 +688,21 @@ window.THREE = THREE;
   // is stopped at) so a full 360° turn keeps both in frame from every angle.
   const orbitPivot = new THREE.Vector3();
   let pivotReady = false;
+  function riseEase(t) {
+    const x = Math.max(0, Math.min(1, t));
+    return x * x * (3 - 2 * x);
+  }
   function orbitTargetPivot(out) {
     const t = world.traveler.position;
-    // Walk view pivots on the traveler so he stays centered. Rise-above pivots on the
-    // island center so the camera looks down over the surface and track, not the cliff.
-    if (risen && currentEra) {
-      out.set(currentEra.cx, world.SURFACE + 1.4, currentEra.cz);
-      return out;
-    }
+    // Walk view pivots on the traveler. As rise increases, the pivot blends toward the
+    // island center so every height looks over the surface and track, not the cliff.
     out.set(t.x, t.y + 1.25, t.z);
+    if (riseLevel > 0 && currentEra) {
+      const blend = riseEase(Math.min(1, riseLevel / 0.7));
+      out.x += (currentEra.cx - out.x) * blend;
+      out.z += (currentEra.cz - out.z) * blend;
+      out.y += (world.SURFACE + 1.4 - out.y) * blend;
+    }
     return out;
   }
   const _pv = new THREE.Vector3();
@@ -713,10 +719,10 @@ window.THREE = THREE;
   const PITCH_MAX = 1.35;
   const WALK_PITCH = 0.2;
   const RISE_PITCH = 1.42;
-  const RISE_DRAG_PX = 56;
+  const RISE_PER_PX = 1 / 340;
   const ZOOM_MIN = 3.4;
   const ZOOM_MAX = 18;
-  let risen = false;
+  let riseLevel = 0;
   function walkDist() {
     return followDistInit();
   }
@@ -724,26 +730,23 @@ window.THREE = THREE;
     const radius = currentEra && currentEra.rockR ? currentEra.rockR : 32;
     return Math.max(tier === "phone" ? 48 : 42, radius * 2.15);
   }
-  function setRisen(on) {
-    risen = !!on;
-    if (risen) {
-      pitchAngle = RISE_PITCH;
-      followDist = riseDist();
-    } else {
-      pitchAngle = WALK_PITCH;
-      followDist = walkDist();
-    }
+  function applyRiseCamera() {
+    const t = riseEase(riseLevel);
+    pitchAngle = WALK_PITCH + (RISE_PITCH - WALK_PITCH) * t;
+    followDist = walkDist() + (riseDist() - walkDist()) * t;
+  }
+  function setRiseLevel(next) {
+    riseLevel = Math.max(0, Math.min(1, next));
+    applyRiseCamera();
     lastLookAt = performance.now() / 1000;
   }
   function resetLook() {
-    setRisen(false);
+    setRiseLevel(0);
   }
-  function applyRiseDrag(totalDx, totalDy) {
+  function nudgeRise(dy) {
     if (mode !== "island" && mode !== "fly") return;
-    if (Math.abs(totalDy) < RISE_DRAG_PX) return;
-    if (Math.abs(totalDy) < Math.abs(totalDx) * 0.9) return;
-    if (!risen && totalDy < 0) setRisen(true);
-    else if (risen && totalDy > 0) setRisen(false);
+    if (!dy) return;
+    setRiseLevel(riseLevel - dy * RISE_PER_PX);
   }
   const _fp = new THREE.Vector3();
   const _fl = new THREE.Vector3();
@@ -827,7 +830,7 @@ window.THREE = THREE;
   function finishFlight() {
     const done = flight.done;
     const stop = flight.stop;
-    pitchAngle = risen ? pitchAngle : WALK_PITCH;
+    if (riseLevel <= 0) pitchAngle = WALK_PITCH;
     mode = "island";
     currentEra = stop.era;
     placeTraveler(stop);
@@ -1203,8 +1206,8 @@ window.THREE = THREE;
         if (selected && selected.era !== stood) selectStop(world.stops[nearestRailStop()], { quiet: true });
       }
       camYaw = dampAngle(camYaw, yaw, drag ? 14 : 4.5, dt);
-      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, risen ? 8 : 5.5, dt);
-      camDist = THREE.MathUtils.damp(camDist, followDist, risen ? 7 : 4, dt);
+      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, riseLevel > 0 ? 8 : 5.5, dt);
+      camDist = THREE.MathUtils.damp(camDist, followDist, riseLevel > 0 ? 7 : 4, dt);
       applyFollow(dt);
     }
 
@@ -1313,7 +1316,7 @@ window.THREE = THREE;
       if (pinch) {
         const gap = pinchGap();
         if (mode === "island" && pinch.gap > 0 && gap > 0) {
-          followDist = THREE.MathUtils.clamp(pinch.dist * Math.pow(pinch.gap / gap, 0.8), ZOOM_MIN, risen ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
+          followDist = THREE.MathUtils.clamp(pinch.dist * Math.pow(pinch.gap / gap, 0.8), ZOOM_MIN, riseLevel > 0 ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
         }
         return;
       }
@@ -1331,7 +1334,7 @@ window.THREE = THREE;
     } else if (mode === "island" || mode === "fly") {
       const sens = drag.touch ? LOOK_SENS_TOUCH : LOOK_SENS_MOUSE;
       yaw = drag.yaw - (event.clientX - drag.x) * sens;
-      applyRiseDrag(event.clientX - drag.x, event.clientY - drag.y);
+      nudgeRise(dy);
     }
   });
   canvas.addEventListener("pointerup", (event) => {
@@ -1345,7 +1348,6 @@ window.THREE = THREE;
     const dt = performance.now() - drag.t;
     // Dragging always just looks around; events change only via taps, buttons, or keys.
     if (drag.moved < 8) activate(pick(event.clientX, event.clientY));
-    else applyRiseDrag(dx, dy);
     if (drag.moved >= 8) lastLookAt = performance.now() / 1000;
     drag = null;
     endTouch(event);
@@ -1374,7 +1376,7 @@ window.THREE = THREE;
     if (event.target.closest("#card-text, #videos-panel")) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : 1;
-    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, risen ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
+    followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, riseLevel > 0 ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
   }, { passive: false });
 
   addEventListener("keydown", (event) => {
@@ -1863,11 +1865,14 @@ window.THREE = THREE;
       return yaw;
     },
     rise(on) {
-      if (mode !== "island" && mode !== "fly") return risen;
-      setRisen(on == null ? !risen : !!on);
-      return risen;
+      if (mode !== "island" && mode !== "fly") return riseLevel;
+      if (on == null) setRiseLevel(riseLevel > 0.5 ? 0 : 1);
+      else if (typeof on === "number") setRiseLevel(on);
+      else setRiseLevel(on ? 1 : 0);
+      return riseLevel;
     },
-    risen: () => risen,
+    risen: () => riseLevel > 0.5,
+    riseLevel: () => riseLevel,
     yaw: () => yaw,
     pitch: () => pitchAngle,
   };
