@@ -1065,6 +1065,56 @@ let ArchipelagoWorld;
     };
     const MODEL_DIR = new URL("../models/", import.meta.url);
     const lifeMotion = [];
+    /* first_life.glb and eukaryote.glb are the only Life exhibits with
+       transmission > 0. That extra Three.js transmission pass fights the
+       offscreen water-reflection render and makes the cells flicker on phone.
+       Keep the glassy biological look with standard alpha instead. */
+    function stabilizeCellExhibit(fit) {
+      const outer = {
+        "prokaryote-membrane": 0.4,
+        "micro-bubble": 0.38,
+        "eu-membrane": 0.4,
+        "glass-stand": 0.38,
+      };
+      const innerGlass = {
+        "prokaryote-cytoplasm": 0.42,
+        "eu-cytoplasm": 0.36,
+      };
+      fit.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mat = o.material;
+        const name = mat.name || "";
+        if (mat.transmission > 0 || outer[name] != null || innerGlass[name] != null) {
+          mat.transmission = 0;
+          mat.thickness = 0;
+          mat.transparent = true;
+          mat.opacity = outer[name] != null ? outer[name] : (innerGlass[name] != null ? innerGlass[name] : 0.4);
+          mat.depthWrite = false;
+          mat.depthTest = true;
+          mat.side = THREE.FrontSide;
+          mat.polygonOffset = true;
+          mat.polygonOffsetFactor = 1;
+          mat.polygonOffsetUnits = 1;
+          mat.roughness = Math.min(mat.roughness == null ? 0.18 : mat.roughness, 0.22);
+          mat.metalness = 0;
+          if (mat.clearcoat == null || mat.clearcoat < 0.35) mat.clearcoat = 0.45;
+          if (mat.clearcoatRoughness == null) mat.clearcoatRoughness = 0.18;
+          if (!mat.emissive) mat.emissive = new THREE.Color(0x6ec8b0);
+          mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, 0.18);
+          o.renderOrder = outer[name] != null ? 2 : 1;
+          mat.needsUpdate = true;
+          return;
+        }
+        if (mat.transparent) {
+          mat.depthWrite = false;
+          mat.polygonOffset = true;
+          mat.polygonOffsetFactor = 1;
+          mat.polygonOffsetUnits = 1;
+          if (name === "flagellum" || name === "eu-er" || name === "eu-nucleus") o.renderOrder = 1;
+          mat.needsUpdate = true;
+        }
+      });
+    }
     function registerLifeCreature(event, marker) {
       if (event.n === "First tetrapods") {
         // Tiktaalik keeps its exact look and terracotta flower-pot pedestal; only its loading is deferred.
@@ -1095,7 +1145,10 @@ let ArchipelagoWorld;
           if (fit) {
             fit.userData.baseRotY = fit.rotation.y;
             fit.userData.baseY = fit.position.y;
-            if (mountSpec.name === "eukaryote" || mountSpec.name === "first-life") lifeMotion.push(fit);
+            if (mountSpec.name === "eukaryote" || mountSpec.name === "first-life") {
+              stabilizeCellExhibit(fit);
+              lifeMotion.push(fit);
+            }
           }
         },
       });
