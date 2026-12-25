@@ -750,16 +750,24 @@ let ArchipelagoWorld;
       mesh.visible = false;
       const prevTarget = renderer.getRenderTarget();
       const prevTM = renderer.toneMapping;
+      const prevXr = renderer.xr.enabled;
       const size = new THREE.Vector2();
+      const viewport = new THREE.Vector4();
       renderer.getDrawingBufferSize(size);
-      renderer.toneMapping = THREE.NoToneMapping;
-      renderer.setRenderTarget(rt);
-      renderer.clear();
-      renderer.render(scene, virtualCamera);
-      renderer.toneMapping = prevTM;
-      renderer.setRenderTarget(prevTarget);
-      renderer.setViewport(0, 0, size.x, size.y);
-      mesh.visible = true;
+      renderer.getViewport(viewport);
+      try {
+        renderer.xr.enabled = false;
+        renderer.toneMapping = THREE.NoToneMapping;
+        renderer.setRenderTarget(rt);
+        renderer.clear();
+        renderer.render(scene, virtualCamera);
+      } finally {
+        renderer.toneMapping = prevTM;
+        renderer.xr.enabled = prevXr;
+        renderer.setRenderTarget(prevTarget);
+        renderer.setViewport(viewport);
+        mesh.visible = true;
+      }
     }
 
     rememberWater({
@@ -2538,6 +2546,7 @@ let ArchipelagoWorld;
         ribbonFromRail(0.42, 0.045),
         new THREE.MeshBasicMaterial({
           color: 0xffd79a, transparent: true, opacity: 0.22, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
           blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
         })
       );
@@ -2545,6 +2554,7 @@ let ArchipelagoWorld;
         ribbonFromRail(0.13, 0.055),
         new THREE.MeshBasicMaterial({
           color: 0xffe6b8, transparent: true, opacity: 0.48, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
           blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
         })
       );
