@@ -21,10 +21,10 @@ const TEX = {
 
 const BASE_Y = 1.12; // builder height; mount() then seats the finished landmark on the pedestal
 const PEDESTAL_TOP = 0.38; // marker-local top of the station pedestal
-const TARGET_R = 1.46; // marker-local radius after fit; ~2x the previous miniatures
-const MAX_R = 1.58; // hard bound so neighbors stay separated
-const MAX_H = 4.15; // tall nebulae can rise above the pedestal without filling the walk view
-const GLOW_MAX = 1.15;
+const TARGET_R = 1.78; // marker-local core radius after fit
+const MAX_R = 2.45; // loose bound; arms, corona, and wisps may extend past the core
+const MAX_H = 5.1; // tall nebulae can rise above the pedestal without filling the walk view
+const GLOW_MAX = 1.7;
 const phone = typeof matchMedia === "function" && (matchMedia("(pointer: coarse)").matches || innerWidth < 900);
 
 const pending = [];
@@ -614,9 +614,10 @@ function fitGroup(group) {
   if (!(r > 0.04)) return;
   let scale = 1;
   if (r < TARGET_R) scale = TARGET_R / r;
+  // Soft outer pieces are ignored by measureRadius, so the core can grow while
+  // arms, corona, dust, and wisps bleed past MAX_R when that looks more natural.
   if (r * scale > MAX_R) scale = MAX_R / r;
   if (h * scale > MAX_H) scale = MAX_H / h;
-  if (r * scale > MAX_R) scale = MAX_R / r;
   group.scale.setScalar(scale);
 }
 
@@ -852,9 +853,11 @@ function buildMilkyWay() {
   g.add(face);
   const coreGlow = glowSprite(0xffd8a0, 0.62, 0.34);
   coreGlow.position.y = BASE_Y + 0.12;
+  coreGlow.userData.boundIgnore = true;
   g.add(coreGlow);
   const halo = glowSprite(0x9eb6ff, 0.95, 0.14);
   halo.position.y = BASE_Y + 0.12;
+  halo.userData.boundIgnore = true;
   g.add(halo);
   g.userData.seatSink = 0.05;
   g.userData.tick = (time) => {
@@ -920,9 +923,13 @@ function buildAndromeda() {
   g.add(face);
   const coreGlow = glowSprite(0xc9d8ff, 0.52, 0.28);
   coreGlow.position.y = BASE_Y + 0.1;
+  coreGlow.userData.boundIgnore = true;
+  coreGlow.userData.seatIgnore = true;
   g.add(coreGlow);
   const halo = glowSprite(0xa8b8ff, 1.0, 0.12);
   halo.position.y = BASE_Y + 0.1;
+  halo.userData.boundIgnore = true;
+  halo.userData.seatIgnore = true;
   g.add(halo);
 
   const sats = [
@@ -936,7 +943,8 @@ function buildAndromeda() {
     dwarf.userData.seatIgnore = true;
     g.add(dwarf);
   }
-  g.userData.seatSink = 0.2;
+  // The tilted disk sits higher than the faint sprite fringe used for seating.
+  g.userData.seatSink = 0.52;
   g.userData.tick = (time) => {
     face.material.rotation = -0.18 + Math.sin(time * 0.15) * 0.03;
   };
@@ -951,6 +959,7 @@ function buildPeakStarFormation() {
     haze.material.alphaTest = 0.03;
     haze.position.set(0.02, BASE_Y + 0.72, -0.38);
     haze.userData.seatIgnore = true;
+    haze.userData.boundIgnore = true;
     g.add(haze);
   }
   if (textures.pillarsHubble) {
@@ -959,6 +968,7 @@ function buildPeakStarFormation() {
     back.material.blending = THREE.AdditiveBlending;
     back.position.set(-0.14, BASE_Y + 0.62, -0.2);
     back.userData.seatIgnore = true;
+    back.userData.boundIgnore = true;
     g.add(back);
   }
   if (textures.pillars) {
@@ -1023,6 +1033,7 @@ function buildSun() {
     face.position.y = BASE_Y;
     face.renderOrder = 3;
     face.userData.seatIgnore = true;
+    face.userData.boundIgnore = true;
     g.add(face);
   }
 
@@ -1034,6 +1045,7 @@ function buildSun() {
     coronaCard.position.y = BASE_Y;
     coronaCard.renderOrder = 2;
     coronaCard.userData.seatIgnore = true;
+    coronaCard.userData.boundIgnore = true;
     g.add(coronaCard);
     g.userData.coronaCard = coronaCard;
   }
