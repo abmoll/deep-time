@@ -5,6 +5,7 @@ import { ArchipelagoMarkers } from "./markers.js";
 import { createRockMaterial, createTerrainMaterial, createSandMaterial, rememberMoon, rememberBridgeMaterial, rememberWater, loadSurfaces } from "./materials.js";
 import { buildNature } from "./nature.js";
 import { IslandModels } from "./modelLoader.js";
+import { CosmosStations } from "./cosmosStations.js";
 let ArchipelagoWorld;
 (function () {
   const SURFACE = 11.2;
@@ -399,32 +400,10 @@ let ArchipelagoWorld;
     function fern(x, z, s) {
       spots.ferns.push({ x, z, s });
     }
-    if (name === "Cosmos") {
-      const count = coarse ? 520 : 980;
-      const pos = new Float32Array(count * 3);
-      const col = new Float32Array(count * 3);
-      const c = new THREE.Color(isl.color);
-      const spread = Math.min(R * 0.62, 16);
-      for (let i = 0; i < count; i++) {
-        const t = i / count;
-        const a = t * Math.PI * 8.5;
-        const r = 0.6 + t * spread;
-        pos[i * 3] = Math.cos(a) * r;
-        pos[i * 3 + 1] = SURFACE + 1.6 + Math.sin(a * 2) * 0.45;
-        pos[i * 3 + 2] = Math.sin(a) * r * 0.78;
-        const w = 0.4 + (1 - t) * 0.8;
-        col[i * 3] = Math.min(1, c.r * w + 0.35);
-        col[i * 3 + 1] = Math.min(1, c.g * w + 0.4);
-        col[i * 3 + 2] = Math.min(1, c.b * w + 0.55);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      add(new THREE.Points(geo, new THREE.PointsMaterial({ size: coarse ? 0.28 : 0.34, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, fog: false })));
-      const core = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14), new THREE.MeshBasicMaterial({ color: 0xf4f7ff }));
-      core.position.y = SURFACE + 2.4;
-      add(core);
-    } else if (name === "Earth") {
+    // Cosmos station landmarks carry the island identity. The old island-wide
+    // spiral and center core sat across neighboring pedestals and visually
+    // merged with the Milky Way station, so Cosmos keeps a clear dark ground.
+    if (name === "Earth") {
       const vol = new THREE.Mesh(new THREE.ConeGeometry(3.2, 4.4, 8), new THREE.MeshLambertMaterial({ color: 0x3a241c, emissive: 0x4a180c, emissiveIntensity: 0.25 }));
       vol.position.set(-1.2, SURFACE + 2.1, 0.4);
       add(vol);
@@ -1143,6 +1122,7 @@ let ArchipelagoWorld;
         marker.userData.stop = stop;
         stops.push(stop);
         if (isl.name === "Life") registerLifeCreature(event, marker);
+        if (isl.name === "Cosmos") CosmosStations.register(event, marker);
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
       hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
@@ -1719,7 +1699,7 @@ let ArchipelagoWorld;
       const ms = marker.scale.x || 1;
       let r = 0;
       marker.traverse((o) => {
-        if (!o.isMesh || o.userData.pick || o === marker.userData.selectRing || !o.visible) return;
+        if (!o.isMesh || o.userData.pick || o.userData.noFootprint || o === marker.userData.selectRing || !o.visible) return;
         if (o.material && o.material.colorWrite === false) return;
         _fb.setFromObject(o);
         if (_fb.isEmpty()) return;
@@ -2606,13 +2586,16 @@ let ArchipelagoWorld;
         for (const mat of flowMats) mat.uniforms.uTime.value = time;
         for (const mat of grassMats) if (mat.userData.shader) mat.userData.shader.uniforms.uTime.value = time;
         ocean.update(time, camera);
+        CosmosStations.update(time, camera);
         timeTrack.visible = traveler.visible;
         // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
         if (traveler.visible) {
           const px = traveler.position.x, pz = traveler.position.z;
           const stoodOn = islandAt(px, pz);
-          if (stoodOn) IslandModels.loadIslandModels(stoodOn.name);
-          else {
+          if (stoodOn) {
+            IslandModels.loadIslandModels(stoodOn.name);
+            if (stoodOn.name === "Cosmos") CosmosStations.load();
+          } else {
             let near = null;
             for (const bridge of bridges) {
               const c = closestOnPolyline(px, pz, bridge.samples);
@@ -2621,6 +2604,7 @@ let ArchipelagoWorld;
             if (near && near.bridge) {
               IslandModels.loadIslandModels(near.bridge.from.name);
               IslandModels.loadIslandModels(near.bridge.to.name);
+              if (near.bridge.from.name === "Cosmos" || near.bridge.to.name === "Cosmos") CosmosStations.load();
             }
           }
         }

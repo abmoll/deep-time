@@ -593,6 +593,14 @@ window.THREE = THREE;
     const toStation = Math.atan2(dx, dz);
     const t = rail.tangent(railS);
     yaw = toStation + wrapAngle(Math.atan2(t.x, t.z) - toStation) * 0.28;
+    // Portrait phones have a narrow horizontal field. These three Cosmos exhibits
+    // otherwise sit against the left edge, so aim the default look at the station.
+    const viewH = canvas.clientHeight || innerHeight;
+    const viewW = canvas.clientWidth || innerWidth;
+    if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Cosmos") {
+      const n = stop.event && stop.event.n;
+      if (n === "Peak star formation" || n === "Milky Way forms" || n === "Andromeda forms") yaw = toStation;
+    }
   }
   function nearestRailStop() {
     let best = 0;
