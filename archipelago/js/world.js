@@ -1090,7 +1090,7 @@ let ArchipelagoWorld;
       Lascaux: { file: "lascaux.glb", name: "lascaux", targetSize: 2.95, rotationY: Math.PI },
       "First Humans in the Americas": { file: "americas.glb", name: "americas", targetSize: 2.7, rotationY: 0.2, tiltX: -0.7 },
       "Dogs domesticated": { file: "dogs.glb", name: "dogs", targetSize: 2.55, rotationY: 0.45 },
-      "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: 0.2 },
+      "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: Math.PI + 0.15 },
       "Shell beads": { file: "beads.glb", name: "beads", targetSize: 2.55, rotationY: 0.15, tiltX: -0.85 },
       "Toba eruption": { file: "toba.glb", name: "toba", targetSize: 3.1, rotationY: 0.15 },
       "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 },
@@ -1209,6 +1209,41 @@ let ArchipelagoWorld;
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+          if (mountSpec.name === "burial") {
+            const fit = marker.getObjectByName("creature-model:burial");
+            if (!fit) return;
+            // The ochre mound covers the cairn and offerings. Flatten it into
+            // a grave bed so the burial reads from the low phone walk camera.
+            fit.traverse((o) => {
+              if (!o.isMesh || o.name !== "grave") return;
+              o.scale.y *= 0.18;
+              o.position.y -= 0.08;
+            });
+            return;
+          }
+          if (mountSpec.name !== "toba") return;
+          const fit = marker.getObjectByName("creature-model:toba");
+          if (!fit) return;
+          // The lake sits under the rim from the low walk camera, and the ash
+          // spheres cover the caldera. Lift the lake and raise a lighter plume.
+          fit.traverse((o) => {
+            if (!o.isMesh) return;
+            if (o.name === "lake" || o.name === "fissure" || o.name === "glow") o.position.y += 0.16;
+            if (o.name === "ash0") o.position.y += 0.22;
+            if (o.name !== "ash0" && o.name !== "glow") return;
+            if (!o.material) return;
+            const src = Array.isArray(o.material) ? o.material : [o.material];
+            const mats = src.map((m) => {
+              const lifted = m.clone();
+              lifted.transparent = true;
+              lifted.depthWrite = false;
+              if (o.name === "ash0") lifted.opacity = 0.7;
+              else lifted.opacity = 0.9;
+              lifted.needsUpdate = true;
+              return lifted;
+            });
+            o.material = Array.isArray(o.material) ? mats : mats[0];
+          });
         },
       });
     }

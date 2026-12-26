@@ -566,6 +566,7 @@ window.THREE = THREE;
   const rail = world.rail;
   let railS = 0;
   let railTrip = null; // { target, stop, speed|dur, glide, t, from, thenStop }
+  let hominidPhoneStop = null;
   let holdDir = 0; // -1 / +1 while Back / Forward is held
   let railMoving = false;
   const RAIL_SPEED = 6.2;
@@ -619,7 +620,24 @@ window.THREE = THREE;
     // phone, look straight at the station so each exhibit stays centered.
     if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Hominid Era") {
       yaw = toStation;
+      frameHominidPhone(stop);
     }
+  }
+  function frameHominidPhone(stop, face) {
+    if (!(tier === "phone" && (canvas.clientHeight || innerHeight) > (canvas.clientWidth || innerWidth))) return;
+    if (!stop || !stop.era || stop.era.name !== "Hominid Era") return;
+    const n = stop.event && stop.event.n;
+    // Default follow distance parks the First burials camera inside First pottery,
+    // and the Toba camera against the Life bridge. Step in so both exhibits stay clear.
+    if (n === "First burials" || n === "Toba eruption") {
+      if (face) {
+        const w = world.traveler.position;
+        yaw = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
+      }
+      followDist = n === "First burials" ? 5.2 : 5.4;
+      return;
+    }
+    if (followDist === 5.2 || followDist === 5.4) followDist = walkDist();
   }
   function nearestRailStop() {
     let best = 0;
@@ -1227,7 +1245,11 @@ window.THREE = THREE;
           if (at !== selected) selectStop(at);
           faceStation.dt = dt;
           faceStation(at, false);
-        }
+          if (at !== hominidPhoneStop) {
+            hominidPhoneStop = at;
+            frameHominidPhone(at, true);
+          }
+        } else hominidPhoneStop = null;
       }
       const stood = world.islandAt(world.traveler.position.x, world.traveler.position.z);
       if (stood && stood !== currentEra) {
@@ -1570,6 +1592,7 @@ window.THREE = THREE;
     currentEra = stop.era;
     placeTraveler(stop);
     resetLook();
+    frameHominidPhone(stop);
     if (opts.yaw != null) yaw = opts.yaw;
     if (opts.pitch != null) pitchAngle = opts.pitch;
     if (opts.dist != null) followDist = opts.dist;
