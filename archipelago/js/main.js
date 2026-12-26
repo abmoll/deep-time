@@ -622,6 +622,11 @@ window.THREE = THREE;
       yaw = toStation;
       frameHominidPhone(stop);
     }
+    // Earth exhibits are globes and compact dioramas. On a portrait phone,
+    // look straight at the station so each model stays centered.
+    if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Earth") {
+      yaw = toStation;
+    }
   }
   function frameHominidPhone(stop, face) {
     if (!(tier === "phone" && (canvas.clientHeight || innerHeight) > (canvas.clientWidth || innerWidth))) return;
