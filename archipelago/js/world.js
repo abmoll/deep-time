@@ -1090,33 +1090,32 @@ let ArchipelagoWorld;
         if (!o.isMesh || !o.material) return;
         const mat = o.material;
         const name = mat.name || "";
-        /* Eukaryote shells: keep the flicker-safe alpha path, but drop the
-           stacked milky opacity/emissive so the membrane reads as a clear
-           tinted rim and the organelles stay sharp inside. */
+        /* Eukaryote membrane/cytoplasm are cutaway hemispheres (doubleSided in
+           the GLB). FrontSide culled the inner face, so keep DoubleSide and a
+           flicker-safe alpha shell that stays visible and translucent. */
         if (name === "eu-membrane" || name === "eu-cytoplasm") {
           mat.transmission = 0;
           mat.thickness = 0;
           mat.transparent = true;
           mat.depthWrite = false;
           mat.depthTest = true;
-          mat.side = THREE.FrontSide;
+          mat.side = THREE.DoubleSide;
           mat.polygonOffset = true;
           mat.polygonOffsetFactor = 1;
           mat.polygonOffsetUnits = 1;
           mat.metalness = 0;
           if (name === "eu-membrane") {
-            mat.opacity = 0.27;
-            mat.roughness = 0.09;
-            if (mat.color) mat.color.setHex(0x2f9fbe);
-            if (mat.clearcoat == null || mat.clearcoat < 0.55) mat.clearcoat = 0.62;
-            mat.clearcoatRoughness = 0.1;
-            if (mat.envMapIntensity != null) mat.envMapIntensity = 0.48;
-            if (!mat.emissive) mat.emissive = new THREE.Color(0x000000);
-            else mat.emissive.setHex(0x000000);
-            mat.emissiveIntensity = 0;
+            mat.opacity = 0.35;
+            mat.roughness = 0.1;
+            if (mat.color) mat.color.setHex(0x58c4dc);
+            mat.clearcoat = 0.55;
+            mat.clearcoatRoughness = 0.12;
+            if (!mat.emissive) mat.emissive = new THREE.Color(0x1b5e73);
+            else mat.emissive.setHex(0x1b5e73);
+            mat.emissiveIntensity = 0.18;
             o.renderOrder = 2;
           } else {
-            mat.opacity = 0.06;
+            mat.opacity = 0.1;
             mat.roughness = Math.min(mat.roughness == null ? 0.18 : mat.roughness, 0.22);
             if (mat.clearcoat != null) mat.clearcoat = 0.08;
             if (mat.emissive) mat.emissive.setHex(0x000000);
