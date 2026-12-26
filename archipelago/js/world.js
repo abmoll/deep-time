@@ -175,40 +175,6 @@ let ArchipelagoWorld;
     return geo;
   }
 
-  function windowTexture() {
-    const c = document.createElement("canvas");
-    c.width = 64;
-    c.height = 128;
-    const g = c.getContext("2d");
-    g.fillStyle = "#12141c";
-    g.fillRect(0, 0, 64, 128);
-    for (let y = 6; y < 124; y += 14) {
-      for (let x = 5; x < 60; x += 12) {
-        const on = ((x * 13 + y * 7) % 10) > 2;
-        g.fillStyle = on ? (y % 28 === 6 ? "#ffd28a" : "#ffbf6a") : "#1a1c26";
-        g.fillRect(x, y, 6, 8);
-      }
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    return tex;
-  }
-
-  function puffTexture() {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d");
-    const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grd.addColorStop(0, "rgba(230,230,235,0.75)");
-    grd.addColorStop(1, "rgba(230,230,235,0)");
-    g.fillStyle = grd;
-    g.fillRect(0, 0, 64, 64);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
   function flowMaterial(colorA, colorB) {
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -461,29 +427,9 @@ let ArchipelagoWorld;
       // ziggurat, cone pyramid, and wheat stalks sat across neighboring
       // pedestals and blocked the phone walk view of Iron Age and Birth of Jesus.
     } else if (name === "Modern") {
-      const tex = windowTexture();
-      const bmat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffcc88, emissiveMap: tex, emissiveIntensity: 0.9 });
-      const specs = [[-2.2, 0.2, 1.1, 4.2], [-0.6, -0.8, 0.9, 2.6], [0.8, 0.6, 0.85, 5.4], [2.0, -0.4, 0.7, 3.3], [-1.2, 1.6, 0.75, 2.2]];
-      for (const [x, z, w, h] of specs) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.85), bmat);
-        b.position.set(x, SURFACE + h / 2, z);
-        add(b);
-      }
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 2.2, 8), new THREE.MeshLambertMaterial({ color: 0x5a534c }));
-      stack.position.set(-2.4, SURFACE + 3.4, -1.8);
-      const stack2 = stack.clone();
-      stack2.position.set(-1.7, SURFACE + 2.6, -1.8);
-      add(stack);
-      add(stack2);
-      const rocket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 2.8, 12), new THREE.MeshLambertMaterial({ color: 0xf4f7fb, emissive: 0x667788, emissiveIntensity: 0.25 }));
-      rocket.position.set(2.6, SURFACE + 2.0, -2.2);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 12), new THREE.MeshLambertMaterial({ color: 0xe06bc8, emissive: 0xe06bc8, emissiveIntensity: 0.4 }));
-      nose.position.set(2.6, SURFACE + 3.7, -2.2);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 8), new THREE.MeshBasicMaterial({ color: 0xffb15a }));
-      flame.position.set(2.6, SURFACE + 0.35, -2.2);
-      flame.rotation.x = Math.PI;
-      add(rocket); add(nose); add(flame);
-      group.userData.flame = flame;
+      // Station models carry the island identity. The old island-wide towers,
+      // chimneys, and rocket sat across neighboring pedestals and blocked the
+      // phone walk view of the Modern stations.
     }
     const blades = tier === "ultra" ? 900 : tier === "phone" || tier === true ? 140 : 420;
     // Blocky grass-blade strips removed on all islands for the organic ground covers.
@@ -1096,6 +1042,34 @@ let ArchipelagoWorld;
       "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 },
       "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0.2 },
     };
+    /* Modern station models, lazy-loaded with the same island loader as Life
+       and Early Civilizations. Each replaces its procedural placeholder and
+       stands on the station pedestal (marker-local y = 0.36). */
+    const MODERN_STATIONS = {
+      "Protestant Reformation": { file: "protestant_reformation.glb", name: "protestant-reformation", targetSize: 2.55, rotationY: 4.8 },
+      "First circumnavigation": { file: "first_circumnavigation.glb", name: "first-circumnavigation", targetSize: 2.95, rotationY: 3.0 },
+      "Scientific Revolution": { file: "scientific_revolution.glb", name: "scientific-revolution", targetSize: 2.55, rotationY: 0.25 },
+      "Jamestown founded": { file: "jamestown_founded.glb", name: "jamestown-founded", targetSize: 2.75, rotationY: 1.9 },
+      "Galileo's telescope": { file: "galileos_telescope.glb", name: "galileos-telescope", targetSize: 2.65, rotationY: 0.4 },
+      "Newton's Principia": { file: "newtons_principia.glb", name: "newtons-principia", targetSize: 2.35, rotationY: 2.8 },
+      "Industrial Revolution": { file: "industrial_revolution.glb", name: "industrial-revolution", targetSize: 3.05, rotationY: 0.25 },
+      "Watt's steam engine": { file: "watts_steam_engine.glb", name: "watts-steam-engine", targetSize: 2.7, rotationY: 0.35 },
+      "French Revolution": { file: "french_revolution.glb", name: "french-revolution", targetSize: 2.95, rotationY: 0.2 },
+      "Smallpox vaccine": { file: "smallpox_vaccine.glb", name: "smallpox-vaccine", targetSize: 2.4, rotationY: 0.25 },
+      Telegraph: { file: "telegraph.glb", name: "telegraph", targetSize: 2.45, rotationY: 0.3 },
+      "Origin of Species": { file: "origin_of_species.glb", name: "origin-of-species", targetSize: 2.45, rotationY: 1.8 },
+      "First powered flight": { file: "first_powered_flight.glb", name: "first-powered-flight", targetSize: 3.05, rotationY: 1.8 },
+      "Theory of relativity": { file: "theory_of_relativity.glb", name: "theory-of-relativity", targetSize: 2.65, rotationY: 0.2 },
+      "World War I": { file: "world_war_i.glb", name: "world-war-i", targetSize: 2.85, rotationY: 0.4 },
+      Penicillin: { file: "penicillin.glb", name: "penicillin", targetSize: 2.45, rotationY: 0.35 },
+      "World War II": { file: "world_war_ii.glb", name: "world-war-ii", targetSize: 2.95, rotationY: 0.45 },
+      "DNA double helix": { file: "dna_double_helix.glb", name: "dna-double-helix", targetSize: 2.55, rotationY: 0.2 },
+      "Sputnik 1": { file: "sputnik_1.glb", name: "sputnik-1", targetSize: 2.55, rotationY: 0.3 },
+      "Moon landing": { file: "moon_landing.glb", name: "moon-landing", targetSize: 2.85, rotationY: 0.35 },
+      "World Wide Web": { file: "world_wide_web.glb", name: "world-wide-web", targetSize: 2.55, rotationY: 0.15 },
+      "Human Genome Project": { file: "human_genome_project.glb", name: "human-genome-project", targetSize: 2.55, rotationY: 0.25 },
+      ChatGPT: { file: "chatgpt.glb", name: "chatgpt", targetSize: 2.65, rotationY: 0.2 },
+    };
     const lifeMotion = [];
     /* first_life.glb and eukaryote.glb are the only Life exhibits with
        transmission > 0. That extra Three.js transmission pass fights the
@@ -1247,6 +1221,22 @@ let ArchipelagoWorld;
         },
       });
     }
+    function registerModernStation(event, marker) {
+      const spec = MODERN_STATIONS[event.n];
+      if (!spec) return;
+      IslandModels.registerIslandModel("Modern", {
+        url: new URL(spec.file, MODEL_DIR).href,
+        name: spec.name,
+        marker,
+        targetSize: spec.targetSize,
+        rotationY: spec.rotationY,
+        tiltX: 0,
+        baseY: 0.36,
+        mount: (gltf, marker, mountSpec) => {
+          IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+        },
+      });
+    }
     function registerLifeCreature(event, marker) {
       if (event.n === "First tetrapods") {
         // Tiktaalik keeps its exact look and terracotta flower-pot pedestal; only its loading is deferred.
@@ -1324,6 +1314,7 @@ let ArchipelagoWorld;
         if (isl.name === "Cosmos") CosmosStations.register(event, marker);
         if (isl.name === "Early Civilizations") registerEarlyCivStation(event, marker);
         if (isl.name === "Hominid Era") registerHominidStation(event, marker);
+        if (isl.name === "Modern") registerModernStation(event, marker);
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
       hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
@@ -1544,21 +1535,6 @@ let ArchipelagoWorld;
     traveler.position.copy(stops[0].position);
     traveler.visible = false;
     scene.add(traveler);
-
-    const puffs = [];
-    const puffMat = new THREE.SpriteMaterial({ map: puffTexture(), transparent: true, depthWrite: false, opacity: 0.45 });
-    const modern = islands.find((i) => i.name === "Modern");
-    if (modern) {
-      for (let i = 0; i < 5; i++) {
-        const s = new THREE.Sprite(puffMat.clone());
-        s.position.set(modern.cx - 1.6, SURFACE + 2.8 + i * 0.4, modern.cz - 1.2);
-        s.scale.setScalar(0.8 + i * 0.25);
-        s.userData.base = s.position.y;
-        s.userData.seed = i;
-        scene.add(s);
-        puffs.push(s);
-      }
-    }
 
     const halfWidth = BRIDGE_HALF - 0.15;
     function closestOnPolyline(x, z, samples) {
@@ -2881,12 +2857,6 @@ let ArchipelagoWorld;
             f.scale.set(s, 1.05 + Math.sin(time * 11) * 0.15, s);
           }
         });
-        for (const puff of puffs) {
-          const t = (time * 0.35 + puff.userData.seed * 0.37) % 1;
-          puff.position.y = puff.userData.base + t * 2.4;
-          puff.material.opacity = 0.4 * (1 - t);
-          puff.scale.setScalar(0.7 + t * 1.4);
-        }
         if (!reflectFailed) {
           try {
             ocean.renderReflection(renderer, scene, camera);
