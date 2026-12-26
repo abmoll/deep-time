@@ -448,23 +448,14 @@ let ArchipelagoWorld;
       });
       group.add(dino);
     } else if (name === "Hominid Era") {
+      // Station exhibits carry the island. Keep a few savanna trees off the
+      // pedestals; the old island-wide campfire sat across the walk view.
       const spots = [];
       for (let i = 0; i < (coarse ? 3 : 5); i++) {
         const spot = clearSpot(local, R, next, 3.4);
         if (spot) spots.push(spot);
       }
       for (const spot of spots) tree(spot.x, spot.z, 1.4);
-      const logs = new THREE.Group();
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 7), new THREE.MeshBasicMaterial({ color: 0xff7a22 }));
-      flame.position.y = SURFACE + 0.85;
-      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 6), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
-      inner.position.y = SURFACE + 1.05;
-      const log = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.22), trunkMat);
-      log.position.y = SURFACE + 0.2;
-      log.rotation.y = 0.5;
-      logs.add(flame, inner, log);
-      group.add(logs);
-      group.userData.flame = flame;
     } else if (name === "Early Civilizations") {
       // Station models carry the island identity. The old island-wide pillars,
       // ziggurat, cone pyramid, and wheat stalks sat across neighboring
@@ -1079,6 +1070,32 @@ let ArchipelagoWorld;
       "Printing press": { file: "printing_press.glb", name: "printing-press", targetSize: 2.65, rotationY: 0.35 },
       "Columbus reaches the Americas": { file: "columbus_caravel.glb", name: "columbus-caravel", targetSize: 2.95, rotationY: 0.55 },
     };
+    /* Hominid Era station models, lazy-loaded with the same island loader as
+       Life and Early Civilizations. Each replaces its procedural placeholder
+       and stands on the station pedestal (marker-local y = 0.36). */
+    const HOMINID_STATIONS = {
+      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.55, rotationY: Math.PI + 0.15 },
+      "Laetoli footprints": { file: "laetoli.glb", name: "laetoli", targetSize: 2.85, rotationY: 0.2, tiltX: -0.95 },
+      "First stone tools": { file: "stone_tools.glb", name: "stone-tools", targetSize: 2.7, rotationY: 0.2 },
+      Lucy: { file: "lucy.glb", name: "lucy", targetSize: 2.7, rotationY: 0.15, tiltX: -0.55 },
+      "Homo habilis": { file: "habilis.glb", name: "habilis", targetSize: 2.55, rotationY: Math.PI + 0.15 },
+      "Homo erectus": { file: "erectus.glb", name: "erectus", targetSize: 2.75, rotationY: 0.2 },
+      "First out of Africa": { file: "dmanisi.glb", name: "dmanisi", targetSize: 2.45, rotationY: 0.1 },
+      "Acheulean hand axes": { file: "acheulean.glb", name: "acheulean", targetSize: 2.55, rotationY: 0.15 },
+      "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0.15 },
+      "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.55, rotationY: 0.1 },
+      "Homo sapiens": { file: "sapiens.glb", name: "sapiens", targetSize: 2.75, rotationY: 0.2 },
+      "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.85, rotationY: Math.PI + 0.1 },
+      "Cave art": { file: "cave_art.glb", name: "cave-art", targetSize: 2.85, rotationY: Math.PI },
+      Lascaux: { file: "lascaux.glb", name: "lascaux", targetSize: 2.95, rotationY: Math.PI },
+      "First Humans in the Americas": { file: "americas.glb", name: "americas", targetSize: 2.7, rotationY: 0.2, tiltX: -0.7 },
+      "Dogs domesticated": { file: "dogs.glb", name: "dogs", targetSize: 2.55, rotationY: 0.45 },
+      "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: 0.2 },
+      "Shell beads": { file: "beads.glb", name: "beads", targetSize: 2.55, rotationY: 0.15, tiltX: -0.85 },
+      "Toba eruption": { file: "toba.glb", name: "toba", targetSize: 3.1, rotationY: 0.15 },
+      "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 },
+      "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0.2 },
+    };
     const lifeMotion = [];
     /* first_life.glb and eukaryote.glb are the only Life exhibits with
        transmission > 0. That extra Three.js transmission pass fights the
@@ -1179,6 +1196,22 @@ let ArchipelagoWorld;
         },
       });
     }
+    function registerHominidStation(event, marker) {
+      const spec = HOMINID_STATIONS[event.n];
+      if (!spec) return;
+      IslandModels.registerIslandModel("Hominid Era", {
+        url: new URL(spec.file, MODEL_DIR).href,
+        name: spec.name,
+        marker,
+        targetSize: spec.targetSize,
+        rotationY: spec.rotationY,
+        tiltX: spec.tiltX || 0,
+        baseY: 0.36,
+        mount: (gltf, marker, mountSpec) => {
+          IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+        },
+      });
+    }
     function registerLifeCreature(event, marker) {
       if (event.n === "First tetrapods") {
         // Tiktaalik keeps its exact look and terracotta flower-pot pedestal; only its loading is deferred.
@@ -1255,6 +1288,7 @@ let ArchipelagoWorld;
         if (isl.name === "Life") registerLifeCreature(event, marker);
         if (isl.name === "Cosmos") CosmosStations.register(event, marker);
         if (isl.name === "Early Civilizations") registerEarlyCivStation(event, marker);
+        if (isl.name === "Hominid Era") registerHominidStation(event, marker);
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
       hero(isl, group, opts.tier || (coarse ? "phone" : "high"));

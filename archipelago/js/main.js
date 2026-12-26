@@ -615,6 +615,11 @@ window.THREE = THREE;
       // The arch sits slightly right of the walk stop on a portrait phone.
       if (n === "Birth of Jesus") yaw = toStation - 0.28;
     }
+    // Hominid Era exhibits are upright figures and wall slabs. On a portrait
+    // phone, look straight at the station so each exhibit stays centered.
+    if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Hominid Era") {
+      yaw = toStation;
+    }
   }
   function nearestRailStop() {
     let best = 0;
