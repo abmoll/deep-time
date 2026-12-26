@@ -34,8 +34,6 @@ window.THREE = THREE;
   const playerTitle = document.getElementById("player-title");
   const playerClose = document.getElementById("player-close");
   const video = document.getElementById("player-video");
-  const stick = document.getElementById("stick");
-  const knob = document.getElementById("knob");
   const pin = document.getElementById("pin");
   const labelLayer = document.getElementById("labels");
   const auditEl = document.getElementById("audit");
@@ -104,7 +102,6 @@ window.THREE = THREE;
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const keys = new Set();
-  const stickVec = { x: 0, y: 0 };
   let mode = "overview";
   let selected = null;
   let currentEra = world.islands[0];
@@ -158,13 +155,12 @@ window.THREE = THREE;
   });
   let booted = false;
 
-  function showStick() {
+  function phoneChrome() {
     return coarseQuery.matches || navigator.maxTouchPoints > 0 && innerWidth <= 900 || innerWidth <= 760;
   }
   function syncChromeClass() {
     document.body.classList.toggle("island", mode === "island" || mode === "fly");
     document.body.classList.toggle("overview", mode === "overview");
-    document.body.classList.toggle("show-stick", showStick());
   }
 
   function eventDate(event) {
@@ -352,7 +348,7 @@ window.THREE = THREE;
   }
   function hintText() {
     if (mode === "overview") return "Click an island, or choose an era along the bottom.";
-    if (showStick()) return "‹ › step · Drag to look · Drag up or down for height";
+    if (phoneChrome()) return "‹ › step · Drag to look · Drag up or down for height";
     return "Drag to look · Drag up or down for height · ‹ › walks time";
   }
   function showChrome() {
@@ -624,10 +620,13 @@ window.THREE = THREE;
       // The arch sits slightly right of the walk stop on a portrait phone.
       if (n === "Birth of Jesus") yaw = toStation - 0.28;
     }
-    // Hominid Era exhibits are upright figures and wall slabs. On a portrait
-    // phone, look straight at the station so each exhibit stays centered.
+    // Hominid Era exhibits sit beside the scenic trail. On a portrait phone,
+    // look at the station and ease a little toward the path ahead.
     if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Hominid Era") {
       yaw = toStation;
+      const ahead = rail.tangent(railS);
+      yaw = toStation + wrapAngle(Math.atan2(ahead.x, ahead.z) - toStation) * 0.24;
+      followDist = 8.8;
       frameHominidPhone(stop);
     }
     // Earth exhibits are globes and compact dioramas. On a portrait phone,
@@ -644,18 +643,13 @@ window.THREE = THREE;
   function frameHominidPhone(stop, face) {
     if (!(tier === "phone" && (canvas.clientHeight || innerHeight) > (canvas.clientWidth || innerWidth))) return;
     if (!stop || !stop.era || stop.era.name !== "Hominid Era") return;
-    const n = stop.event && stop.event.n;
-    // Default follow distance parks the First burials camera inside First pottery,
-    // and the Toba camera against the Life bridge. Step in so both exhibits stay clear.
-    if (n === "First burials" || n === "Toba eruption") {
-      if (face) {
-        const w = world.traveler.position;
-        yaw = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
-      }
-      followDist = n === "First burials" ? 5.2 : 5.4;
-      return;
+    if (face) {
+      const w = world.traveler.position;
+      const toStation = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
+      const ahead = rail.tangent(railS);
+      yaw = toStation + wrapAngle(Math.atan2(ahead.x, ahead.z) - toStation) * 0.24;
     }
-    if (followDist === 5.2 || followDist === 5.4) followDist = walkDist();
+    followDist = 8.8;
   }
   function nearestRailStop() {
     let best = 0;
@@ -734,7 +728,6 @@ window.THREE = THREE;
     if (keys.has("KeyW") || keys.has("ArrowUp") || keys.has("KeyD")) d += 1;
     if (keys.has("KeyS") || keys.has("ArrowDown") || keys.has("KeyA")) d -= 1;
     d += holdDir;
-    d += -stickVec.y; // joystick up = forward in time, down = back in time
     return Math.max(-1, Math.min(1, d));
   }
 
@@ -1022,8 +1015,6 @@ window.THREE = THREE;
     if (keys.has("KeyS") || keys.has("ArrowDown")) y -= 1;
     if (keys.has("KeyD") || keys.has("ArrowRight")) x += 1;
     if (keys.has("KeyA") || keys.has("ArrowLeft")) x -= 1;
-    x += stickVec.x;
-    y += -stickVec.y;
     const mag = Math.hypot(x, y);
     if (mag > 1) {
       x /= mag;
@@ -1480,39 +1471,6 @@ window.THREE = THREE;
   addEventListener("keyup", (event) => keys.delete(event.code || event.key));
   addEventListener("blur", () => keys.clear());
 
-  let stickId = null;
-  function moveStick(event) {
-    const rect = stick.getBoundingClientRect();
-    let x = (event.clientX - (rect.left + rect.width / 2)) / (rect.width * 0.36);
-    let y = (event.clientY - (rect.top + rect.height / 2)) / (rect.height * 0.36);
-    const mag = Math.hypot(x, y) || 1;
-    if (mag > 1) {
-      x /= mag;
-      y /= mag;
-    }
-    stickVec.x = x;
-    stickVec.y = y;
-    knob.style.transform = "translate(" + x * 30 + "px, " + y * 30 + "px)";
-  }
-  stick.addEventListener("pointerdown", (event) => {
-    stickId = event.pointerId;
-    stick.setPointerCapture(event.pointerId);
-    moveStick(event);
-    event.stopPropagation();
-  });
-  stick.addEventListener("pointermove", (event) => {
-    if (event.pointerId === stickId) moveStick(event);
-  });
-  function endStick(event) {
-    if (event.pointerId !== stickId) return;
-    stickId = null;
-    stickVec.x = 0;
-    stickVec.y = 0;
-    knob.style.transform = "translate(0, 0)";
-  }
-  stick.addEventListener("pointerup", endStick);
-  stick.addEventListener("pointercancel", endStick);
-
   if (!window.__PLATE_UI__) backBtn.addEventListener("click", enterOverview);
   // Tap ‹ / › = walk to the previous / next station. Hold (> 220 ms) = walk continuously
   // backward / forward along the rail until released.
@@ -1925,7 +1883,6 @@ window.THREE = THREE;
     camera,
     tier,
     fps: () => fpsValue,
-    toggleSound() { setSound(!audioOn); },
     pause() { pauseRender(); },
     resume() { if (pauses > 0) resumeRender(); },
     sleep() {
@@ -1964,51 +1921,9 @@ window.THREE = THREE;
     pitch: () => pitchAngle,
   };
 
-  const soundBtn = document.getElementById("sound-btn");
   const creditsBtn = document.getElementById("credits-btn");
   const credits = document.getElementById("credits");
   const creditsClose = document.getElementById("credits-close");
-  let audioCtx = null;
-  let audioOn = false;
-  function setSound(on) {
-    audioOn = on;
-    if (soundBtn) {
-      soundBtn.setAttribute("aria-pressed", on ? "true" : "false");
-      soundBtn.textContent = on ? "Sound on" : "Sound off";
-    }
-    if (!on) {
-      if (audioCtx) audioCtx.suspend();
-      return;
-    }
-    if (!audioCtx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      audioCtx = new Ctx();
-      const seconds = 2;
-      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * seconds, audioCtx.sampleRate);
-      const data = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < data.length; i++) {
-        const white = Math.random() * 2 - 1;
-        last = (last + 0.02 * white) / 1.02;
-        data[i] = last * 3.2;
-      }
-      const src = audioCtx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = 420;
-      const gain = audioCtx.createGain();
-      gain.gain.value = 0.045;
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(audioCtx.destination);
-      src.start();
-      soundBtn._filter = filter;
-    }
-    audioCtx.resume();
-  }
   function setIndyVisible(on) {
     world.setTravelerFigure(on);
     if (indyBtn) {
@@ -2020,7 +1935,6 @@ window.THREE = THREE;
     indyBtn.addEventListener("click", () => setIndyVisible(!world.travelerFigure()));
     indyBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   }
-  if (soundBtn && !window.__PLATE_UI__) soundBtn.addEventListener("click", () => setSound(!audioOn));
   if (!window.__PLATE_UI__ && creditsBtn && credits) {
     creditsBtn.addEventListener("click", () => {
       const open = credits.hidden;

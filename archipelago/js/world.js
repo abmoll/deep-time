@@ -69,6 +69,155 @@ let ArchipelagoWorld;
     return createRockMaterial();
   }
 
+  /* Hominid Era test layout: one scenic expedition trail from the Life bridge
+     to the Early Civilizations bridge. Other islands keep the original grid. */
+  function hominidFrame(isl, life, civ) {
+    const toLife = { x: life.cx - isl.cx, z: life.cz - isl.cz };
+    const toCiv = { x: civ.cx - isl.cx, z: civ.cz - isl.cz };
+    const lifeLen = Math.hypot(toLife.x, toLife.z) || 1;
+    const civLen = Math.hypot(toCiv.x, toCiv.z) || 1;
+    toLife.x /= lifeLen; toLife.z /= lifeLen;
+    toCiv.x /= civLen; toCiv.z /= civLen;
+    const westLen = Math.hypot(toLife.x + toCiv.x, toLife.z + toCiv.z) || 1;
+    const west = { x: (toLife.x + toCiv.x) / westLen, z: (toLife.z + toCiv.z) / westLen };
+    const east = { x: -west.x, z: -west.z };
+    const nsLen = Math.hypot(toCiv.x - toLife.x, toCiv.z - toLife.z) || 1;
+    const ns = { x: (toCiv.x - toLife.x) / nsLen, z: (toCiv.z - toLife.z) / nsLen };
+    return { toLife, toCiv, east, ns };
+  }
+  function hominidPoint(east, ns, e, n) {
+    return { x: east.x * e + ns.x * n, z: east.z * e + ns.z * n };
+  }
+  function hominidToFrame(east, ns, p) {
+    return { e: p.x * east.x + p.z * east.z, n: p.x * ns.x + p.z * ns.z };
+  }
+  function applyHominidScenicTrail(islands) {
+    const isl = islands.find((item) => item.name === "Hominid Era");
+    const life = islands.find((item) => item.name === "Life");
+    const civ = islands.find((item) => item.name === "Early Civilizations");
+    if (!isl || !life || !civ) return;
+
+    // Grow the island and slide it east so the other five islands stay put
+    // while the 21 stations get a wide trail with room inside the rim.
+    isl.walk = 54;
+    isl.rockR = isl.walk + 1.1;
+    if (isl.cx < 128) isl.cx = 128;
+
+    const frame = hominidFrame(isl, life, civ);
+    const gateR = isl.walk - 4.2;
+    const inGate = { x: frame.toLife.x * gateR, z: frame.toLife.z * gateR };
+    const outGate = { x: frame.toCiv.x * gateR, z: frame.toCiv.z * gateR };
+    const inn = hominidToFrame(frame.east, frame.ns, inGate);
+    const out = hominidToFrame(frame.east, frame.ns, outGate);
+    const P = (e, n) => hominidPoint(frame.east, frame.ns, e, n);
+    // Wide sweeping arc: inland from the Life gate, around the east rim, then
+    // back to the Early Civilizations gate. The fold of an S crowded mid-trail
+    // exhibits, so the test trail stays one open curve.
+    const waypoints = [
+      inGate,
+      P(inn.e + 11, inn.n + 5),
+      P(-10, inn.n + 12),
+      P(6, -32),
+      P(22, -34),
+      P(34, -22),
+      P(37, 0),
+      P(34, 22),
+      P(22, 34),
+      P(6, 32),
+      P(-10, out.n - 12),
+      P(out.e + 11, out.n - 5),
+      outGate,
+    ];
+    const curve = new THREE.CatmullRomCurve3(
+      waypoints.map((p) => new THREE.Vector3(p.x, 0, p.z)),
+      false,
+      "centripetal",
+      0.5
+    );
+    const length = curve.getLength();
+    const samples = curve.getSpacedPoints(Math.max(80, Math.round(length * 2)));
+    const cum = [0];
+    for (let i = 1; i < samples.length; i++) {
+      cum.push(cum[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].z - samples[i - 1].z));
+    }
+    const pathLen = cum[cum.length - 1] || length;
+    function atS(s) {
+      s = Math.max(0, Math.min(pathLen, s));
+      for (let i = 1; i < cum.length; i++) {
+        if (cum[i] >= s) {
+          const span = cum[i] - cum[i - 1] || 1;
+          const t = (s - cum[i - 1]) / span;
+          return {
+            x: samples[i - 1].x + (samples[i].x - samples[i - 1].x) * t,
+            z: samples[i - 1].z + (samples[i].z - samples[i - 1].z) * t,
+          };
+        }
+      }
+      const last = samples[samples.length - 1];
+      return { x: last.x, z: last.z };
+    }
+
+    const n = isl.events.length;
+    const inset = 13;
+    const s0 = inset;
+    const s1 = Math.max(s0 + 1, pathLen - inset);
+    const offset = 3.95;
+    const samplesS = [];
+    for (let i = 0; i < n; i++) samplesS.push(n > 1 ? s0 + ((s1 - s0) * i) / (n - 1) : (s0 + s1) / 2);
+
+    function placeAt(s) {
+      const p = atS(s);
+      const ahead = atS(Math.min(pathLen, s + 1.1));
+      const back = atS(Math.max(0, s - 1.1));
+      let tx = ahead.x - back.x, tz = ahead.z - back.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const px = -tz, pz = tx;
+      const rPlus = Math.hypot(p.x + px * offset, p.z + pz * offset);
+      const rMinus = Math.hypot(p.x - px * offset, p.z - pz * offset);
+      const sgn = rPlus >= rMinus ? 1 : -1;
+      let use = offset;
+      let x = p.x + px * sgn * use;
+      let z = p.z + pz * sgn * use;
+      const rim = isl.walk - 12;
+      const r = Math.hypot(x, z);
+      if (r > rim) {
+        use = Math.max(3.45, offset - (r - rim));
+        x = p.x + px * sgn * use;
+        z = p.z + pz * sgn * use;
+      }
+      return { p, x, z };
+    }
+
+    for (let iter = 0; iter < 28; iter++) {
+      let moved = false;
+      for (let i = 1; i < n; i++) {
+        const a = placeAt(samplesS[i - 1]);
+        const b = placeAt(samplesS[i]);
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d < 9.3) {
+          const gap = (9.3 - d) * 0.55;
+          samplesS[i - 1] = Math.max(s0, samplesS[i - 1] - gap);
+          samplesS[i] = Math.min(s1, samplesS[i] + gap);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+
+    const local = [];
+    const walk = [];
+    for (let i = 0; i < n; i++) {
+      const placed = placeAt(samplesS[i]);
+      const station = new THREE.Vector3(placed.x, SURFACE, placed.z);
+      station.rot = Math.atan2(placed.p.x - placed.x, placed.p.z - placed.z);
+      local.push(station);
+      walk.push({ x: placed.p.x, z: placed.p.z });
+    }
+    isl.local = local;
+    isl.hominidWalk = walk;
+  }
+
   /* Rocky-shore pass: each island is a solid craggy landmass that flares OUTWARD as it
      descends from the walkable rim through the waterline and deep below it, instead of the
      old underside that pinched inward into a floating saucer. */
@@ -879,15 +1028,6 @@ let ArchipelagoWorld;
     const islands = DT.eras.map((era, index) => {
       const events = DT.ev.filter((e) => e.era === era[0]);
       const local = layoutPoints(events.length);
-      // Australopithecus sits almost on the Life gateway. Nudge it inland so the
-      // wooden post clears the bust in the default phone walk view.
-      if (era[0] === "Hominid Era") {
-        const afarensis = events.findIndex((e) => e.n === "Australopithecus afarensis");
-        if (afarensis >= 0) {
-          local[afarensis].x -= 0.2;
-          local[afarensis].z += 1.18;
-        }
-      }
       let maxR = 8;
       for (const p of local) maxR = Math.max(maxR, Math.hypot(p.x, p.z));
       const walk = maxR + 5.5;
@@ -923,6 +1063,7 @@ let ArchipelagoWorld;
       isl.cx = SLOTS[i].x * scale;
       isl.cz = SLOTS[i].z * scale;
     });
+    applyHominidScenicTrail(islands);
 
     // Plan the inter-era bridges first so each island knows where its trail meets a gateway.
     const bridgePlans = [];
@@ -962,7 +1103,11 @@ let ArchipelagoWorld;
       const outGate = gateways.find((g) => g.island === isl && g.forward) || null;
       const route = [];
       if (inGate) route.push({ x: inGate.position.x - isl.cx, z: inGate.position.z - isl.cz });
-      for (const p of isl.local) route.push({ x: p.x, z: p.z });
+      if (isl.hominidWalk) {
+        for (const p of isl.hominidWalk) route.push({ x: p.x, z: p.z });
+      } else {
+        for (const p of isl.local) route.push({ x: p.x, z: p.z });
+      }
       if (outGate) route.push({ x: outGate.position.x - isl.cx, z: outGate.position.z - isl.cz });
       isl.local.route = route;
       isl.inGate = inGate;
@@ -1453,7 +1598,7 @@ let ArchipelagoWorld;
         marker.position.y = isl.name === "Modern"
           ? terrainY(isl, isl.cx + local.x, isl.cz + local.z)
           : SURFACE + 0.22;
-        const ang = Math.atan2(local.x, local.z);
+        const ang = local.rot != null ? local.rot : Math.atan2(local.x, local.z);
         marker.rotation.y = ang;
         group.add(marker);
         const position = new THREE.Vector3(isl.cx + local.x, SURFACE, isl.cz + local.z);
@@ -2649,9 +2794,23 @@ let ArchipelagoWorld;
       }
     }
 
+    function placeHominidTrailWalkStops() {
+      const isl = islands.find((item) => item.name === "Hominid Era");
+      if (!isl || !isl.hominidWalk) return;
+      const homStops = stops.filter((st) => st.era === isl);
+      homStops.forEach((st, i) => {
+        const p = isl.hominidWalk[i];
+        if (!p) return;
+        const x = isl.cx + p.x;
+        const z = isl.cz + p.z;
+        st.walkPos = new THREE.Vector3(x, railGroundY(x, z), z);
+      });
+    }
+
     function buildRail() {
       placeWalkStops();
       if (earthLayout === "line") placeEarthLineWalkStops();
+      placeHominidTrailWalkStops();
       for (const stop of stops) {
         const isl = stop.era;
         const w = stop.walkPos;
