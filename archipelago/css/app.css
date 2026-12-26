@@ -80,7 +80,7 @@ button:focus-visible, a:focus-visible {
 #videos-btn, #prev, #next, .dot, .era-btn, .v-item, #card-play, #player-close, #videos-close {
   cursor: pointer;
 }
-#videos-btn, #sound-btn, #credits-btn, #indy-btn {
+#videos-btn, #credits-btn, #indy-btn {
   border: 1px solid var(--line);
   background: var(--panel);
   color: #fff;
@@ -315,32 +315,6 @@ button:focus-visible, a:focus-visible {
   font: 12px/1.35 system-ui;
   pointer-events: none;
 }
-#stick {
-  display: none;
-  position: fixed;
-  z-index: 5;
-  left: calc(14px + env(safe-area-inset-left));
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  width: 108px;
-  height: 108px;
-  border-radius: 50%;
-  background: rgba(8, 10, 18, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  touch-action: none;
-}
-body.show-stick.island #stick { display: block; }
-#knob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.88);
-}
-body.show-stick.island .bottom { padding-left: 136px; }
-body.show-stick.island #card { bottom: calc(148px + env(safe-area-inset-bottom)); }
 #videos-panel {
   position: fixed;
   z-index: 6;
@@ -716,7 +690,7 @@ body.plate-mode .brand {
   .stop-num { width: 14px; height: 14px; font-size: 9px; }
   #teaser { left: 12px; right: 12px; width: auto; }
   #teaser h2 { font-size: 22px; }
-  #videos-btn, #sound-btn, #credits-btn, #indy-btn { padding: 7px 10px; font-size: 12px; }
+  #videos-btn, #credits-btn, #indy-btn { padding: 7px 10px; font-size: 12px; }
 }
 
 /* 3D walk: nearby stop name tags and bridge gateway signs */
