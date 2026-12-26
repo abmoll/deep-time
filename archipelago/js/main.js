@@ -607,6 +607,14 @@ window.THREE = THREE;
       const n = stop.event && stop.event.n;
       if (n === "First life" || n === "Stromatolites" || n === "Eukaryotes" || n === "First hominins" || n === "First primates") yaw = toStation;
     }
+    // Early Civilizations exhibits are wide landmarks. On a portrait phone, look
+    // straight at the station so the model stays centered instead of sliding to the edge.
+    if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Early Civilizations") {
+      yaw = toStation;
+      const n = stop.event && stop.event.n;
+      // The arch sits slightly right of the walk stop on a portrait phone.
+      if (n === "Birth of Jesus") yaw = toStation - 0.28;
+    }
   }
   function nearestRailStop() {
     let best = 0;
