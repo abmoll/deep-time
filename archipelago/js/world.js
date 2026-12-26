@@ -110,24 +110,27 @@ let ArchipelagoWorld;
     const inn = hominidToFrame(frame.east, frame.ns, inGate);
     const out = hominidToFrame(frame.east, frame.ns, outGate);
     const P = (e, n) => hominidPoint(frame.east, frame.ns, e, n);
-    // Wide sweeping arc: inland from the Life gate, around the east rim, then
-    // back to the Early Civilizations gate. The fold of an S crowded mid-trail
-    // exhibits, so the test trail stays one open curve.
-    const waypoints = [
-      inGate,
-      P(inn.e + 11, inn.n + 5),
-      P(-10, inn.n + 12),
-      P(6, -32),
-      P(22, -34),
-      P(34, -22),
-      P(37, 0),
-      P(34, 22),
-      P(22, 34),
-      P(6, 32),
-      P(-10, out.n - 12),
-      P(out.e + 11, out.n - 5),
-      outGate,
-    ];
+    const clampTrail = (p) => {
+      const r = Math.hypot(p.x, p.z);
+      const maxR = isl.walk - 11;
+      if (r <= maxR || r < 1e-4) return p;
+      const s = maxR / r;
+      return { x: p.x * s, z: p.z * s };
+    };
+    // Meandering scenic trail: gentle S-curves from the Life bridge across the
+    // island interior to the Early Civilizations bridge. The sine stays wide
+    // enough that neighboring folds never pinch the 21 stations together.
+    const waypoints = [inGate];
+    const meanderSteps = 18;
+    for (let i = 1; i <= meanderSteps; i++) {
+      const t = i / (meanderSteps + 1);
+      const n = inn.n + (out.n - inn.n) * t;
+      const baseE = inn.e + (out.e - inn.e) * t;
+      const inland = 16 + 8 * Math.sin(t * Math.PI);
+      const wave = Math.sin(t * Math.PI * 5) * 13;
+      waypoints.push(clampTrail(P(baseE + inland + wave, n)));
+    }
+    waypoints.push(outGate);
     const curve = new THREE.CatmullRomCurve3(
       waypoints.map((p) => new THREE.Vector3(p.x, 0, p.z)),
       false,
@@ -158,13 +161,14 @@ let ArchipelagoWorld;
     }
 
     const n = isl.events.length;
-    const inset = 13;
+    const inset = 16;
     const s0 = inset;
     const s1 = Math.max(s0 + 1, pathLen - inset);
     const offset = 3.95;
     const samplesS = [];
     for (let i = 0; i < n; i++) samplesS.push(n > 1 ? s0 + ((s1 - s0) * i) / (n - 1) : (s0 + s1) / 2);
 
+    let lastSide = 0;
     function placeAt(s) {
       const p = atS(s);
       const ahead = atS(Math.min(pathLen, s + 1.1));
@@ -173,20 +177,32 @@ let ArchipelagoWorld;
       const tl = Math.hypot(tx, tz) || 1;
       tx /= tl; tz /= tl;
       const px = -tz, pz = tx;
-      const rPlus = Math.hypot(p.x + px * offset, p.z + pz * offset);
-      const rMinus = Math.hypot(p.x - px * offset, p.z - pz * offset);
-      const sgn = rPlus >= rMinus ? 1 : -1;
-      let use = offset;
-      let x = p.x + px * sgn * use;
-      let z = p.z + pz * sgn * use;
       const rim = isl.walk - 12;
-      const r = Math.hypot(x, z);
-      if (r > rim) {
-        use = Math.max(3.45, offset - (r - rim));
-        x = p.x + px * sgn * use;
-        z = p.z + pz * sgn * use;
+      const cand = (sgn) => {
+        let use = offset;
+        let x = p.x + px * sgn * use;
+        let z = p.z + pz * sgn * use;
+        const r = Math.hypot(x, z);
+        if (r > rim) {
+          use = Math.max(3.45, offset - (r - rim));
+          x = p.x + px * sgn * use;
+          z = p.z + pz * sgn * use;
+        }
+        return { x, z, r: Math.hypot(x, z), inside: Math.hypot(x, z) <= rim + 0.05 };
+      };
+      const plus = cand(1);
+      const minus = cand(-1);
+      let sgn = plus.r >= minus.r ? 1 : -1;
+      if (lastSide && ((lastSide > 0 && minus.inside) || (lastSide < 0 && plus.inside))) {
+        const keep = lastSide > 0 ? plus : minus;
+        const other = lastSide > 0 ? minus : plus;
+        if (keep.inside || keep.r <= other.r) sgn = lastSide;
       }
-      return { p, x, z };
+      if (sgn > 0 && !plus.inside && minus.inside) sgn = -1;
+      if (sgn < 0 && !minus.inside && plus.inside) sgn = 1;
+      lastSide = sgn;
+      const chosen = sgn > 0 ? plus : minus;
+      return { p, x: chosen.x, z: chosen.z };
     }
 
     for (let iter = 0; iter < 28; iter++) {
@@ -195,8 +211,8 @@ let ArchipelagoWorld;
         const a = placeAt(samplesS[i - 1]);
         const b = placeAt(samplesS[i]);
         const d = Math.hypot(b.x - a.x, b.z - a.z);
-        if (d < 9.3) {
-          const gap = (9.3 - d) * 0.55;
+        if (d < 9.6) {
+          const gap = (9.6 - d) * 0.55;
           samplesS[i - 1] = Math.max(s0, samplesS[i - 1] - gap);
           samplesS[i] = Math.min(s1, samplesS[i] + gap);
           moved = true;
@@ -207,12 +223,48 @@ let ArchipelagoWorld;
 
     const local = [];
     const walk = [];
+    lastSide = 0;
     for (let i = 0; i < n; i++) {
       const placed = placeAt(samplesS[i]);
       const station = new THREE.Vector3(placed.x, SURFACE, placed.z);
       station.rot = Math.atan2(placed.p.x - placed.x, placed.p.z - placed.z);
       local.push(station);
       walk.push({ x: placed.p.x, z: placed.p.z });
+    }
+    // Push any remaining close pairs apart while keeping each exhibit beside its trail stop.
+    for (let iter = 0; iter < 24; iter++) {
+      let moved = false;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          let dx = local[j].x - local[i].x;
+          let dz = local[j].z - local[i].z;
+          const d = Math.hypot(dx, dz) || 0.0001;
+          if (d >= 8.8) continue;
+          const push = (8.8 - d) / 2 + 0.02;
+          dx /= d; dz /= d;
+          local[i].x -= dx * push; local[i].z -= dz * push;
+          local[j].x += dx * push; local[j].z += dz * push;
+          moved = true;
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        const rim = isl.walk - 12;
+        const r = Math.hypot(local[i].x, local[i].z);
+        if (r > rim) {
+          local[i].x *= rim / r;
+          local[i].z *= rim / r;
+        }
+        const wx = walk[i].x, wz = walk[i].z;
+        let sx = local[i].x - wx, sz = local[i].z - wz;
+        const sd = Math.hypot(sx, sz) || 0.0001;
+        if (sd < 3.4) {
+          sx /= sd; sz /= sd;
+          local[i].x = wx + sx * 3.4;
+          local[i].z = wz + sz * 3.4;
+        }
+        local[i].rot = Math.atan2(wx - local[i].x, wz - local[i].z);
+      }
+      if (!moved) break;
     }
     isl.local = local;
     isl.hominidWalk = walk;
@@ -1173,28 +1225,30 @@ let ArchipelagoWorld;
     /* Hominid Era station models, lazy-loaded with the same island loader as
        Life and Early Civilizations. Each replaces its procedural placeholder
        and stands on the station pedestal (marker-local y = 0.36). */
+    /* Marker-local +Z faces the trail stop. Each GLB's front is authored on +Z,
+       so rotationY stays near 0 and the exhibit looks straight at the walker. */
     const HOMINID_STATIONS = {
-      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.1, rotationY: 0.15 },
-      "Laetoli footprints": { file: "laetoli.glb", name: "laetoli", targetSize: 2.85, rotationY: 0.2, tiltX: -0.95 },
-      "First stone tools": { file: "stone_tools.glb", name: "stone-tools", targetSize: 2.7, rotationY: 0.2 },
-      Lucy: { file: "lucy.glb", name: "lucy", targetSize: 2.7, rotationY: 0.15, tiltX: -0.55 },
-      "Homo habilis": { file: "habilis.glb", name: "habilis", targetSize: 2.55, rotationY: 0.15 },
-      "Homo erectus": { file: "erectus.glb", name: "erectus", targetSize: 2.9, rotationY: 0.2 - Math.PI / 2 + Math.PI / 4 },
-      "First out of Africa": { file: "dmanisi.glb", name: "dmanisi", targetSize: 2.45, rotationY: 0.1 },
-      "Acheulean hand axes": { file: "acheulean.glb", name: "acheulean", targetSize: 2.55, rotationY: 0.15 },
-      "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0.15 },
-      "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.55, rotationY: 0.1 },
-      "Homo sapiens": { file: "sapiens.glb", name: "sapiens", targetSize: 2.75, rotationY: 0.2 },
-      "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.85, rotationY: Math.PI + 0.1 },
-      "Cave art": { file: "cave_art.glb", name: "cave-art", targetSize: 2.85, rotationY: Math.PI },
-      Lascaux: { file: "lascaux.glb", name: "lascaux", targetSize: 2.95, rotationY: Math.PI },
-      "First Humans in the Americas": { file: "americas.glb", name: "americas", targetSize: 2.7, rotationY: 0.2, tiltX: -0.7 },
-      "Dogs domesticated": { file: "dogs.glb", name: "dogs", targetSize: 2.55, rotationY: 0.45 },
-      "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: Math.PI + 0.15 },
-      "Shell beads": { file: "beads.glb", name: "beads", targetSize: 2.55, rotationY: 0.15, tiltX: -0.85 },
-      "Toba eruption": { file: "toba.glb", name: "toba", targetSize: 3.1, rotationY: 0.15 },
-      "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 + Math.PI + 0.85 },
-      "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0.2 },
+      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.1, rotationY: 0 },
+      "Laetoli footprints": { file: "laetoli.glb", name: "laetoli", targetSize: 2.85, rotationY: Math.PI, tiltX: -0.95 },
+      "First stone tools": { file: "stone_tools.glb", name: "stone-tools", targetSize: 2.7, rotationY: 0 },
+      Lucy: { file: "lucy.glb", name: "lucy", targetSize: 2.7, rotationY: 0, tiltX: -0.55 },
+      "Homo habilis": { file: "habilis.glb", name: "habilis", targetSize: 2.55, rotationY: 0 },
+      "Homo erectus": { file: "erectus.glb", name: "erectus", targetSize: 2.9, rotationY: 0 },
+      "First out of Africa": { file: "dmanisi.glb", name: "dmanisi", targetSize: 2.45, rotationY: 0 },
+      "Acheulean hand axes": { file: "acheulean.glb", name: "acheulean", targetSize: 2.55, rotationY: 0 },
+      "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0 },
+      "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.55, rotationY: 0 },
+      "Homo sapiens": { file: "sapiens.glb", name: "sapiens", targetSize: 2.75, rotationY: 0 },
+      "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.85, rotationY: 0 },
+      "Cave art": { file: "cave_art.glb", name: "cave-art", targetSize: 2.85, rotationY: 0 },
+      Lascaux: { file: "lascaux.glb", name: "lascaux", targetSize: 2.95, rotationY: 0 },
+      "First Humans in the Americas": { file: "americas.glb", name: "americas", targetSize: 2.7, rotationY: 0, tiltX: -0.7 },
+      "Dogs domesticated": { file: "dogs.glb", name: "dogs", targetSize: 2.55, rotationY: 0 },
+      "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: 0 },
+      "Shell beads": { file: "beads.glb", name: "beads", targetSize: 2.55, rotationY: 0, tiltX: -0.85 },
+      "Toba eruption": { file: "toba.glb", name: "toba", targetSize: 3.1, rotationY: 0 },
+      "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: 0 },
+      "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0 },
     };
     /* Earth station models, lazy-loaded with the same island loader as Life,
        Hominid Era, and Early Civilizations. Each replaces its procedural
