@@ -47,6 +47,34 @@ Life island creatures — loaded only when you enter Life (or step onto a bridge
 - Eukaryote at "Eukaryotes": an original translucent cell cutaway modeled for this project, with a glowing nucleus and nucleolus, mitochondria, endoplasmic reticulum, and a Golgi stack.
 - Bonobo at "First hominins": "[Bonobo](https://mint.gg/free-3d-models/bonobo)" by [Mint](https://mint.gg), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Full-body chimpanzee-like ape, compressed for phones.
 
+Early Civilizations station models — loaded only when you enter Early Civilizations (or step onto a bridge leading to it), simplified and compressed (Meshopt, 512 px WebP textures) for phones. Mint models are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Surface maps baked into the original exhibits are CC0 from [Poly Haven](https://polyhaven.com):
+
+- Icebergs and mossy boulders at "End of the Ice Age": "[Iceberg](https://mint.gg/free-3d-models/iceberg-model)" and "[Mossy Boulder](https://mint.gg/free-3d-models/mossy-boulder)" by Mint, CC0, with a sculpted melting glacier.
+- T-shaped pillars at "Göbekli Tepe": "[Gobekli Tepe Stone Pillars](https://mint.gg/free-3d-models/gobekli-tepe-stone-pillars)" by Mint, CC0.
+- Wheat sheaves and sickle at "First farming": "[Wheat Bundle](https://mint.gg/free-3d-models/wheat-bundle)" and "[Hand Sickle](https://mint.gg/free-3d-models/hand-sickle)" by Mint, CC0, on tilled earth.
+- Tower of Jericho at "Jericho's walls": an original stacked-stone tower and rampart modeled for this project.
+- Maize at "Maize domesticated": "[Corn Stalk Plant](https://mint.gg/free-3d-models/corn-stalk-plant)" by Mint, CC0.
+- Horse and ard at "Horses and the plow": "[Draft Horse](https://mint.gg/free-3d-models/draft-horse)" by Mint, CC0, harnessed to a wooden ard.
+- Ziggurat at "Uruk": "[Ziggurat of Ur](https://mint.gg/free-3d-models/ziggurat-of-ur)" by Mint, CC0.
+- Cart wheel at "The wheel": an original weathered timber wheel with hub, bronze studs, and axle, modeled for this project.
+- Clay tablet at "Cuneiform writing": an original baked-clay tablet with wedge lines and a reed stylus, modeled for this project.
+- Obelisk and cartouche at "Egypt unified": "[Ancient Egyptian Obelisk](https://mint.gg/free-3d-models/ancient-egyptian-obelisk)" by Mint, CC0, with a double-crown monument and hieroglyphic stele.
+- Great Pyramid at "Great Pyramid of Giza": an original stepped limestone pyramid modeled for this project, with "[Great Sphinx](https://mint.gg/free-3d-models/great-sphinx-statue)" by Mint, CC0, and a causeway.
+- Law stele at "Code of Hammurabi": an original polished diorite stele modeled for this project.
+- Forge at "Iron Age": "[Blacksmith Iron Anvil](https://mint.gg/free-3d-models/blacksmith-iron-anvil)" by Mint, CC0, with a stone hearth, glowing ingot, blade, and tongs.
+- Temple at "Athenian democracy": "[Ancient Greek Temple](https://mint.gg/free-3d-models/ancient-greek-temple)" by Mint, CC0.
+- Helmet, spear, and shield at "Alexander the Great": "[Bronze Crested Greek Helmet](https://mint.gg/free-3d-models/bronze-crested-greek-helmet)" and "[Medieval Spear](https://mint.gg/free-3d-models/medieval-spear)" by Mint, CC0, with a round bronze shield.
+- Camel at "Silk Road": "[Bactrian Camel](https://mint.gg/free-3d-models/bactrian-camel)" by Mint, CC0, laden with silk rolls and spice packs.
+- Amphitheater at "Roman Empire": "[Roman Colosseum](https://mint.gg/free-3d-models/roman-colosseum)" by Mint, CC0.
+- Archway at "Birth of Jesus": "[Stone Archway](https://mint.gg/free-3d-models/stone-archway)" by Mint, CC0, with a Bethlehem star and olive branch.
+- Domed sanctuary at "Birth of Islam": "[Domed Stone Mosque](https://mint.gg/free-3d-models/domed-stone-mosque)" by Mint, CC0, with a crescent finial.
+- Ger at "Mongol Empire": "[Nomad Yurt Tent](https://mint.gg/free-3d-models/nomad-yurt-tent)" and "[Medieval Banner Flag](https://mint.gg/free-3d-models/medieval-banner-flag)" by Mint, CC0, with a horse-tail tuft.
+- Charter at "Magna Carta": "[Wooden Podium Lectern](https://mint.gg/free-3d-models/wooden-podium-lectern)" by Mint, CC0, with an unrolled parchment and wax seal.
+- Mask and lantern at "Black Death": "[Plague Doctor Mask](https://mint.gg/free-3d-models/plague-doctor-mask)" and "[Iron Lantern](https://mint.gg/free-3d-models/iron-lantern)" by Mint, CC0.
+- Screw press at "Printing press": an original Gutenberg-style wooden press modeled for this project.
+- Caravel at "Columbus reaches the Americas": "[Caravel Sailing Ship](https://mint.gg/free-3d-models/caravel-sailing-ship)" by Mint, CC0, with red crosses on the sails.
+- Poly Haven maps used on these exhibits, all CC0: [sandstone_blocks_05](https://polyhaven.com/a/sandstone_blocks_05) by Rob Tuytel, [sandstone_cracks](https://polyhaven.com/a/sandstone_cracks), [marble_01](https://polyhaven.com/a/marble_01) by Rob Tuytel, [oak_veneer_01](https://polyhaven.com/a/oak_veneer_01) by Jenelle van Heerden, [oak_wood_planks](https://polyhaven.com/a/oak_wood_planks), [dark_wood](https://polyhaven.com/a/dark_wood), [snow_02](https://polyhaven.com/a/snow_02), [rock_face_03](https://polyhaven.com/a/rock_face_03), [mossy_rock](https://polyhaven.com/a/mossy_rock), [brown_mud_03](https://polyhaven.com/a/brown_mud_03), [metal_plate](https://polyhaven.com/a/metal_plate), [rusty_metal_02](https://polyhaven.com/a/rusty_metal_02), [leather_white](https://polyhaven.com/a/leather_white), [cotton_jersey](https://polyhaven.com/a/cotton_jersey), [wool_boucle](https://polyhaven.com/a/wool_boucle), [plastered_wall](https://polyhaven.com/a/plastered_wall), and [hessian_230](https://polyhaven.com/a/hessian_230). Dark rock and weathered planks are the sets already credited above.
+
 Cosmos island station imagery — loaded only when you enter Cosmos (or step onto a bridge leading to it), cropped and compressed to small WebP for phones. NASA media are generally not subject to copyright in the United States; credit NASA and the listed teams:
 
 - Sun surface and solar disk at "Sun forms": NASA Solar Dynamics Observatory AIA 304 Å full-disk image, courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. [SDO data](https://sdo.gsfc.nasa.gov/data/)

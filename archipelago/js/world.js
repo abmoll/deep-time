@@ -466,31 +466,9 @@ let ArchipelagoWorld;
       group.add(logs);
       group.userData.flame = flame;
     } else if (name === "Early Civilizations") {
-      const stone = new THREE.MeshLambertMaterial({ color: 0xd2c2a2, emissive: 0x3a3018, emissiveIntensity: 0.08 });
-      for (const [x, z] of [[-2.4, -1.6], [-1.2, -1.6], [-2.4, -0.5], [-1.2, -0.5]]) {
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.3, 0.22), stone);
-        p.position.set(x, SURFACE + 1.15, z);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.32), stone);
-        cap.position.set(x, SURFACE + 2.4, z);
-        add(p);
-        add(cap);
-      }
-      const zig = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 3.2), new THREE.MeshLambertMaterial({ color: 0xd8bc8e }));
-      zig.position.set(2.2, SURFACE + 0.4, -1.6);
-      const zig2 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.6, 2.1), new THREE.MeshLambertMaterial({ color: 0xc4a46e }));
-      zig2.position.set(2.2, SURFACE + 1.05, -1.6);
-      const zig3 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 1.1), new THREE.MeshLambertMaterial({ color: 0xb89258 }));
-      zig3.position.set(2.2, SURFACE + 1.6, -1.6);
-      const pyr = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0xe7d3a4, emissive: 0x6a5428, emissiveIntensity: 0.15 }));
-      pyr.position.set(0.4, SURFACE + 1.35, 2.2);
-      pyr.rotation.y = Math.PI / 4;
-      add(zig); add(zig2); add(zig3); add(pyr);
-      const wheat = new THREE.MeshLambertMaterial({ color: 0xe2c15a, emissive: 0x6a4e10, emissiveIntensity: 0.2 });
-      for (let i = 0; i < (coarse ? 16 : 28); i++) {
-        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.85, 4), wheat);
-        stalk.position.set(-3.2 + (i % 7) * 0.38, SURFACE + 0.42, 2.0 + Math.floor(i / 7) * 0.36);
-        add(stalk);
-      }
+      // Station models carry the island identity. The old island-wide pillars,
+      // ziggurat, cone pyramid, and wheat stalks sat across neighboring
+      // pedestals and blocked the phone walk view of Iron Age and Birth of Jesus.
     } else if (name === "Modern") {
       const tex = windowTexture();
       const bmat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffcc88, emissiveMap: tex, emissiveIntensity: 0.9 });
@@ -1072,6 +1050,35 @@ let ArchipelagoWorld;
       "First hominins": { file: "first_hominin.glb", name: "first-hominin", targetSize: 2.4, rotationY: 0.35 },
     };
     const MODEL_DIR = new URL("../models/", import.meta.url);
+    /* Early Civilizations station models, lazy-loaded with the same island loader
+       as Life. Each replaces its procedural placeholder and stands on the station
+       pedestal (marker-local y = 0.36). Sized to read from the phone walk view. */
+    const EARLY_CIV_STATIONS = {
+      "End of the Ice Age": { file: "ice_age.glb", name: "ice-age", targetSize: 2.55, rotationY: 0.15 },
+      "Göbekli Tepe": { file: "gobekli_tepe.glb", name: "gobekli-tepe", targetSize: 2.85, rotationY: 0.2 },
+      "First farming": { file: "first_farming.glb", name: "first-farming", targetSize: 2.55, rotationY: 0.35 },
+      "Jericho's walls": { file: "jericho_walls.glb", name: "jericho-walls", targetSize: 2.85, rotationY: 0.15 },
+      "Maize domesticated": { file: "maize.glb", name: "maize", targetSize: 2.55, rotationY: 0.25 },
+      "Horses and the plow": { file: "horses_plow.glb", name: "horses-plow", targetSize: 2.85, rotationY: 1.15 },
+      Uruk: { file: "uruk.glb", name: "uruk", targetSize: 3.05, rotationY: 0.35 },
+      "The wheel": { file: "the_wheel.glb", name: "the-wheel", targetSize: 2.45, rotationY: 0.2 },
+      "Cuneiform writing": { file: "cuneiform.glb", name: "cuneiform", targetSize: 2.5, rotationY: 0.15 },
+      "Egypt unified": { file: "egypt_unified.glb", name: "egypt-unified", targetSize: 2.85, rotationY: 0.2 },
+      "Great Pyramid of Giza": { file: "great_pyramid.glb", name: "great-pyramid", targetSize: 3.45, rotationY: 0.4 },
+      "Code of Hammurabi": { file: "hammurabi.glb", name: "hammurabi", targetSize: 2.55, rotationY: 1.65 },
+      "Iron Age": { file: "iron_age.glb", name: "iron-age", targetSize: 2.7, rotationY: 0.2 },
+      "Athenian democracy": { file: "athenian_democracy.glb", name: "athenian-democracy", targetSize: 3.0, rotationY: 0.3 },
+      "Alexander the Great": { file: "alexander.glb", name: "alexander", targetSize: 2.45, rotationY: 0.25 },
+      "Silk Road": { file: "silk_road.glb", name: "silk-road", targetSize: 2.7, rotationY: 0.55 },
+      "Roman Empire": { file: "roman_empire.glb", name: "roman-empire", targetSize: 3.15, rotationY: 0.2 },
+      "Birth of Jesus": { file: "birth_of_jesus.glb", name: "birth-of-jesus", targetSize: 2.65, rotationY: 0.15 },
+      "Birth of Islam": { file: "birth_of_islam.glb", name: "birth-of-islam", targetSize: 2.9, rotationY: 0.25 },
+      "Mongol Empire": { file: "mongol_empire.glb", name: "mongol-empire", targetSize: 2.75, rotationY: -0.35 },
+      "Magna Carta": { file: "magna_carta.glb", name: "magna-carta", targetSize: 2.55, rotationY: 0.15 },
+      "Black Death": { file: "black_death.glb", name: "black-death", targetSize: 2.35, rotationY: 0.3 },
+      "Printing press": { file: "printing_press.glb", name: "printing-press", targetSize: 2.65, rotationY: 0.35 },
+      "Columbus reaches the Americas": { file: "columbus_caravel.glb", name: "columbus-caravel", targetSize: 2.95, rotationY: 0.55 },
+    };
     const lifeMotion = [];
     /* first_life.glb and eukaryote.glb are the only Life exhibits with
        transmission > 0. That extra Three.js transmission pass fights the
@@ -1156,6 +1163,22 @@ let ArchipelagoWorld;
         }
       });
     }
+    function registerEarlyCivStation(event, marker) {
+      const spec = EARLY_CIV_STATIONS[event.n];
+      if (!spec) return;
+      IslandModels.registerIslandModel("Early Civilizations", {
+        url: new URL(spec.file, MODEL_DIR).href,
+        name: spec.name,
+        marker,
+        targetSize: spec.targetSize,
+        rotationY: spec.rotationY,
+        tiltX: 0,
+        baseY: 0.36,
+        mount: (gltf, marker, mountSpec) => {
+          IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+        },
+      });
+    }
     function registerLifeCreature(event, marker) {
       if (event.n === "First tetrapods") {
         // Tiktaalik keeps its exact look and terracotta flower-pot pedestal; only its loading is deferred.
@@ -1231,6 +1254,7 @@ let ArchipelagoWorld;
         stops.push(stop);
         if (isl.name === "Life") registerLifeCreature(event, marker);
         if (isl.name === "Cosmos") CosmosStations.register(event, marker);
+        if (isl.name === "Early Civilizations") registerEarlyCivStation(event, marker);
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
       hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
