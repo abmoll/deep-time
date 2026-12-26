@@ -1081,17 +1081,51 @@ let ArchipelagoWorld;
       const outer = {
         "prokaryote-membrane": 0.4,
         "micro-bubble": 0.38,
-        "eu-membrane": 0.4,
         "glass-stand": 0.38,
       };
       const innerGlass = {
         "prokaryote-cytoplasm": 0.42,
-        "eu-cytoplasm": 0.36,
       };
       fit.traverse((o) => {
         if (!o.isMesh || !o.material) return;
         const mat = o.material;
         const name = mat.name || "";
+        /* Eukaryote shells: keep the flicker-safe alpha path, but drop the
+           stacked milky opacity/emissive so the membrane reads as a clear
+           tinted rim and the organelles stay sharp inside. */
+        if (name === "eu-membrane" || name === "eu-cytoplasm") {
+          mat.transmission = 0;
+          mat.thickness = 0;
+          mat.transparent = true;
+          mat.depthWrite = false;
+          mat.depthTest = true;
+          mat.side = THREE.FrontSide;
+          mat.polygonOffset = true;
+          mat.polygonOffsetFactor = 1;
+          mat.polygonOffsetUnits = 1;
+          mat.metalness = 0;
+          if (name === "eu-membrane") {
+            mat.opacity = 0.27;
+            mat.roughness = 0.09;
+            if (mat.color) mat.color.setHex(0x2f9fbe);
+            if (mat.clearcoat == null || mat.clearcoat < 0.55) mat.clearcoat = 0.62;
+            mat.clearcoatRoughness = 0.1;
+            if (mat.envMapIntensity != null) mat.envMapIntensity = 0.48;
+            if (!mat.emissive) mat.emissive = new THREE.Color(0x000000);
+            else mat.emissive.setHex(0x000000);
+            mat.emissiveIntensity = 0;
+            o.renderOrder = 2;
+          } else {
+            mat.opacity = 0.06;
+            mat.roughness = Math.min(mat.roughness == null ? 0.18 : mat.roughness, 0.22);
+            if (mat.clearcoat != null) mat.clearcoat = 0.08;
+            if (mat.emissive) mat.emissive.setHex(0x000000);
+            mat.emissiveIntensity = 0;
+            o.renderOrder = 1;
+          }
+          mat.needsUpdate = true;
+          return;
+        }
         if (mat.transmission > 0 || outer[name] != null || innerGlass[name] != null) {
           mat.transmission = 0;
           mat.thickness = 0;
