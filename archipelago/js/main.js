@@ -622,6 +622,11 @@ window.THREE = THREE;
       yaw = toStation;
       frameHominidPhone(stop);
     }
+    // Earth exhibits are globes and compact dioramas. On a portrait phone,
+    // look straight at the station so each model stays centered.
+    if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Earth") {
+      yaw = toStation;
+    }
     // Modern exhibits are wide landmarks. On a portrait phone, look straight
     // at the station so the model stays centered instead of sliding to the edge.
     if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Modern") {

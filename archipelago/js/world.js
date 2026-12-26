@@ -1042,6 +1042,21 @@ let ArchipelagoWorld;
       "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 },
       "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0.2 },
     };
+    /* Earth station models, lazy-loaded with the same island loader as Life,
+       Hominid Era, and Early Civilizations. Each replaces its procedural
+       placeholder and stands on the station pedestal (marker-local y = 0.36). */
+    const EARTH_STATIONS = {
+      "Earth forms": { file: "earth_forms.glb", name: "earth-forms", targetSize: 2.85, rotationY: 0.2 },
+      "The Moon forms": { file: "moon_forms.glb", name: "moon-forms", targetSize: 3.05, rotationY: 0.35 },
+      "Oldest zircons": { file: "oldest_zircons.glb", name: "oldest-zircons", targetSize: 2.7, rotationY: 0.25 },
+      "First oceans": { file: "first_oceans.glb", name: "first-oceans", targetSize: 2.75, rotationY: 0.15 },
+      "Late Heavy Bombardment": { file: "late_heavy_bombardment.glb", name: "late-heavy-bombardment", targetSize: 3.05, rotationY: 0.2 },
+      "Great Oxygenation": { file: "great_oxygenation.glb", name: "great-oxygenation", targetSize: 2.85, rotationY: 0.3 },
+      Rodinia: { file: "rodinia.glb", name: "rodinia", targetSize: 2.65, rotationY: -1.65 },
+      "Snowball Earth": { file: "snowball_earth.glb", name: "snowball-earth", targetSize: 2.7, rotationY: -0.95 },
+      Pangaea: { file: "pangaea.glb", name: "pangaea", targetSize: 2.65, rotationY: 0.85 },
+      "Himalayas begin": { file: "himalayas_begin.glb", name: "himalayas-begin", targetSize: 3.05, rotationY: 0.2 },
+    };
     /* Modern station models, lazy-loaded with the same island loader as Life
        and Early Civilizations. Each replaces its procedural placeholder and
        rests on the ground. Modern markers have no flower-pot pedestal. */
@@ -1221,6 +1236,128 @@ let ArchipelagoWorld;
         },
       });
     }
+    function stabilizeEarthExhibit(fit) {
+      fit.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const mat of mats) {
+          if (mat.transmission) {
+            mat.transmission = 0;
+            mat.thickness = 0;
+          }
+          if (mat.transparent || (mat.opacity != null && mat.opacity < 0.999)) {
+            mat.transparent = true;
+            mat.depthWrite = false;
+            mat.polygonOffset = true;
+            mat.polygonOffsetFactor = 1;
+            mat.polygonOffsetUnits = 1;
+          }
+          mat.needsUpdate = true;
+        }
+      });
+      const name = fit.userData.creature;
+      if (name === "late-heavy-bombardment") liftBombardmentExhibit(fit);
+      if (name === "moon-forms") liftMoonExhibit(fit);
+      if (name === "himalayas-begin") {
+        fit.traverse((o) => {
+          if (o.isMesh && /snow/i.test(o.name)) o.scale.multiplyScalar(1.75);
+        });
+      }
+    }
+    function liftGlow(mat, intensity) {
+      if (!mat.emissive) mat.emissive = new THREE.Color(0xff8a22);
+      else mat.emissive.setRGB(1, 0.42, 0.06);
+      mat.emissiveIntensity = intensity;
+      if (mat.color) mat.color.setRGB(1, 0.48, 0.08);
+      mat.toneMapped = false;
+      mat.needsUpdate = true;
+    }
+    function liftRock(mat, gain, emissive) {
+      // dark_rock albedo stays near black under the phone key light. Lift the
+      // map itself so crater rims and basalt grain stay readable.
+      mat.color.setRGB(gain, gain * 0.94, gain * 0.86);
+      if (mat.map && !mat.emissiveMap) mat.emissiveMap = mat.map;
+      if (!mat.emissive) mat.emissive = new THREE.Color(emissive);
+      else mat.emissive.setHex(emissive);
+      mat.emissiveIntensity = 0.42;
+      mat.roughness = Math.min(mat.roughness == null ? 0.82 : mat.roughness, 0.86);
+      mat.toneMapped = false;
+      mat.needsUpdate = true;
+    }
+    function liftBombardmentExhibit(fit) {
+      const world = fit.getObjectByName("ancient-world");
+      if (!world) return;
+      fit.updateMatrixWorld(true);
+      const center = world.getWorldPosition(new THREE.Vector3());
+      fit.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const mat of mats) {
+          const n = mat.name || "";
+          if (n === "basalt" || n === "basalt2" || n === "crustdark" || n === "rock") {
+            liftRock(mat, 2.8, 0x6a584c);
+          }
+          if (n.startsWith("fire") || n.startsWith("streak")) liftGlow(mat, 2.8);
+        }
+        if (!/^(melt|crater|rim)/.test(o.name)) return;
+        const wp = o.getWorldPosition(new THREE.Vector3());
+        const dir = wp.clone().sub(center);
+        if (dir.lengthSq() < 1e-6) return;
+        dir.normalize();
+        // Keep molten floors inside the crater bowls so the rocky world still reads.
+        wp.addScaledVector(dir, o.name.startsWith("melt") ? 0.14 : 0.08);
+        o.parent.worldToLocal(wp);
+        o.position.copy(wp);
+        if (o.name.startsWith("melt")) o.scale.multiplyScalar(1.7);
+      });
+      // Incoming streaks were long enough to cross onto First oceans and Earth forms.
+      fit.traverse((o) => {
+        if (!o.isMesh || !/^(streak|fireball|asteroid)/.test(o.name)) return;
+        o.scale.multiplyScalar(0.38);
+        const wp = o.getWorldPosition(new THREE.Vector3());
+        wp.lerp(center, 0.28);
+        o.parent.worldToLocal(wp);
+        o.position.copy(wp);
+      });
+    }
+    function liftMoonExhibit(fit) {
+      fit.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const mat of mats) {
+          const n = mat.name || "";
+          if (n.startsWith("lava_hot") || n.startsWith("fire")) liftGlow(mat, 2.4);
+          if (n === "moon") {
+            mat.color.setRGB(2.6, 2.6, 2.7);
+            if (mat.map && !mat.emissiveMap) mat.emissiveMap = mat.map;
+            if (!mat.emissive) mat.emissive = new THREE.Color(0x9aa3b0);
+            else mat.emissive.setHex(0x9aa3b0);
+            mat.emissiveIntensity = 0.55;
+            mat.toneMapped = false;
+            mat.needsUpdate = true;
+          }
+        }
+        if (/^arc/.test(o.name)) o.scale.multiplyScalar(1.28);
+      });
+    }
+    function registerEarthStation(event, marker) {
+      const spec = EARTH_STATIONS[event.n];
+      if (!spec) return;
+      IslandModels.registerIslandModel("Earth", {
+        url: new URL(spec.file, MODEL_DIR).href,
+        name: spec.name,
+        marker,
+        targetSize: spec.targetSize,
+        rotationY: spec.rotationY,
+        tiltX: 0,
+        baseY: 0.36,
+        mount: (gltf, marker, mountSpec) => {
+          IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+          const fit = marker.getObjectByName("creature-model:" + mountSpec.name);
+          if (fit) stabilizeEarthExhibit(fit);
+        },
+      });
+    }
     function registerModernStation(event, marker) {
       const spec = MODERN_STATIONS[event.n];
       if (!spec) return;
@@ -1318,6 +1455,7 @@ let ArchipelagoWorld;
         if (isl.name === "Cosmos") CosmosStations.register(event, marker);
         if (isl.name === "Early Civilizations") registerEarlyCivStation(event, marker);
         if (isl.name === "Hominid Era") registerHominidStation(event, marker);
+        if (isl.name === "Earth") registerEarthStation(event, marker);
         if (isl.name === "Modern") registerModernStation(event, marker);
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
