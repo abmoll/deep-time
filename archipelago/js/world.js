@@ -879,6 +879,15 @@ let ArchipelagoWorld;
     const islands = DT.eras.map((era, index) => {
       const events = DT.ev.filter((e) => e.era === era[0]);
       const local = layoutPoints(events.length);
+      // Australopithecus sits almost on the Life gateway. Nudge it inland so the
+      // wooden post clears the bust in the default phone walk view.
+      if (era[0] === "Hominid Era") {
+        const afarensis = events.findIndex((e) => e.n === "Australopithecus afarensis");
+        if (afarensis >= 0) {
+          local[afarensis].x -= 0.2;
+          local[afarensis].z += 1.18;
+        }
+      }
       let maxR = 8;
       for (const p of local) maxR = Math.max(maxR, Math.hypot(p.x, p.z));
       const walk = maxR + 5.5;
@@ -1020,7 +1029,7 @@ let ArchipelagoWorld;
        Life and Early Civilizations. Each replaces its procedural placeholder
        and stands on the station pedestal (marker-local y = 0.36). */
     const HOMINID_STATIONS = {
-      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.55, rotationY: 0.15 },
+      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.1, rotationY: 0.15 },
       "Laetoli footprints": { file: "laetoli.glb", name: "laetoli", targetSize: 2.85, rotationY: 0.2, tiltX: -0.95 },
       "First stone tools": { file: "stone_tools.glb", name: "stone-tools", targetSize: 2.7, rotationY: 0.2 },
       Lucy: { file: "lucy.glb", name: "lucy", targetSize: 2.7, rotationY: 0.15, tiltX: -0.55 },
