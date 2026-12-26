@@ -1044,7 +1044,7 @@ let ArchipelagoWorld;
     };
     /* Modern station models, lazy-loaded with the same island loader as Life
        and Early Civilizations. Each replaces its procedural placeholder and
-       stands on the station pedestal (marker-local y = 0.36). */
+       rests on the ground. Modern markers have no flower-pot pedestal. */
     const MODERN_STATIONS = {
       "Protestant Reformation": { file: "protestant_reformation.glb", name: "protestant-reformation", targetSize: 2.55, rotationY: 4.8 },
       "First circumnavigation": { file: "first_circumnavigation.glb", name: "first-circumnavigation", targetSize: 2.95, rotationY: 3.0 },
@@ -1231,7 +1231,7 @@ let ArchipelagoWorld;
         targetSize: spec.targetSize,
         rotationY: spec.rotationY,
         tiltX: 0,
-        baseY: 0.36,
+        baseY: 0,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
         },
@@ -1302,7 +1302,11 @@ let ArchipelagoWorld;
         const local = isl.local[i];
         const marker = ArchipelagoMarkers.buildMarker(event, isl.color, DT.INV.has(event.n), !!DT.VIDEOS[event.n]);
         marker.position.copy(local);
-        marker.position.y = SURFACE + 0.22;
+        // Modern exhibits sit on the terrain. Other islands keep the marker
+        // raised so the flower-pot pedestal meets the ground.
+        marker.position.y = isl.name === "Modern"
+          ? terrainY(isl, isl.cx + local.x, isl.cz + local.z)
+          : SURFACE + 0.22;
         const ang = Math.atan2(local.x, local.z);
         marker.rotation.y = ang;
         group.add(marker);
