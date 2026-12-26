@@ -622,6 +622,11 @@ window.THREE = THREE;
       yaw = toStation;
       frameHominidPhone(stop);
     }
+    // Modern exhibits are wide landmarks. On a portrait phone, look straight
+    // at the station so the model stays centered instead of sliding to the edge.
+    if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Modern") {
+      yaw = toStation;
+    }
   }
   function frameHominidPhone(stop, face) {
     if (!(tier === "phone" && (canvas.clientHeight || innerHeight) > (canvas.clientWidth || innerWidth))) return;

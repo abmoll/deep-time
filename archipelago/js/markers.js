@@ -942,7 +942,7 @@ let ArchipelagoMarkers;
     else for (const p of parts) addPart(visual, p);
     visual.scale.setScalar(MONUMENT[event.n] || 1.65);
     if (event.n === "First tetrapods") group.add(makePotPedestal());
-    else addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
+    else if (event.era !== "Modern") addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
     group.add(visual);
 
     if (invention) {
