@@ -36,7 +36,6 @@
   const playerClose = document.getElementById("player-close");
   const playerBackdrop = document.getElementById("player-backdrop");
   const video = document.getElementById("player-video");
-  const soundBtn = document.getElementById("sound-btn");
   const creditsBtn = document.getElementById("credits-btn");
   const credits = document.getElementById("credits");
   const creditsClose = document.getElementById("credits-close");
@@ -1454,11 +1453,6 @@
     creditsClose.addEventListener("click", () => {
       credits.hidden = true;
       if (creditsBtn) creditsBtn.setAttribute("aria-expanded", "false");
-    });
-  }
-  if (soundBtn) {
-    soundBtn.addEventListener("click", () => {
-      if (window.ARCH && window.ARCH.toggleSound) window.ARCH.toggleSound();
     });
   }
   function leaveDetail() {
