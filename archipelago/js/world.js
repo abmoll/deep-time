@@ -1020,12 +1020,12 @@ let ArchipelagoWorld;
        Life and Early Civilizations. Each replaces its procedural placeholder
        and stands on the station pedestal (marker-local y = 0.36). */
     const HOMINID_STATIONS = {
-      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.55, rotationY: Math.PI + 0.15 },
+      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.55, rotationY: 0.15 },
       "Laetoli footprints": { file: "laetoli.glb", name: "laetoli", targetSize: 2.85, rotationY: 0.2, tiltX: -0.95 },
       "First stone tools": { file: "stone_tools.glb", name: "stone-tools", targetSize: 2.7, rotationY: 0.2 },
       Lucy: { file: "lucy.glb", name: "lucy", targetSize: 2.7, rotationY: 0.15, tiltX: -0.55 },
-      "Homo habilis": { file: "habilis.glb", name: "habilis", targetSize: 2.55, rotationY: Math.PI + 0.15 },
-      "Homo erectus": { file: "erectus.glb", name: "erectus", targetSize: 2.75, rotationY: 0.2 },
+      "Homo habilis": { file: "habilis.glb", name: "habilis", targetSize: 2.55, rotationY: 0.15 },
+      "Homo erectus": { file: "erectus.glb", name: "erectus", targetSize: 2.9, rotationY: 0.2 - Math.PI / 2 + Math.PI / 4 },
       "First out of Africa": { file: "dmanisi.glb", name: "dmanisi", targetSize: 2.45, rotationY: 0.1 },
       "Acheulean hand axes": { file: "acheulean.glb", name: "acheulean", targetSize: 2.55, rotationY: 0.15 },
       "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0.15 },
@@ -1039,7 +1039,7 @@ let ArchipelagoWorld;
       "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: Math.PI + 0.15 },
       "Shell beads": { file: "beads.glb", name: "beads", targetSize: 2.55, rotationY: 0.15, tiltX: -0.85 },
       "Toba eruption": { file: "toba.glb", name: "toba", targetSize: 3.1, rotationY: 0.15 },
-      "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 },
+      "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 + Math.PI + 0.85 },
       "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0.2 },
     };
     /* Earth station models, lazy-loaded with the same island loader as Life,
