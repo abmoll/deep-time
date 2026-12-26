@@ -19,6 +19,8 @@
   const eraTitle = document.getElementById("era-title");
   const prevBtn = document.getElementById("prev");
   const nextBtn = document.getElementById("next");
+  const timePrev = document.getElementById("time-prev");
+  const timeNext = document.getElementById("time-next");
   const bar = document.getElementById("bar");
   const hint = document.getElementById("hint");
   const card = document.getElementById("card");
@@ -638,6 +640,7 @@
     }
     document.getElementById("teaser-enter").textContent = "Enter era →";
     document.getElementById("teaser-enter").onclick = () => enterEra(name);
+    updateEraArrows();
   }
   function hideTeaser() {
     teaser.hidden = true;
@@ -647,6 +650,7 @@
     hotName = null;
     hideTeaser();
     applyHotVisual();
+    updateEraArrows();
   }
 
   function showCard(event) {
@@ -729,6 +733,33 @@
       bar.appendChild(btn);
     });
   }
+  function selectedEraName() {
+    return lockedEra || hotName || hereEra || ERAS[0];
+  }
+  function updateEraArrows() {
+    if (!timePrev || !timeNext) return;
+    const overview = view === "overview" && document.body.classList.contains("plate-mode");
+    timePrev.hidden = !overview;
+    timeNext.hidden = !overview;
+    if (!overview) return;
+    const browsing = !!(lockedEra || (hotName && ERAS.includes(hotName)));
+    const i = eraIndex(selectedEraName());
+    timePrev.disabled = browsing && i <= 0;
+    timeNext.disabled = browsing && i >= ERAS.length - 1;
+    timePrev.setAttribute("aria-label", "Back in time");
+    timeNext.setAttribute("aria-label", "Forward in time");
+  }
+  function stepEra(dir) {
+    if (view !== "overview" || busy) return;
+    if (!player.hidden || !videosPanel.hidden) return;
+    let i = eraIndex(selectedEraName());
+    if (!(lockedEra || (hotName && ERAS.includes(hotName)))) i = dir > 0 ? -1 : ERAS.length;
+    const next = i + dir;
+    if (next < 0 || next >= ERAS.length) return;
+    lockedEra = ERAS[next];
+    focusIsland(ERAS[next], false);
+    updateEraArrows();
+  }
   function chromeOverview() {
     document.body.classList.add("plate-mode");
     document.body.classList.remove("view-3d");
@@ -741,7 +772,8 @@
     labelLayer.hidden = false;
     bar.hidden = true;
     bar.replaceChildren();
-    hint.textContent = phone ? "Tap an island to preview it." : "Hover an island. Drag to look across the painting. Scroll to zoom.";
+    hint.textContent = phone ? "Tap an island, or use ‹ › to browse eras." : "Hover an island, or use ‹ › to browse eras. Drag to look across the painting. Scroll to zoom.";
+    updateEraArrows();
   }
   function chromeDetail() {
     document.body.classList.add("plate-mode");
@@ -751,6 +783,8 @@
     eraTitle.style.color = eraColor(DETAIL_ERA);
     prevBtn.hidden = false;
     nextBtn.hidden = false;
+    if (timePrev) timePrev.hidden = true;
+    if (timeNext) timeNext.hidden = true;
     hideTeaser();
     herePin.hidden = true;
     bar.hidden = false;
@@ -858,6 +892,8 @@
       if (window.ARCH.wake) window.ARCH.wake();
       window.ARCH.enterEra(name);
       plate.hidden = true;
+      if (timePrev) timePrev.hidden = false;
+      if (timeNext) timeNext.hidden = false;
       running = false;
       cancelAnimationFrame(raf);
     } finally {
@@ -881,6 +917,8 @@
     } else if (window.ARCH.wake) window.ARCH.wake();
     window.ARCH.enterEra(name);
     plate.hidden = true;
+    if (timePrev) timePrev.hidden = false;
+    if (timeNext) timeNext.hidden = false;
     running = false;
     cancelAnimationFrame(raf);
   }
@@ -1490,6 +1528,16 @@
   nextBtn.addEventListener("click", () => {
     if (document.body.classList.contains("plate-mode")) step(1);
   });
+  if (timePrev) {
+    timePrev.addEventListener("click", () => {
+      if (document.body.classList.contains("plate-mode")) stepEra(-1);
+    });
+  }
+  if (timeNext) {
+    timeNext.addEventListener("click", () => {
+      if (document.body.classList.contains("plate-mode")) stepEra(1);
+    });
+  }
   addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("plate-mode")) return;
     if (event.key === "Escape") {
@@ -1508,9 +1556,20 @@
       }
       return;
     }
-    if (view === "overview" && lockedEra && player.hidden && videosPanel.hidden) {
-      if (event.key === "Enter" || event.key === " " || event.key === "ArrowRight") {
-        if (event.target && event.target.closest && event.target.closest("button, a, input, textarea")) return;
+    if (view === "overview" && player.hidden && videosPanel.hidden) {
+      const typing = event.target && event.target.closest && event.target.closest("input, textarea");
+      if (!typing && event.key === "ArrowRight") {
+        event.preventDefault();
+        stepEra(1);
+        return;
+      }
+      if (!typing && event.key === "ArrowLeft") {
+        event.preventDefault();
+        stepEra(-1);
+        return;
+      }
+      if (event.target && event.target.closest && event.target.closest("button, a, input, textarea")) return;
+      if (lockedEra && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
         enterEra(lockedEra);
         return;

@@ -20,6 +20,8 @@ window.THREE = THREE;
   const backBtn = document.getElementById("back");
   const prevBtn = document.getElementById("prev");
   const nextBtn = document.getElementById("next");
+  const timePrev = document.getElementById("time-prev");
+  const timeNext = document.getElementById("time-next");
   const bar = document.getElementById("bar");
   const hint = document.getElementById("hint");
   const indyBtn = document.getElementById("indy-btn");
@@ -361,6 +363,8 @@ window.THREE = THREE;
     eraTitle.hidden = onMap;
     prevBtn.hidden = onMap;
     nextBtn.hidden = onMap;
+    if (timePrev) timePrev.hidden = onMap;
+    if (timeNext) timeNext.hidden = onMap;
     hint.textContent = hintText();
     if (!onMap && currentEra) {
       eraTitle.textContent = eraLabel(currentEra.name).toUpperCase();
@@ -373,9 +377,13 @@ window.THREE = THREE;
     updateEnds();
   }
   function updateEnds() {
-    if (!selected) return;
-    prevBtn.disabled = selected.index <= 0;
-    nextBtn.disabled = selected.index >= world.stops.length - 1;
+    const index = selected ? selected.index : here ? here.index : 0;
+    const atStart = index <= 0;
+    const atEnd = index >= world.stops.length - 1;
+    prevBtn.disabled = atStart;
+    nextBtn.disabled = atEnd;
+    if (timePrev) timePrev.disabled = atStart;
+    if (timeNext) timeNext.disabled = atEnd;
   }
   function renderEraBar() {
     bar.className = "bar eras";
@@ -723,8 +731,8 @@ window.THREE = THREE;
   }
   function railReadInput() {
     let d = 0;
-    if (keys.has("KeyW") || keys.has("ArrowUp") || keys.has("KeyD") || keys.has("ArrowRight")) d += 1;
-    if (keys.has("KeyS") || keys.has("ArrowDown") || keys.has("KeyA") || keys.has("ArrowLeft")) d -= 1;
+    if (keys.has("KeyW") || keys.has("ArrowUp") || keys.has("KeyD")) d += 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown") || keys.has("KeyA")) d -= 1;
     d += holdDir;
     d += -stickVec.y; // joystick up = forward in time, down = back in time
     return Math.max(-1, Math.min(1, d));
@@ -1447,6 +1455,7 @@ window.THREE = THREE;
   }, { passive: false });
 
   addEventListener("keydown", (event) => {
+    if (document.body.classList.contains("plate-mode")) return;
     if (event.key === "Escape") {
       if (playerOpen()) closeVideo();
       else if (!videosPanel.hidden) setVideos(false);
@@ -1455,15 +1464,17 @@ window.THREE = THREE;
       return;
     }
     if (playerOpen() || !videosPanel.hidden) return;
-    if (event.key === "PageDown" || event.key === "]" || event.key === ".") {
+    if (event.key === "PageDown" || event.key === "]" || event.key === "." || event.key === "ArrowRight") {
       stepGuided(1);
       event.preventDefault();
-    } else if (event.key === "PageUp" || event.key === "[" || event.key === ",") {
+      return;
+    } else if (event.key === "PageUp" || event.key === "[" || event.key === "," || event.key === "ArrowLeft") {
       stepGuided(-1);
       event.preventDefault();
+      return;
     }
     if (event.key === " " && event.target.closest("button, a")) return;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+    if (["ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
     keys.add(event.code || event.key);
   });
   addEventListener("keyup", (event) => keys.delete(event.code || event.key));
@@ -1551,8 +1562,12 @@ window.THREE = THREE;
   }
   bindStepButton(prevBtn, -1);
   bindStepButton(nextBtn, 1);
+  if (timePrev) bindStepButton(timePrev, -1);
+  if (timeNext) bindStepButton(timeNext, 1);
   prevBtn.setAttribute("aria-label", "Back in time: tap for previous event, hold to walk back");
   nextBtn.setAttribute("aria-label", "Forward in time: tap for next event, hold to walk forward");
+  if (timePrev) timePrev.setAttribute("aria-label", "Back in time: tap for previous station, hold to walk back");
+  if (timeNext) timeNext.setAttribute("aria-label", "Forward in time: tap for next station, hold to walk forward");
   cardClose.addEventListener("click", (event) => {
     event.stopPropagation();
     if (document.body.classList.contains("plate-mode")) return;
