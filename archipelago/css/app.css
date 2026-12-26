@@ -48,7 +48,7 @@ button:focus-visible, a:focus-visible {
   pointer-events: none;
 }
 .top button, .top a { pointer-events: auto; }
-.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; flex: none; }
 .wordmark {
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 400;
@@ -76,11 +76,12 @@ button:focus-visible, a:focus-visible {
   font: 600 12px/1 system-ui;
   letter-spacing: 0.14em;
   cursor: pointer;
+  white-space: nowrap;
 }
 #videos-btn, #prev, #next, .dot, .era-btn, .v-item, #card-play, #player-close, #videos-close {
   cursor: pointer;
 }
-#videos-btn, #credits-btn, #indy-btn {
+#videos-btn, #credits-btn, #indy-btn, #refresh-btn {
   border: 1px solid var(--line);
   background: var(--panel);
   color: #fff;
@@ -88,6 +89,15 @@ button:focus-visible, a:focus-visible {
   padding: 8px 14px;
   font: 600 13px system-ui;
   letter-spacing: 0.04em;
+}
+#refresh-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font: 600 20px/1 system-ui;
+  letter-spacing: 0;
+  cursor: pointer;
+  flex: none;
 }
 .top { gap: 8px; }
 #credits {
@@ -440,8 +450,10 @@ button:focus-visible, a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
   gap: 6px;
   margin-left: auto;
+  max-width: min(100%, calc(100vw - 132px));
 }
 body.plate-mode #view,
 body.plate-mode #veil,
@@ -691,6 +703,9 @@ body.plate-mode .brand {
   #teaser { left: 12px; right: 12px; width: auto; }
   #teaser h2 { font-size: 22px; }
   #videos-btn, #credits-btn, #indy-btn { padding: 7px 10px; font-size: 12px; }
+  #refresh-btn { width: 40px; height: 40px; font-size: 18px; }
+  .hud-tools { max-width: min(100%, calc(100vw - 128px)); gap: 4px; }
+  #back { letter-spacing: 0.08em; font-size: 11px; }
 }
 
 /* 3D walk: nearby stop name tags and bridge gateway signs */
@@ -776,3 +791,30 @@ body.plate-mode .brand {
 
 #indy-btn[hidden] { display: none; }
 #indy-btn[aria-pressed="false"] { opacity: 0.72; }
+
+/* Side time arrows: browse eras on the map, step stations on the 3D walk. */
+.time-arrow {
+  position: fixed;
+  z-index: 5;
+  top: 46%;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: #fff;
+  font: 28px/1 system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+#time-prev { left: calc(10px + env(safe-area-inset-left)); }
+#time-next { right: calc(10px + env(safe-area-inset-right)); }
+.time-arrow[hidden] { display: none; }
+.time-arrow:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+@media (max-width: 700px) {
+  .time-arrow { width: 44px; height: 44px; font-size: 26px; }
+}
