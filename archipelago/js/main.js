@@ -1519,10 +1519,18 @@ window.THREE = THREE;
   bindStepButton(nextBtn, 1);
   if (timePrev) bindStepButton(timePrev, -1);
   if (timeNext) bindStepButton(timeNext, 1);
-  prevBtn.setAttribute("aria-label", "Back in time: tap for previous event, hold to walk back");
-  nextBtn.setAttribute("aria-label", "Forward in time: tap for next event, hold to walk forward");
-  if (timePrev) timePrev.setAttribute("aria-label", "Back in time: tap for previous station, hold to walk back");
-  if (timeNext) timeNext.setAttribute("aria-label", "Forward in time: tap for next station, hold to walk forward");
+  prevBtn.setAttribute("aria-label", "Back in time");
+  prevBtn.setAttribute("title", "Back in time");
+  nextBtn.setAttribute("aria-label", "Fwd in time");
+  nextBtn.setAttribute("title", "Fwd in time");
+  if (timePrev) {
+    timePrev.setAttribute("aria-label", "Back in time");
+    timePrev.setAttribute("title", "Back in time");
+  }
+  if (timeNext) {
+    timeNext.setAttribute("aria-label", "Fwd in time");
+    timeNext.setAttribute("title", "Fwd in time");
+  }
   cardClose.addEventListener("click", (event) => {
     event.stopPropagation();
     if (document.body.classList.contains("plate-mode")) return;
