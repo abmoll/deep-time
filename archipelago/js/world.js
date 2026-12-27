@@ -1448,6 +1448,17 @@ let ArchipelagoWorld;
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+          if (mountSpec.name === "sapiens") {
+            const fit = marker.getObjectByName("creature-model:sapiens");
+            if (fit) {
+              const eventData = marker.userData.event;
+              fit.userData.inspectExhibit = "sapiens";
+              fit.traverse((o) => {
+                o.userData.event = eventData;
+                o.userData.inspectExhibit = "sapiens";
+              });
+            }
+          }
           if (mountSpec.name === "lucy" && marker.userData.stop) refreshStationKeep(marker.userData.stop);
           if (mountSpec.name === "heidelbergensis") {
             const fit = marker.getObjectByName("creature-model:heidelbergensis");

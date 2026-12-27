@@ -458,7 +458,11 @@ window.THREE = THREE;
       delete cardPlay.dataset.src;
       delete cardPlay.dataset.vtt;
     }
-    if (cardInspect) cardInspect.hidden = event.n !== "Lucy";
+    if (cardInspect) {
+      const inspectable = LucyViewer.canInspect(event.n);
+      cardInspect.hidden = !inspectable;
+      if (inspectable) cardInspect.textContent = LucyViewer.inspectLabel(event.n);
+    }
   }
   function selectStop(stop, opts) {
     opts = opts || {};
@@ -1033,6 +1037,17 @@ window.THREE = THREE;
     }
     return null;
   }
+  function inspectExhibitOf(object) {
+    let node = object;
+    while (node) {
+      if (node.userData) {
+        if (node.userData.lucyArticulated) return "lucy";
+        if (node.userData.inspectExhibit) return node.userData.inspectExhibit;
+      }
+      node = node.parent;
+    }
+    return null;
+  }
   function pick(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
@@ -1042,6 +1057,7 @@ window.THREE = THREE;
     if (mode === "island" || mode === "fly") raycaster.layers.enable(2);
     const markerHits = raycaster.intersectObjects(world.stops.map((stop) => stop.marker), true);
     let eventHit = null;
+    let sawSolid = false;
     for (const hit of markerHits) {
       const event = eventOf(hit.object);
       if (!event) continue;
@@ -1049,6 +1065,12 @@ window.THREE = THREE;
       if (!stop) continue;
       if (hit.object.userData && hit.object.userData.lucyArticulated) {
         return { type: "lucy-skeleton", stop };
+      }
+      const isPick = !!(hit.object.userData && hit.object.userData.pick);
+      if (!isPick && !sawSolid) {
+        sawSolid = true;
+        const exhibit = inspectExhibitOf(hit.object);
+        if (exhibit) return { type: "event", stop, exhibit };
       }
       if (!eventHit) eventHit = { type: "event", stop };
     }
@@ -1074,11 +1096,16 @@ window.THREE = THREE;
     if (hit.type === "lucy-skeleton") {
       if (mode === "island") {
         selectStop(hit.stop);
-        LucyViewer.open();
+        LucyViewer.open("lucy");
       } else flyTo(hit.stop);
       return;
     }
     if (hit.type === "event") {
+      if (mode === "island" && hit.exhibit) {
+        selectStop(hit.stop);
+        LucyViewer.open(hit.exhibit);
+        return;
+      }
       if (mode === "island") goToStation(hit.stop);
       else flyTo(hit.stop);
       return;
@@ -1553,9 +1580,9 @@ window.THREE = THREE;
   if (cardInspect) {
     cardInspect.addEventListener("click", (event) => {
       event.stopPropagation();
-      if (!selected || selected.event.n !== "Lucy") return;
+      if (!selected || !LucyViewer.canInspect(selected.event.n)) return;
       if (document.body.classList.contains("plate-mode")) return;
-      LucyViewer.open();
+      LucyViewer.open(selected.event.n);
     });
   }
   if (!window.__PLATE_UI__) {
