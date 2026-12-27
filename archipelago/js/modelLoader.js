@@ -113,6 +113,7 @@ function status() {
 const IslandModels = {
   registerIslandModel,
   loadIslandModels,
+  loadGltf,
   mountCreatureOnPedestal,
   fitModel,
   status,

@@ -32,8 +32,8 @@ html, body {
 button, a,
 .era-label, .era-pin, .era-btn, .dot, .gate-tag, .v-item,
 .hud-tools button, #earth-layout button,
-#prev, #next, #back, #card-close, #card-play,
-#videos-close, #player-close, #credits-close, #teaser-enter {
+#prev, #next, #back, #card-close, #card-play, #card-inspect,
+#videos-close, #player-close, #credits-close, #teaser-enter, #lucy-viewer-close {
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -260,7 +260,7 @@ button:focus-visible, a:focus-visible {
   font: 15px/1.45 Georgia, serif;
   touch-action: pan-y;
 }
-#card-play {
+#card-play, #card-inspect {
   margin-top: 10px;
   border: 0;
   border-radius: 999px;
@@ -269,6 +269,7 @@ button:focus-visible, a:focus-visible {
   color: #14141c;
   font: 700 14px system-ui;
 }
+#card-inspect[hidden] { display: none; }
 .bottom {
   position: fixed;
   z-index: 4;
@@ -823,6 +824,50 @@ body.plate-mode .brand {
 
 #indy-btn[hidden] { display: none; }
 #indy-btn[aria-pressed="false"] { opacity: 0.72; }
+
+#lucy-viewer[hidden] { display: none; }
+#lucy-viewer { position: fixed; inset: 0; z-index: 8; }
+.lucy-viewer-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.62); }
+.lucy-viewer-frame {
+  position: relative;
+  z-index: 1;
+  width: min(720px, calc(100% - 20px));
+  height: min(86vh, 760px);
+  margin: 4vh auto 0;
+  display: flex;
+  flex-direction: column;
+  background: #0c0e18;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 8px 12px 12px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+.lucy-viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#lucy-viewer-title { margin: 0; font: 400 20px/1.2 Georgia, serif; }
+#lucy-viewer-close {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  width: 44px;
+  height: 44px;
+}
+#lucy-viewer-canvas {
+  display: block;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background: #070b16;
+  border-radius: 10px;
+  touch-action: none;
+}
+.lucy-viewer-note {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font: 13px/1.4 system-ui;
+}
+body.lucy-viewer-open { overflow: hidden; }
 
 #prev:disabled,
 #next:disabled {

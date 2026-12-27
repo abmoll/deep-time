@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { ArchipelagoWorld } from "./world.js";
 import { ArchipelagoMarkers } from "./markers.js";
+import { LucyViewer } from "./lucyViewer.js";
 window.THREE = THREE;
 (function () {
   const DT = window.DeepTime;
@@ -14,6 +15,7 @@ window.THREE = THREE;
   const cardDate = document.getElementById("card-date");
   const cardText = document.getElementById("card-text");
   const cardPlay = document.getElementById("card-play");
+  const cardInspect = document.getElementById("card-inspect");
   const cardEpisode = document.getElementById("card-episode");
   const cardMark = document.getElementById("card-mark");
   const eraTitle = document.getElementById("era-title");
@@ -456,6 +458,7 @@ window.THREE = THREE;
       delete cardPlay.dataset.src;
       delete cardPlay.dataset.vtt;
     }
+    if (cardInspect) cardInspect.hidden = event.n !== "Lucy";
   }
   function selectStop(stop, opts) {
     opts = opts || {};
@@ -985,7 +988,7 @@ window.THREE = THREE;
   }
 
   function playerOpen() {
-    return !player.hidden;
+    return !player.hidden || LucyViewer.isOpen();
   }
   function nearestStop(x, z, radius) {
     let best = null;
@@ -1038,12 +1041,18 @@ window.THREE = THREE;
     raycaster.layers.set(0);
     if (mode === "island" || mode === "fly") raycaster.layers.enable(2);
     const markerHits = raycaster.intersectObjects(world.stops.map((stop) => stop.marker), true);
+    let eventHit = null;
     for (const hit of markerHits) {
       const event = eventOf(hit.object);
       if (!event) continue;
       const stop = world.stops.find((item) => item.event === event);
-      if (stop) return { type: "event", stop };
+      if (!stop) continue;
+      if (hit.object.userData && hit.object.userData.lucyArticulated) {
+        return { type: "lucy-skeleton", stop };
+      }
+      if (!eventHit) eventHit = { type: "event", stop };
     }
+    if (eventHit) return eventHit;
     if (mode === "island") {
       const gateHits = raycaster.intersectObjects(world.gateways.map((g) => g.hit), false);
       for (const hit of gateHits) {
@@ -1062,6 +1071,13 @@ window.THREE = THREE;
   }
   function activate(hit) {
     if (!hit || playerOpen()) return;
+    if (hit.type === "lucy-skeleton") {
+      if (mode === "island") {
+        selectStop(hit.stop);
+        LucyViewer.open();
+      } else flyTo(hit.stop);
+      return;
+    }
     if (hit.type === "event") {
       if (mode === "island") goToStation(hit.stop);
       else flyTo(hit.stop);
@@ -1158,6 +1174,7 @@ window.THREE = THREE;
     eraLabels.forEach((lab) => { lab._bw = 0; lab._bh = 0; });
   }
 
+  LucyViewer.setHooks({ onOpen: pauseRender, onClose: resumeRender });
   function pauseRender() {
     pauses++;
     running = false;
@@ -1440,7 +1457,8 @@ window.THREE = THREE;
   addEventListener("keydown", (event) => {
     if (document.body.classList.contains("plate-mode")) return;
     if (event.key === "Escape") {
-      if (playerOpen()) closeVideo();
+      if (LucyViewer.isOpen()) LucyViewer.close();
+      else if (playerOpen()) closeVideo();
       else if (!videosPanel.hidden) setVideos(false);
       else if (!card.hidden && mode !== "overview" && !document.body.classList.contains("plate-mode")) dismissCard();
       else if (mode !== "overview") enterOverview();
@@ -1532,6 +1550,14 @@ window.THREE = THREE;
     if (window.PlateVideo) window.PlateVideo.open(selected.event);
     else openVideo(selected.event);
   });
+  if (cardInspect) {
+    cardInspect.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!selected || selected.event.n !== "Lucy") return;
+      if (document.body.classList.contains("plate-mode")) return;
+      LucyViewer.open();
+    });
+  }
   if (!window.__PLATE_UI__) {
     videosBtn.addEventListener("click", () => setVideos(videosPanel.hidden));
     videosClose.addEventListener("click", () => setVideos(false));
