@@ -1279,7 +1279,7 @@ let ArchipelagoWorld;
       "First out of Africa": { file: "dmanisi.glb", name: "dmanisi", targetSize: 2.45, rotationY: 0 },
       "Acheulean hand axes": { file: "acheulean.glb", name: "acheulean", targetSize: 2.55, rotationY: 0 },
       "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0 },
-      "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.55, rotationY: 0 },
+      "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.9, rotationY: 0 },
       "Homo sapiens": { file: "sapiens.glb", name: "sapiens", targetSize: 2.75, rotationY: 0 },
       "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.85, rotationY: 0 },
       "Cave art": { file: "cave_art.glb", name: "cave-art", targetSize: 2.85, rotationY: 0 },
@@ -1448,6 +1448,22 @@ let ArchipelagoWorld;
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+          if (mountSpec.name === "heidelbergensis") {
+            const fit = marker.getObjectByName("creature-model:heidelbergensis");
+            if (fit) {
+              // The compressed GLB has no base color, so match the clay of the
+              // neighboring Jebel Irhoud and Sangiran reconstructions.
+              fit.traverse((o) => {
+                if (!o.isMesh || !o.material) return;
+                const mats = Array.isArray(o.material) ? o.material : [o.material];
+                mats.forEach((mat) => {
+                  if (mat.color) mat.color.setRGB(0.6583748172794485, 0.5457244613701866, 0.4072402119017367);
+                  if (mat.roughness != null) mat.roughness = 0.78;
+                  mat.needsUpdate = true;
+                });
+              });
+            }
+          }
           if (mountSpec.name === "burial") {
             const fit = marker.getObjectByName("creature-model:burial");
             if (!fit) return;
