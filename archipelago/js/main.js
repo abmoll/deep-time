@@ -620,13 +620,11 @@ window.THREE = THREE;
       // The arch sits slightly right of the walk stop on a portrait phone.
       if (n === "Birth of Jesus") yaw = toStation - 0.28;
     }
-    // Hominid Era exhibits sit beside the scenic trail. On a portrait phone,
-    // look at the station and ease a little toward the path ahead.
+    // Hominid Era exhibits face the trail stop. On a portrait phone, look
+    // straight at the station so the front of the bust stays centered.
     if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Hominid Era") {
       yaw = toStation;
-      const ahead = rail.tangent(railS);
-      yaw = toStation + wrapAngle(Math.atan2(ahead.x, ahead.z) - toStation) * 0.24;
-      if (riseLevel <= 0) followDist = 8.8;
+      if (riseLevel <= 0) followDist = 9.6;
       frameHominidPhone(stop);
     }
     // Earth exhibits are globes and compact dioramas. On a portrait phone,
@@ -645,11 +643,9 @@ window.THREE = THREE;
     if (!stop || !stop.era || stop.era.name !== "Hominid Era") return;
     if (face) {
       const w = world.traveler.position;
-      const toStation = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
-      const ahead = rail.tangent(railS);
-      yaw = toStation + wrapAngle(Math.atan2(ahead.x, ahead.z) - toStation) * 0.24;
+      yaw = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
     }
-    if (riseLevel <= 0) followDist = 8.8;
+    if (riseLevel <= 0) followDist = 9.6;
   }
   function nearestRailStop() {
     let best = 0;
