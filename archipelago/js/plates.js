@@ -760,7 +760,16 @@
     lockedEra = ERAS[next];
     focusIsland(ERAS[next], false);
   }
+  function eraWalkActive() {
+    return plate.hidden || document.body.classList.contains("view-3d");
+  }
+  function showEraDock() {
+    prevBtn.hidden = false;
+    nextBtn.hidden = false;
+    bar.hidden = false;
+  }
   function chromeOverview() {
+    if (eraWalkActive()) return;
     document.body.classList.add("plate-mode");
     document.body.classList.remove("view-3d");
     backBtn.hidden = true;
@@ -889,6 +898,7 @@
       if (window.ARCH.wake) window.ARCH.wake();
       window.ARCH.enterEra(name);
       plate.hidden = true;
+      showEraDock();
       running = false;
       cancelAnimationFrame(raf);
     } finally {
@@ -912,6 +922,7 @@
     } else if (window.ARCH.wake) window.ARCH.wake();
     window.ARCH.enterEra(name);
     plate.hidden = true;
+    showEraDock();
     running = false;
     cancelAnimationFrame(raf);
   }
@@ -928,6 +939,7 @@
     const next = plateForViewport();
     plateKey = next === TALL ? "tall" : "wide";
     useSpec(next, "overview").then(() => {
+      if (eraWalkActive()) return;
       chromeOverview();
       layoutScene();
       pose = "idle";

@@ -1523,7 +1523,7 @@ window.THREE = THREE;
   });
   addEventListener("pointerdown", (event) => {
     if (card.hidden || mode === "overview" || document.body.classList.contains("plate-mode")) return;
-    if (event.target.closest("#card")) return;
+    if (event.target.closest("#card, #bottom")) return;
     dismissCard();
   });
   cardPlay.addEventListener("click", () => {
