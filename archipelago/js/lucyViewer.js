@@ -198,6 +198,10 @@ async function open(id) {
   framedDistance = 0;
   framedRadius = 0;
   root.hidden = false;
+  if (canvas) {
+    canvas.style.display = "";
+    canvas.style.visibility = "";
+  }
   document.body.classList.add("lucy-viewer-open");
   if (!switching && onOpen) onOpen();
   applyChrome(spec);
@@ -226,9 +230,14 @@ function close() {
   if (!root || root.hidden) return;
   opened = false;
   root.hidden = true;
+  if (canvas) {
+    canvas.style.display = "none";
+    canvas.style.visibility = "hidden";
+  }
   document.body.classList.remove("lucy-viewer-open");
   cancelAnimationFrame(frame);
   if (onClose) onClose();
+  if (window.visualViewport) window.dispatchEvent(new Event("resize"));
 }
 
 function setHooks(hooks) {

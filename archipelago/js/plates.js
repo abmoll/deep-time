@@ -767,6 +767,8 @@
     prevBtn.hidden = false;
     nextBtn.hidden = false;
     bar.hidden = false;
+    prevBtn.style.display = "";
+    nextBtn.style.display = "";
   }
   function chromeOverview() {
     if (eraWalkActive()) return;

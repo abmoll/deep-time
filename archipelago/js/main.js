@@ -1201,7 +1201,18 @@ window.THREE = THREE;
     eraLabels.forEach((lab) => { lab._bw = 0; lab._bh = 0; });
   }
 
-  LucyViewer.setHooks({ onOpen: pauseRender, onClose: resumeRender });
+  LucyViewer.setHooks({
+    onOpen: pauseRender,
+    onClose: () => {
+      resumeRender();
+      if (mode !== "overview" && !document.body.classList.contains("plate-mode")) {
+        prevBtn.hidden = false;
+        nextBtn.hidden = false;
+        bar.hidden = false;
+        showChrome();
+      }
+    },
+  });
   function pauseRender() {
     pauses++;
     running = false;

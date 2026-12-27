@@ -19,6 +19,18 @@ if (refreshBtn) {
     if (event.pointerType === "touch" || event.pointerType === "pen") hardRefresh(event);
   });
 }
+function pinChromeToVisualViewport() {
+  const vv = window.visualViewport;
+  let gap = 0;
+  if (vv) gap = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  document.documentElement.style.setProperty("--vv-bottom", gap + "px");
+}
+pinChromeToVisualViewport();
+window.addEventListener("resize", pinChromeToVisualViewport);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", pinChromeToVisualViewport);
+  window.visualViewport.addEventListener("scroll", pinChromeToVisualViewport);
+}
 const q = new URLSearchParams(location.search);
 const assetQuery = q.get("_r") ? ("?_r=" + encodeURIComponent(q.get("_r"))) : "";
 if (q.has("audit") || q.get("view") === "3d") {
