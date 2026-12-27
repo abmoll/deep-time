@@ -35,7 +35,6 @@ const EXHIBITS = {
     inspectLabel: "Inspect head",
     targetSize: 2.2,
     rotationY: 0,
-    autoFrame: true,
   },
 };
 
@@ -59,6 +58,8 @@ const loadPromises = new Map();
 let resizeObs = null;
 let onOpen = null;
 let onClose = null;
+let framedDistance = 0;
+let framedRadius = 0;
 
 function exhibitFor(id) {
   if (!id) return EXHIBITS.lucy;
@@ -70,6 +71,15 @@ function isOpen() {
   return !!(root && !root.hidden);
 }
 
+function fitDistance(radius) {
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.2));
+  const fitFov = Math.min(vFov, hFov);
+  // Bounding sphere plus margin so ears, nose, neck, and the back of the head
+  // stay inside the view at every orbit angle, including a narrow phone canvas.
+  return (Math.max(radius, 0.2) * 1.22) / Math.sin(fitFov / 2);
+}
+
 function fitCamera() {
   if (!renderer || !camera || !canvas) return;
   const w = Math.max(1, canvas.clientWidth);
@@ -77,6 +87,17 @@ function fitCamera() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (!opened || !controls || !framedRadius) return;
+  const needed = fitDistance(framedRadius);
+  const offset = camera.position.clone().sub(controls.target);
+  const current = offset.length();
+  if (current > 0 && current < needed) {
+    offset.setLength(needed);
+    camera.position.copy(controls.target).add(offset);
+  }
+  controls.minDistance = Math.max(framedRadius * 0.32, needed * 0.28);
+  controls.maxDistance = Math.max(controls.maxDistance, needed * 2.8);
+  framedDistance = needed;
 }
 
 function tick() {
@@ -123,6 +144,8 @@ function clearShown() {
 }
 
 function frameLucy(spec) {
+  framedDistance = 0;
+  framedRadius = 0;
   camera.position.set(spec.camera.x, spec.camera.y, spec.camera.z);
   controls.target.set(spec.target.x, spec.target.y, spec.target.z);
   controls.minDistance = spec.minDistance;
@@ -132,14 +155,18 @@ function frameLucy(spec) {
 function frameAuto() {
   pivot.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(pivot);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  const span = Math.max(size.x, size.y, size.z, 0.4);
-  const dist = span * 1.85;
-  camera.position.set(center.x + span * 0.04, center.y + span * 0.06, center.z + dist);
-  controls.target.copy(center);
-  controls.minDistance = Math.max(0.6, dist * 0.42);
-  controls.maxDistance = dist * 2.6;
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const radius = Math.max(sphere.radius, 0.2);
+  const dist = fitDistance(radius);
+  camera.near = Math.max(0.01, dist / 80);
+  camera.far = Math.max(40, dist * 16);
+  camera.updateProjectionMatrix();
+  camera.position.set(sphere.center.x, sphere.center.y, sphere.center.z + dist);
+  controls.target.copy(sphere.center);
+  controls.minDistance = Math.max(radius * 0.32, dist * 0.28);
+  controls.maxDistance = dist * 2.8;
+  framedRadius = radius;
+  framedDistance = dist;
 }
 
 function applyChrome(spec) {
@@ -168,6 +195,8 @@ async function open(id) {
   if (opened && currentId === spec.id) return;
   const switching = opened;
   opened = true;
+  framedDistance = 0;
+  framedRadius = 0;
   root.hidden = false;
   document.body.classList.add("lucy-viewer-open");
   if (!switching && onOpen) onOpen();
@@ -178,8 +207,8 @@ async function open(id) {
     await ensureModel(spec);
     if (!opened) return;
     controls.reset();
-    if (spec.autoFrame) frameAuto();
-    else frameLucy(spec);
+    if (spec.camera) frameLucy(spec);
+    else frameAuto();
     controls.update();
     if (!resizeObs) {
       resizeObs = new ResizeObserver(fitCamera);
