@@ -1448,6 +1448,7 @@ let ArchipelagoWorld;
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
+          if (mountSpec.name === "lucy" && marker.userData.stop) refreshStationKeep(marker.userData.stop);
           if (mountSpec.name === "heidelbergensis") {
             const fit = marker.getObjectByName("creature-model:heidelbergensis");
             if (fit) {
@@ -1499,6 +1500,66 @@ let ArchipelagoWorld;
             });
             o.material = Array.isArray(o.material) ? mats : mats[0];
           });
+        },
+      });
+      if (event.n !== "Lucy") return;
+      // Articulated A.L. 288-1 reconstruction stands beside the existing fossil
+      // slab, grounded and facing the walker. The original Lucy display stays.
+      IslandModels.registerIslandModel("Hominid Era", {
+        url: new URL("lucy_al288.glb", MODEL_DIR).href,
+        name: "lucy-articulated",
+        marker,
+        targetSize: 2.5,
+        rotationY: -Math.PI / 2,
+        offsetX: 1.28,
+        offsetZ: -0.22,
+        mount: (gltf, marker, mountSpec) => {
+          const ox = mountSpec.offsetX || 0;
+          const oz = mountSpec.offsetZ || 0;
+          marker.updateMatrixWorld(true);
+          const worldPos = new THREE.Vector3(ox, 0, oz);
+          marker.localToWorld(worldPos);
+          const island = marker.userData.stop && marker.userData.stop.era;
+          const ground = terrainY(island, worldPos.x, worldPos.z);
+          const origin = new THREE.Vector3();
+          marker.getWorldPosition(origin);
+          const scale = marker.scale.x || 1;
+          // Keep the plinth on the terrain even as the marker scale changes.
+          const groundY = (ground - origin.y) / scale;
+          const plinthH = 0.1;
+          const plinth = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.52, 0.58, plinthH, 18),
+            new THREE.MeshLambertMaterial({ color: 0x8d7354 })
+          );
+          plinth.position.set(ox, groundY + plinthH / 2, oz);
+          plinth.name = "lucy-articulated-plinth";
+          plinth.userData.offsetX = ox;
+          plinth.userData.offsetZ = oz;
+          plinth.userData.plinthH = plinthH;
+          const fit = IslandModels.fitModel(gltf, mountSpec.targetSize);
+          fit.rotation.y = mountSpec.rotationY || 0;
+          fit.position.set(ox, 0, oz);
+          marker.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(fit);
+          const minLocal = box.min.clone().applyMatrix4(marker.matrixWorld.clone().invert());
+          fit.position.y += groundY + plinthH - minLocal.y;
+          fit.name = "creature-model:lucy-articulated";
+          fit.userData.creature = "lucy-articulated";
+          fit.userData.lucyArticulated = true;
+          fit.userData.offsetX = ox;
+          fit.userData.offsetZ = oz;
+          fit.userData.plinthH = plinthH;
+          fit.userData.seatLift = fit.position.y;
+          const eventData = marker.userData.event;
+          plinth.userData.event = eventData;
+          plinth.userData.lucyArticulated = true;
+          fit.traverse((o) => {
+            o.userData.event = eventData;
+            o.userData.lucyArticulated = true;
+          });
+          marker.add(plinth);
+          marker.add(fit);
+          if (marker.userData.stop) refreshStationKeep(marker.userData.stop);
         },
       });
     }
@@ -2307,6 +2368,32 @@ let ArchipelagoWorld;
       stop.keep = Math.max(ringOuter + 1.35, foot + 1.35, ringOuter + 0.85 + INDY_RADIUS * 0.6);
       keepGen++;
       return stop.keep;
+    }
+    function pinLucyArticulated() {
+      const stop = stops.find((item) => item.event.n === "Lucy");
+      if (!stop) return;
+      const marker = stop.marker;
+      const fit = marker.getObjectByName("creature-model:lucy-articulated");
+      const plinth = marker.getObjectByName("lucy-articulated-plinth");
+      if (!fit || !plinth) return;
+      const scale = marker.scale.x || 1;
+      const ox = fit.userData.offsetX || 0;
+      const oz = fit.userData.offsetZ || 0;
+      marker.updateMatrixWorld(true);
+      const worldPos = new THREE.Vector3(ox, 0, oz);
+      marker.localToWorld(worldPos);
+      const origin = new THREE.Vector3();
+      marker.getWorldPosition(origin);
+      const ground = terrainY(stop.era, worldPos.x, worldPos.z);
+      const groundLocal = (ground - origin.y) / scale;
+      const plinthH = fit.userData.plinthH || 0.1;
+      plinth.position.y = groundLocal + plinthH / 2;
+      fit.position.y = 0;
+      marker.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(fit);
+      const inv = marker.matrixWorld.clone().invert();
+      const minLocal = box.min.clone().applyMatrix4(inv);
+      fit.position.y += groundLocal + plinthH - minLocal.y;
     }
     function railGroundY(x, z) {
       const isl = islandAt(x, z);
@@ -3224,6 +3311,7 @@ let ArchipelagoWorld;
           }
         }
         timeTrack.visible = traveler.visible;
+        pinLucyArticulated();
         // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
         if (traveler.visible) {
           const px = traveler.position.x, pz = traveler.position.z;
