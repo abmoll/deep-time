@@ -1,15 +1,50 @@
-/* Interactive viewer for the articulated Lucy (A.L. 288-1) skeleton.
-   The GLB is fetched only when the viewer opens, or reused from the Hominid Era
-   island cache if that island already loaded it. */
+/* Reusable rotatable exhibit viewer.
+   Lucy (A.L. 288-1) and Homo sapiens are enabled now. Other exhibits can be
+   added to EXHIBITS later. Each GLB is fetched only when that viewer opens,
+   or reused from the island cache if the island already loaded it. */
 import * as THREE from "three";
 import { IslandModels } from "./modelLoader.js";
 
-const MODEL_URL = new URL("../models/lucy_al288.glb", import.meta.url).href;
+const MODEL_DIR = new URL("../models/", import.meta.url);
+
+const EXHIBITS = {
+  lucy: {
+    id: "lucy",
+    event: "Lucy",
+    url: new URL("lucy_al288.glb", MODEL_DIR).href,
+    title: "Lucy (A.L. 288-1)",
+    note: "Articulated scientific reconstruction that includes reconstructed parts. Drag to rotate.",
+    canvasLabel: "Rotatable 3D skeleton of Lucy",
+    closeLabel: "Close skeleton viewer",
+    inspectLabel: "Inspect skeleton",
+    targetSize: 2.35,
+    rotationY: -Math.PI / 2,
+    camera: { x: 0.15, y: 1.35, z: 3.4 },
+    target: { x: 0, y: 1.15, z: 0 },
+    minDistance: 1.6,
+    maxDistance: 6.5,
+  },
+  sapiens: {
+    id: "sapiens",
+    event: "Homo sapiens",
+    url: new URL("sapiens.glb", MODEL_DIR).href,
+    title: "Homo sapiens",
+    note: "Jebel Irhoud head reconstruction. Drag to rotate.",
+    canvasLabel: "Rotatable 3D head of Homo sapiens",
+    closeLabel: "Close exhibit viewer",
+    inspectLabel: "Inspect head",
+    targetSize: 2.2,
+    rotationY: 0,
+    autoFrame: true,
+  },
+};
 
 const root = document.getElementById("lucy-viewer");
 const canvas = document.getElementById("lucy-viewer-canvas");
 const closeBtn = document.getElementById("lucy-viewer-close");
 const backdrop = document.getElementById("lucy-viewer-backdrop");
+const titleEl = document.getElementById("lucy-viewer-title");
+const noteEl = root ? root.querySelector(".lucy-viewer-note") : null;
 
 let renderer = null;
 let scene = null;
@@ -18,10 +53,18 @@ let controls = null;
 let pivot = null;
 let frame = 0;
 let opened = false;
-let loadPromise = null;
+let currentId = null;
+let shownFit = null;
+const loadPromises = new Map();
 let resizeObs = null;
 let onOpen = null;
 let onClose = null;
+
+function exhibitFor(id) {
+  if (!id) return EXHIBITS.lucy;
+  if (EXHIBITS[id]) return EXHIBITS[id];
+  return Object.values(EXHIBITS).find((item) => item.event === id) || null;
+}
 
 function isOpen() {
   return !!(root && !root.hidden);
@@ -73,29 +116,70 @@ async function ensureScene() {
   canvas.style.touchAction = "none";
 }
 
-async function ensureModel() {
-  if (pivot && pivot.children.length) return;
-  if (!loadPromise) loadPromise = IslandModels.loadGltf(MODEL_URL);
-  const gltf = await loadPromise;
-  const fit = IslandModels.fitModel(gltf, 2.35);
-  fit.rotation.y = -Math.PI / 2;
-  pivot.add(fit);
+function clearShown() {
+  if (!pivot || !shownFit) return;
+  pivot.remove(shownFit);
+  shownFit = null;
 }
 
-async function open() {
-  if (!root || opened) return;
+function frameLucy(spec) {
+  camera.position.set(spec.camera.x, spec.camera.y, spec.camera.z);
+  controls.target.set(spec.target.x, spec.target.y, spec.target.z);
+  controls.minDistance = spec.minDistance;
+  controls.maxDistance = spec.maxDistance;
+}
+
+function frameAuto() {
+  pivot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(pivot);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const span = Math.max(size.x, size.y, size.z, 0.4);
+  const dist = span * 1.85;
+  camera.position.set(center.x + span * 0.04, center.y + span * 0.06, center.z + dist);
+  controls.target.copy(center);
+  controls.minDistance = Math.max(0.6, dist * 0.42);
+  controls.maxDistance = dist * 2.6;
+}
+
+function applyChrome(spec) {
+  if (titleEl) titleEl.textContent = spec.title;
+  if (noteEl) noteEl.textContent = spec.note;
+  if (canvas) canvas.setAttribute("aria-label", spec.canvasLabel);
+  if (closeBtn) closeBtn.setAttribute("aria-label", spec.closeLabel);
+}
+
+async function ensureModel(spec) {
+  if (shownFit && currentId === spec.id) return;
+  clearShown();
+  if (!loadPromises.has(spec.url)) loadPromises.set(spec.url, IslandModels.loadGltf(spec.url));
+  const gltf = await loadPromises.get(spec.url);
+  const fit = IslandModels.fitModel(gltf, spec.targetSize);
+  fit.rotation.y = spec.rotationY || 0;
+  if (spec.tiltX) fit.rotation.x = spec.tiltX;
+  pivot.add(fit);
+  shownFit = fit;
+  currentId = spec.id;
+}
+
+async function open(id) {
+  const spec = exhibitFor(id);
+  if (!root || !spec) return;
+  if (opened && currentId === spec.id) return;
+  const switching = opened;
   opened = true;
   root.hidden = false;
   document.body.classList.add("lucy-viewer-open");
-  if (onOpen) onOpen();
+  if (!switching && onOpen) onOpen();
+  applyChrome(spec);
   try {
     await ensureScene();
     fitCamera();
-    await ensureModel();
+    await ensureModel(spec);
     if (!opened) return;
     controls.reset();
-    camera.position.set(0.15, 1.35, 3.4);
-    controls.target.set(0, 1.15, 0);
+    if (spec.autoFrame) frameAuto();
+    else frameLucy(spec);
     controls.update();
     if (!resizeObs) {
       resizeObs = new ResizeObserver(fitCamera);
@@ -103,9 +187,8 @@ async function open() {
     }
     cancelAnimationFrame(frame);
     tick();
-    if (closeBtn) closeBtn.focus();
   } catch (err) {
-    console.warn("Lucy skeleton viewer did not open", err);
+    console.warn("Exhibit viewer did not open", err);
     close();
   }
 }
@@ -124,12 +207,30 @@ function setHooks(hooks) {
   onClose = hooks && hooks.onClose;
 }
 
+function inspectLabel(eventName) {
+  const spec = exhibitFor(eventName);
+  return spec ? spec.inspectLabel : "";
+}
+
+function canInspect(eventName) {
+  return !!exhibitFor(eventName);
+}
+
 if (closeBtn) closeBtn.addEventListener("click", close);
 if (backdrop) backdrop.addEventListener("click", close);
 if (root) {
   root.addEventListener("pointerdown", (event) => event.stopPropagation());
 }
 
-const LucyViewer = { open, close, isOpen, setHooks, modelUrl: MODEL_URL };
+const LucyViewer = {
+  open,
+  close,
+  isOpen,
+  setHooks,
+  canInspect,
+  inspectLabel,
+  exhibitFor,
+  modelUrl: EXHIBITS.lucy.url,
+};
 if (typeof window !== "undefined") window.LucyViewer = LucyViewer;
 export { LucyViewer };

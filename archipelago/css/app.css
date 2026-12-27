@@ -853,6 +853,11 @@ body.plate-mode .brand {
   width: 44px;
   height: 44px;
 }
+#lucy-viewer-close:focus,
+#lucy-viewer-close:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 #lucy-viewer-canvas {
   display: block;
   width: 100%;
