@@ -19,8 +19,6 @@
   const eraTitle = document.getElementById("era-title");
   const prevBtn = document.getElementById("prev");
   const nextBtn = document.getElementById("next");
-  const timePrev = document.getElementById("time-prev");
-  const timeNext = document.getElementById("time-next");
   const bar = document.getElementById("bar");
   const hint = document.getElementById("hint");
   const card = document.getElementById("card");
@@ -556,7 +554,6 @@
       addPoly(mark.pts, mark.event, mark.event, { event: mark.event, glow: eraColor("Modern") });
     }
     applyHotVisual();
-    placeEraArrows();
   }
   function pinPoint(name, index) {
     const known = CIV.pins && CIV.pins[name];
@@ -641,7 +638,6 @@
     document.getElementById("teaser-enter").textContent = "Enter era →";
     document.getElementById("teaser-enter").onclick = () => enterEra(name);
     placeTeaser(name);
-    updateEraArrows();
   }
   function hideTeaser() {
     teaser.hidden = true;
@@ -664,50 +660,11 @@
       teaser.style.bottom = "calc(108px + env(safe-area-inset-bottom))";
     }
   }
-  function placeEraArrows() {
-    if (!timePrev || !timeNext) return;
-    if (view !== "overview" || !document.body.classList.contains("plate-mode")) return;
-    const prevHidden = timePrev.hidden;
-    const nextHidden = timeNext.hidden;
-    timePrev.hidden = true;
-    timeNext.hidden = true;
-    const eraPolys = [...svg.querySelectorAll("polygon")].filter((el) => ERAS.includes(el.dataset.key));
-    function blocked(btn, topPx) {
-      const w = 68;
-      const left = btn === timePrev ? 10 : innerWidth - 10 - w;
-      const mid = left + w / 2;
-      const pts = [
-        [mid, topPx],
-        [left + 8, topPx - 16],
-        [left + w - 8, topPx - 16],
-        [left + 8, topPx + 16],
-        [left + w - 8, topPx + 16],
-      ];
-      return pts.some(([x, y]) => {
-        const el = document.elementFromPoint(x, y);
-        return el && eraPolys.includes(el);
-      });
-    }
-    const candidates = [0.46, 0.38, 0.54, 0.32, 0.6, 0.26, 0.66, 0.22, 0.7];
-    let chosen = 0.46;
-    for (const frac of candidates) {
-      const topPx = innerHeight * frac;
-      if (!blocked(timePrev, topPx) && !blocked(timeNext, topPx)) {
-        chosen = frac;
-        break;
-      }
-    }
-    timePrev.style.top = (chosen * 100).toFixed(2) + "%";
-    timeNext.style.top = (chosen * 100).toFixed(2) + "%";
-    timePrev.hidden = prevHidden;
-    timeNext.hidden = nextHidden;
-  }
   function clearEraSelection() {
     lockedEra = null;
     hotName = null;
     hideTeaser();
     applyHotVisual();
-    updateEraArrows();
   }
 
   function showCard(event) {
@@ -793,21 +750,6 @@
   function selectedEraName() {
     return lockedEra || hotName || hereEra || ERAS[0];
   }
-  function updateEraArrows() {
-    if (!timePrev || !timeNext) return;
-    const overview = view === "overview" && document.body.classList.contains("plate-mode");
-    timePrev.hidden = !overview;
-    timeNext.hidden = !overview;
-    if (!overview) return;
-    const browsing = !!(lockedEra || (hotName && ERAS.includes(hotName)));
-    const i = eraIndex(selectedEraName());
-    timePrev.disabled = browsing && i <= 0;
-    timeNext.disabled = browsing && i >= ERAS.length - 1;
-    timePrev.setAttribute("aria-label", "Back in time");
-    timePrev.setAttribute("title", "Back in time");
-    timeNext.setAttribute("aria-label", "Fwd in time");
-    timeNext.setAttribute("title", "Fwd in time");
-  }
   function stepEra(dir) {
     if (view !== "overview" || busy) return;
     if (!player.hidden || !videosPanel.hidden) return;
@@ -817,7 +759,6 @@
     if (next < 0 || next >= ERAS.length) return;
     lockedEra = ERAS[next];
     focusIsland(ERAS[next], false);
-    updateEraArrows();
   }
   function chromeOverview() {
     document.body.classList.add("plate-mode");
@@ -831,9 +772,7 @@
     labelLayer.hidden = false;
     bar.hidden = true;
     bar.replaceChildren();
-    hint.textContent = phone ? "Tap an island, or use ‹ › to browse eras." : "Hover an island, or use ‹ › to browse eras. Drag to look across the painting. Scroll to zoom.";
-    updateEraArrows();
-    placeEraArrows();
+    hint.textContent = phone ? "Tap an island to explore." : "Hover an island to explore. Drag to look across the painting. Scroll to zoom.";
   }
   function chromeDetail() {
     document.body.classList.add("plate-mode");
@@ -843,8 +782,6 @@
     eraTitle.style.color = eraColor(DETAIL_ERA);
     prevBtn.hidden = false;
     nextBtn.hidden = false;
-    if (timePrev) timePrev.hidden = true;
-    if (timeNext) timeNext.hidden = true;
     hideTeaser();
     herePin.hidden = true;
     bar.hidden = false;
@@ -952,14 +889,6 @@
       if (window.ARCH.wake) window.ARCH.wake();
       window.ARCH.enterEra(name);
       plate.hidden = true;
-      if (timePrev) {
-        timePrev.hidden = false;
-        timePrev.style.top = "";
-      }
-      if (timeNext) {
-        timeNext.hidden = false;
-        timeNext.style.top = "";
-      }
       running = false;
       cancelAnimationFrame(raf);
     } finally {
@@ -983,14 +912,6 @@
     } else if (window.ARCH.wake) window.ARCH.wake();
     window.ARCH.enterEra(name);
     plate.hidden = true;
-    if (timePrev) {
-      timePrev.hidden = false;
-      timePrev.style.top = "";
-    }
-    if (timeNext) {
-      timeNext.hidden = false;
-      timeNext.style.top = "";
-    }
     running = false;
     cancelAnimationFrame(raf);
   }
@@ -1009,7 +930,6 @@
     useSpec(next, "overview").then(() => {
       chromeOverview();
       layoutScene();
-      placeEraArrows();
       pose = "idle";
       userZoom = 1;
       cam.x = goal.x = 0;
@@ -1019,7 +939,6 @@
       cam.oy = goal.oy = 0.5;
       delete goal._base;
       applyCam();
-      placeEraArrows();
       if (!running) start();
     }).catch((err) => {
       loading.hidden = true;
@@ -1597,16 +1516,6 @@
   nextBtn.addEventListener("click", () => {
     if (document.body.classList.contains("plate-mode")) step(1);
   });
-  if (timePrev) {
-    timePrev.addEventListener("click", () => {
-      if (document.body.classList.contains("plate-mode")) stepEra(-1);
-    });
-  }
-  if (timeNext) {
-    timeNext.addEventListener("click", () => {
-      if (document.body.classList.contains("plate-mode")) stepEra(1);
-    });
-  }
   addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("plate-mode")) return;
     if (event.key === "Escape") {
@@ -1656,11 +1565,9 @@
     if (view === "overview" && want !== spec) {
       useSpec(want, "overview").then(() => {
         layoutScene();
-        placeEraArrows();
       });
     } else {
       layoutScene();
-      placeEraArrows();
     }
   });
 

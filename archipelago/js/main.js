@@ -20,8 +20,6 @@ window.THREE = THREE;
   const backBtn = document.getElementById("back");
   const prevBtn = document.getElementById("prev");
   const nextBtn = document.getElementById("next");
-  const timePrev = document.getElementById("time-prev");
-  const timeNext = document.getElementById("time-next");
   const bar = document.getElementById("bar");
   const hint = document.getElementById("hint");
   const indyBtn = document.getElementById("indy-btn");
@@ -359,8 +357,7 @@ window.THREE = THREE;
     eraTitle.hidden = onMap;
     prevBtn.hidden = onMap;
     nextBtn.hidden = onMap;
-    if (timePrev) timePrev.hidden = onMap;
-    if (timeNext) timeNext.hidden = onMap;
+    if (!onMap) bar.hidden = false;
     hint.textContent = hintText();
     if (!onMap && currentEra) {
       eraTitle.textContent = eraLabel(currentEra.name).toUpperCase();
@@ -378,8 +375,6 @@ window.THREE = THREE;
     const atEnd = index >= world.stops.length - 1;
     prevBtn.disabled = atStart;
     nextBtn.disabled = atEnd;
-    if (timePrev) timePrev.disabled = atStart;
-    if (timeNext) timeNext.disabled = atEnd;
   }
   function renderEraBar() {
     bar.className = "bar eras";
@@ -1517,20 +1512,10 @@ window.THREE = THREE;
   }
   bindStepButton(prevBtn, -1);
   bindStepButton(nextBtn, 1);
-  if (timePrev) bindStepButton(timePrev, -1);
-  if (timeNext) bindStepButton(timeNext, 1);
   prevBtn.setAttribute("aria-label", "Back in time");
   prevBtn.setAttribute("title", "Back in time");
   nextBtn.setAttribute("aria-label", "Fwd in time");
   nextBtn.setAttribute("title", "Fwd in time");
-  if (timePrev) {
-    timePrev.setAttribute("aria-label", "Back in time");
-    timePrev.setAttribute("title", "Back in time");
-  }
-  if (timeNext) {
-    timeNext.setAttribute("aria-label", "Fwd in time");
-    timeNext.setAttribute("title", "Fwd in time");
-  }
   cardClose.addEventListener("click", (event) => {
     event.stopPropagation();
     if (document.body.classList.contains("plate-mode")) return;
