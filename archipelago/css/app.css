@@ -264,15 +264,26 @@ button:focus-visible, a:focus-visible {
   pointer-events: auto;
 }
 #prev, #next {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  width: auto;
+  min-width: 44px;
+  height: auto;
+  min-height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  line-height: 1;
+}
+#prev .time-arrow-mark, #next .time-arrow-mark {
   width: 44px;
   height: 44px;
-  flex: none;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: #fff;
   font-size: 26px;
-  line-height: 1;
 }
 #prev[hidden], #next[hidden], #back[hidden], #era-title[hidden] { display: none; }
 .bar {
@@ -803,24 +814,57 @@ body.plate-mode .brand {
   position: fixed;
   z-index: 5;
   top: 46%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: auto;
+  min-width: 44px;
+  height: auto;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.time-arrow-mark {
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
-  padding: 0;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--panel);
   color: #fff;
   font: 28px/1 system-ui, sans-serif;
-  cursor: pointer;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.time-arrow-label {
+  display: block;
+  max-width: 68px;
+  padding: 2px 5px 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(4, 6, 14, 0.9);
+  color: #fff;
+  font: 700 8px/1.15 system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
 }
 #time-prev { left: calc(10px + env(safe-area-inset-left)); }
 #time-next { right: calc(10px + env(safe-area-inset-right)); }
 .time-arrow[hidden] { display: none; }
-.time-arrow:disabled {
+.time-arrow:disabled,
+#prev:disabled,
+#next:disabled {
   opacity: 0.34;
   cursor: default;
 }
 @media (max-width: 700px) {
-  .time-arrow { width: 44px; height: 44px; font-size: 26px; }
+  .time-arrow-mark { font-size: 26px; }
+  .time-arrow-label { font-size: 7.5px; padding: 2px 4px 3px; max-width: 64px; }
 }

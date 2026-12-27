@@ -673,13 +673,15 @@
     timeNext.hidden = true;
     const eraPolys = [...svg.querySelectorAll("polygon")].filter((el) => ERAS.includes(el.dataset.key));
     function blocked(btn, topPx) {
-      const left = btn === timePrev ? 10 : innerWidth - 54;
+      const w = 68;
+      const left = btn === timePrev ? 10 : innerWidth - 10 - w;
+      const mid = left + w / 2;
       const pts = [
-        [left + 22, topPx],
+        [mid, topPx],
         [left + 8, topPx - 16],
-        [left + 36, topPx - 16],
+        [left + w - 8, topPx - 16],
         [left + 8, topPx + 16],
-        [left + 36, topPx + 16],
+        [left + w - 8, topPx + 16],
       ];
       return pts.some(([x, y]) => {
         const el = document.elementFromPoint(x, y);
@@ -802,7 +804,9 @@
     timePrev.disabled = browsing && i <= 0;
     timeNext.disabled = browsing && i >= ERAS.length - 1;
     timePrev.setAttribute("aria-label", "Back in time");
-    timeNext.setAttribute("aria-label", "Forward in time");
+    timePrev.setAttribute("title", "Back in time");
+    timeNext.setAttribute("aria-label", "Fwd in time");
+    timeNext.setAttribute("title", "Fwd in time");
   }
   function stepEra(dir) {
     if (view !== "overview" || busy) return;
