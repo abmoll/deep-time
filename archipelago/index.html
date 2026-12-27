@@ -11,7 +11,15 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" href="../icons/icon-192.png" />
     <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" id="app-css" href="css/app.css" />
+    <script>
+      (function () {
+        var stamp = new URLSearchParams(location.search).get("_r");
+        if (!stamp) return;
+        var css = document.getElementById("app-css");
+        if (css) css.href = "css/app.css?_r=" + encodeURIComponent(stamp);
+      })();
+    </script>
   </head>
   <body>
     <canvas id="view" aria-label="Archipelago of Eras, a three-dimensional map of the Deep Time timeline"></canvas>
@@ -128,7 +136,17 @@
         }
       }
     </script>
-    <script src="../js/timeline-data.js"></script>
-    <script type="module" src="js/boot.js"></script>
+    <script>
+      (function () {
+        var stamp = new URLSearchParams(location.search).get("_r");
+        var query = stamp ? ("?_r=" + encodeURIComponent(stamp)) : "";
+        document.write('<script src="../js/timeline-data.js' + query + '"><\/script>');
+      })();
+    </script>
+    <script type="module">
+      const stamp = new URLSearchParams(location.search).get("_r");
+      const query = stamp ? ("?_r=" + encodeURIComponent(stamp)) : "";
+      await import("./js/boot.js" + query);
+    </script>
   </body>
 </html>

@@ -129,9 +129,9 @@
       Modern: [[0.22, 0.68], [0.3, 0.64], [0.31, 0.5], [0.41, 0.5], [0.42, 0.655], [0.42, 0.7], [0.45, 0.75], [0.45, 0.83], [0.43, 0.91], [0.34, 0.955], [0.25, 0.92], [0.175, 0.84], [0.155, 0.78], [0.19, 0.71]],
     },
     landmarks: [
-      { event: "Galileo's telescope", pts: [[0.22, 0.66], [0.32, 0.66], [0.32, 0.77], [0.22, 0.77]] },
-      { event: "Moon landing", pts: [[0.428, 0.69], [0.465, 0.69], [0.465, 0.87], [0.428, 0.87]] },
-      { event: "World Wide Web", pts: [[0.36, 0.8], [0.45, 0.8], [0.45, 0.91], [0.36, 0.91]] },
+      { event: "Galileo's telescope", pts: [[0.248, 0.688], [0.292, 0.688], [0.292, 0.742], [0.248, 0.742]] },
+      { event: "Moon landing", pts: [[0.438, 0.742], [0.458, 0.742], [0.458, 0.812], [0.438, 0.812]] },
+      { event: "World Wide Web", pts: [[0.392, 0.848], [0.428, 0.848], [0.428, 0.888], [0.392, 0.888]] },
     ],
     fx: {
       mist: [[0.1, 0.46], [0.16, 0.4], [0.18, 0.52]],
@@ -162,9 +162,9 @@
       Modern: [[0.2, 0.8], [0.34, 0.7], [0.55, 0.68], [0.58, 0.635], [0.73, 0.635], [0.76, 0.7], [0.78, 0.74], [0.94, 0.8], [0.92, 0.94], [0.6, 0.99], [0.34, 0.97], [0.2, 0.88]],
     },
     landmarks: [
-      { event: "Galileo's telescope", pts: [[0.71, 0.8], [0.82, 0.8], [0.82, 0.87], [0.71, 0.87]] },
-      { event: "Moon landing", pts: [[0.83, 0.77], [0.93, 0.77], [0.93, 0.9], [0.83, 0.9]] },
-      { event: "World Wide Web", pts: [[0.7, 0.875], [0.85, 0.875], [0.85, 0.97], [0.7, 0.97]] },
+      { event: "Galileo's telescope", pts: [[0.745, 0.818], [0.792, 0.818], [0.792, 0.858], [0.745, 0.858]] },
+      { event: "Moon landing", pts: [[0.868, 0.812], [0.908, 0.812], [0.908, 0.868], [0.868, 0.868]] },
+      { event: "World Wide Web", pts: [[0.768, 0.918], [0.812, 0.918], [0.812, 0.958], [0.768, 0.958]] },
     ],
     fx: {
       mist: [[0.16, 0.18], [0.26, 0.14], [0.22, 0.24]],
@@ -556,6 +556,7 @@
       addPoly(mark.pts, mark.event, mark.event, { event: mark.event, glow: eraColor("Modern") });
     }
     applyHotVisual();
+    placeEraArrows();
   }
   function pinPoint(name, index) {
     const known = CIV.pins && CIV.pins[name];
@@ -639,10 +640,65 @@
     }
     document.getElementById("teaser-enter").textContent = "Enter era →";
     document.getElementById("teaser-enter").onclick = () => enterEra(name);
+    placeTeaser(name);
     updateEraArrows();
   }
   function hideTeaser() {
     teaser.hidden = true;
+    teaser.style.top = "";
+    teaser.style.bottom = "";
+  }
+  function placeTeaser(name) {
+    teaser.style.top = "";
+    teaser.style.bottom = "";
+    const poly = [...svg.querySelectorAll("polygon")].find((el) => el.dataset.key === name);
+    if (!poly) return;
+    const box = poly.getBoundingClientRect();
+    const islandMid = (box.top + box.bottom) / 2;
+    // Keep the preview card off the selected island so the era stays tappable.
+    if (islandMid > innerHeight * 0.5) {
+      teaser.style.top = "calc(76px + env(safe-area-inset-top))";
+      teaser.style.bottom = "auto";
+    } else {
+      teaser.style.top = "auto";
+      teaser.style.bottom = "calc(108px + env(safe-area-inset-bottom))";
+    }
+  }
+  function placeEraArrows() {
+    if (!timePrev || !timeNext) return;
+    if (view !== "overview" || !document.body.classList.contains("plate-mode")) return;
+    const prevHidden = timePrev.hidden;
+    const nextHidden = timeNext.hidden;
+    timePrev.hidden = true;
+    timeNext.hidden = true;
+    const eraPolys = [...svg.querySelectorAll("polygon")].filter((el) => ERAS.includes(el.dataset.key));
+    function blocked(btn, topPx) {
+      const left = btn === timePrev ? 10 : innerWidth - 54;
+      const pts = [
+        [left + 22, topPx],
+        [left + 8, topPx - 16],
+        [left + 36, topPx - 16],
+        [left + 8, topPx + 16],
+        [left + 36, topPx + 16],
+      ];
+      return pts.some(([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        return el && eraPolys.includes(el);
+      });
+    }
+    const candidates = [0.46, 0.38, 0.54, 0.32, 0.6, 0.26, 0.66, 0.22, 0.7];
+    let chosen = 0.46;
+    for (const frac of candidates) {
+      const topPx = innerHeight * frac;
+      if (!blocked(timePrev, topPx) && !blocked(timeNext, topPx)) {
+        chosen = frac;
+        break;
+      }
+    }
+    timePrev.style.top = (chosen * 100).toFixed(2) + "%";
+    timeNext.style.top = (chosen * 100).toFixed(2) + "%";
+    timePrev.hidden = prevHidden;
+    timeNext.hidden = nextHidden;
   }
   function clearEraSelection() {
     lockedEra = null;
@@ -773,6 +829,7 @@
     bar.replaceChildren();
     hint.textContent = phone ? "Tap an island, or use ‹ › to browse eras." : "Hover an island, or use ‹ › to browse eras. Drag to look across the painting. Scroll to zoom.";
     updateEraArrows();
+    placeEraArrows();
   }
   function chromeDetail() {
     document.body.classList.add("plate-mode");
@@ -891,8 +948,14 @@
       if (window.ARCH.wake) window.ARCH.wake();
       window.ARCH.enterEra(name);
       plate.hidden = true;
-      if (timePrev) timePrev.hidden = false;
-      if (timeNext) timeNext.hidden = false;
+      if (timePrev) {
+        timePrev.hidden = false;
+        timePrev.style.top = "";
+      }
+      if (timeNext) {
+        timeNext.hidden = false;
+        timeNext.style.top = "";
+      }
       running = false;
       cancelAnimationFrame(raf);
     } finally {
@@ -916,8 +979,14 @@
     } else if (window.ARCH.wake) window.ARCH.wake();
     window.ARCH.enterEra(name);
     plate.hidden = true;
-    if (timePrev) timePrev.hidden = false;
-    if (timeNext) timeNext.hidden = false;
+    if (timePrev) {
+      timePrev.hidden = false;
+      timePrev.style.top = "";
+    }
+    if (timeNext) {
+      timeNext.hidden = false;
+      timeNext.style.top = "";
+    }
     running = false;
     cancelAnimationFrame(raf);
   }
@@ -936,6 +1005,7 @@
     useSpec(next, "overview").then(() => {
       chromeOverview();
       layoutScene();
+      placeEraArrows();
       pose = "idle";
       userZoom = 1;
       cam.x = goal.x = 0;
@@ -945,6 +1015,7 @@
       cam.oy = goal.oy = 0.5;
       delete goal._base;
       applyCam();
+      placeEraArrows();
       if (!running) start();
     }).catch((err) => {
       loading.hidden = true;
@@ -1579,8 +1650,14 @@
     labelLayer.querySelectorAll(".plate-label").forEach((lab) => { lab._half = 0; });
     const want = plateForViewport();
     if (view === "overview" && want !== spec) {
-      useSpec(want, "overview").then(layoutScene);
-    } else layoutScene();
+      useSpec(want, "overview").then(() => {
+        layoutScene();
+        placeEraArrows();
+      });
+    } else {
+      layoutScene();
+      placeEraArrows();
+    }
   });
 
   const PlateMap = {

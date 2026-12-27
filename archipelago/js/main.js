@@ -620,13 +620,11 @@ window.THREE = THREE;
       // The arch sits slightly right of the walk stop on a portrait phone.
       if (n === "Birth of Jesus") yaw = toStation - 0.28;
     }
-    // Hominid Era exhibits sit beside the scenic trail. On a portrait phone,
-    // look at the station and ease a little toward the path ahead.
+    // Hominid Era exhibits face the trail stop. On a portrait phone, look
+    // straight at the station so the front of the bust stays centered.
     if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Hominid Era") {
       yaw = toStation;
-      const ahead = rail.tangent(railS);
-      yaw = toStation + wrapAngle(Math.atan2(ahead.x, ahead.z) - toStation) * 0.24;
-      followDist = 8.8;
+      if (riseLevel <= 0) followDist = 9.6;
       frameHominidPhone(stop);
     }
     // Earth exhibits are globes and compact dioramas. On a portrait phone,
@@ -645,11 +643,9 @@ window.THREE = THREE;
     if (!stop || !stop.era || stop.era.name !== "Hominid Era") return;
     if (face) {
       const w = world.traveler.position;
-      const toStation = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
-      const ahead = rail.tangent(railS);
-      yaw = toStation + wrapAngle(Math.atan2(ahead.x, ahead.z) - toStation) * 0.24;
+      yaw = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
     }
-    followDist = 8.8;
+    if (riseLevel <= 0) followDist = 9.6;
   }
   function nearestRailStop() {
     let best = 0;
@@ -775,7 +771,7 @@ window.THREE = THREE;
   const PITCH_MAX = 1.35;
   const WALK_PITCH = 0.2;
   const RISE_PITCH = 1.42;
-  const RISE_PER_PX = 1 / 340;
+  const RISE_PER_PX = 1 / 280;
   const ZOOM_MIN = 3.4;
   const ZOOM_MAX = 18;
   let riseLevel = 0;
@@ -822,7 +818,7 @@ window.THREE = THREE;
       camLook.copy(_fl);
       camReady = true;
     } else {
-      const k = 1 - Math.exp(-6 * dt);
+      const k = 1 - Math.exp(-(drag ? 16 : 8) * dt);
       camPos.lerp(_fp, k);
       camLook.lerp(_fl, k);
     }
@@ -1266,9 +1262,10 @@ window.THREE = THREE;
         showChrome();
         if (selected && selected.era !== stood) selectStop(world.stops[nearestRailStop()], { quiet: true });
       }
-      camYaw = dampAngle(camYaw, yaw, drag ? 14 : 4.5, dt);
-      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, riseLevel > 0 ? 8 : 5.5, dt);
-      camDist = THREE.MathUtils.damp(camDist, followDist, riseLevel > 0 ? 7 : 4, dt);
+      const looking = !!(drag || (performance.now() / 1000 - lastLookAt) < 0.28);
+      camYaw = dampAngle(camYaw, yaw, looking ? 18 : 4.5, dt);
+      camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, looking ? 18 : (riseLevel > 0 ? 10 : 5.5), dt);
+      camDist = THREE.MathUtils.damp(camDist, followDist, looking ? 16 : (riseLevel > 0 ? 9 : 4), dt);
       applyFollow(dt);
     }
 

@@ -110,32 +110,84 @@ let ArchipelagoWorld;
     const inn = hominidToFrame(frame.east, frame.ns, inGate);
     const out = hominidToFrame(frame.east, frame.ns, outGate);
     const P = (e, n) => hominidPoint(frame.east, frame.ns, e, n);
-    // Wide sweeping arc: inland from the Life gate, around the east rim, then
-    // back to the Early Civilizations gate. The fold of an S crowded mid-trail
-    // exhibits, so the test trail stays one open curve.
-    const waypoints = [
-      inGate,
-      P(inn.e + 11, inn.n + 5),
-      P(-10, inn.n + 12),
-      P(6, -32),
-      P(22, -34),
-      P(34, -22),
-      P(37, 0),
-      P(34, 22),
-      P(22, 34),
-      P(6, 32),
-      P(-10, out.n - 12),
-      P(out.e + 11, out.n - 5),
-      outGate,
-    ];
+    const trailR = isl.walk - 8.2;
+    const clampTrail = (p) => {
+      const r = Math.hypot(p.x, p.z);
+      if (r <= trailR || r < 1e-4) return p;
+      const s = trailR / r;
+      return { x: p.x * s, z: p.z * s };
+    };
+    const halfWidth = (n, radius) => Math.sqrt(Math.max(16, radius * radius - n * n));
+    const samplesEN = [];
+    const pushEN = (e, n) => {
+      const p = clampTrail(P(e, n));
+      const last = samplesEN[samplesEN.length - 1];
+      if (last && Math.hypot(p.x - last.x, p.z - last.z) < 0.28) return;
+      samplesEN.push(p);
+    };
+    const addLineEN = (e0, n0, e1, n1) => {
+      const a = P(e0, n0), b = P(e1, n1);
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const steps = Math.max(2, Math.round(len / 1.15));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        pushEN(e0 + (e1 - e0) * t, n0 + (n1 - n0) * t);
+      }
+    };
+    const addCurveEN = (e0, n0, e1, n1, e2, n2) => {
+      const steps = 14;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps, u = 1 - t;
+        pushEN(u * u * e0 + 2 * u * t * e1 + t * t * e2, u * u * n0 + 2 * u * t * n1 + t * t * n2);
+      }
+    };
+    // Four full-width sweeps from the Life bridge to the Early Civilizations bridge.
+    // Each sweep runs nearly rim to rim; the ends join with smooth semicircle U-turns.
+    const nSpan = out.n - inn.n;
+    const sweepN = [0, 1, 2, 3].map((i) => inn.n + nSpan * (0.16 + 0.68 * (i / 3)));
+    const sweepEnd = sweepN.map((n, i) => {
+      const next = sweepN[Math.min(3, i + 1)];
+      const prev = sweepN[Math.max(0, i - 1)];
+      const gap = i === 0 ? Math.abs(next - n) : i === 3 ? Math.abs(n - prev) : Math.max(Math.abs(n - prev), Math.abs(next - n));
+      const turnR = Math.max(6.5, gap * 0.5);
+      const midN = i < 3 ? (n + next) * 0.5 : (prev + n) * 0.5;
+      const reach = halfWidth(midN, trailR - 0.4);
+      return { n, turnR, left: -reach + turnR, right: reach - turnR };
+    });
+    samplesEN.push(clampTrail(inGate));
+    const first = sweepEnd[0];
+    addCurveEN(inn.e, inn.n, first.left - 2, inn.n + nSpan * 0.06, first.left, first.n);
+    for (let i = 0; i < 4; i++) {
+      const sweep = sweepEnd[i];
+      const leftToRight = i % 2 === 0;
+      if (leftToRight) addLineEN(sweep.left, sweep.n, sweep.right, sweep.n);
+      else addLineEN(sweep.right, sweep.n, sweep.left, sweep.n);
+      if (i === 3) break;
+      const next = sweepEnd[i + 1];
+      const midN = (sweep.n + next.n) * 0.5;
+      const radius = Math.abs(next.n - sweep.n) * 0.5;
+      const turnSteps = 18;
+      for (let k = 1; k <= turnSteps; k++) {
+        const theta = (k / turnSteps) * Math.PI;
+        if (leftToRight) {
+          // Right-hand U-turn bulging toward the east rim.
+          pushEN(sweep.right + radius * Math.sin(theta), midN - radius * Math.cos(theta));
+        } else {
+          // Left-hand U-turn bulging toward the west rim.
+          pushEN(sweep.left - radius * Math.sin(theta), midN - radius * Math.cos(theta));
+        }
+      }
+    }
+    const last = sweepEnd[3];
+    addCurveEN(last.left, last.n, last.left - 2, out.n - nSpan * 0.06, out.e, out.n);
     const curve = new THREE.CatmullRomCurve3(
-      waypoints.map((p) => new THREE.Vector3(p.x, 0, p.z)),
+      samplesEN.map((p) => new THREE.Vector3(p.x, 0, p.z)),
       false,
       "centripetal",
       0.5
     );
     const length = curve.getLength();
-    const samples = curve.getSpacedPoints(Math.max(80, Math.round(length * 2)));
+    const samples = curve.getSpacedPoints(Math.max(120, Math.round(length * 2.4)));
     const cum = [0];
     for (let i = 1; i < samples.length; i++) {
       cum.push(cum[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].z - samples[i - 1].z));
@@ -158,13 +210,15 @@ let ArchipelagoWorld;
     }
 
     const n = isl.events.length;
-    const inset = 13;
+    const inset = 14;
     const s0 = inset;
     const s1 = Math.max(s0 + 1, pathLen - inset);
-    const offset = 3.95;
+    // Stand far enough off the trail that a phone close-up frames the whole bust and pedestal.
+    const offset = 6.5;
     const samplesS = [];
     for (let i = 0; i < n; i++) samplesS.push(n > 1 ? s0 + ((s1 - s0) * i) / (n - 1) : (s0 + s1) / 2);
 
+    let lastSide = 0;
     function placeAt(s) {
       const p = atS(s);
       const ahead = atS(Math.min(pathLen, s + 1.1));
@@ -173,20 +227,33 @@ let ArchipelagoWorld;
       const tl = Math.hypot(tx, tz) || 1;
       tx /= tl; tz /= tl;
       const px = -tz, pz = tx;
-      const rPlus = Math.hypot(p.x + px * offset, p.z + pz * offset);
-      const rMinus = Math.hypot(p.x - px * offset, p.z - pz * offset);
-      const sgn = rPlus >= rMinus ? 1 : -1;
-      let use = offset;
-      let x = p.x + px * sgn * use;
-      let z = p.z + pz * sgn * use;
       const rim = isl.walk - 12;
-      const r = Math.hypot(x, z);
-      if (r > rim) {
-        use = Math.max(3.45, offset - (r - rim));
-        x = p.x + px * sgn * use;
-        z = p.z + pz * sgn * use;
+      const cand = (sgn) => {
+        let use = offset;
+        let x = p.x + px * sgn * use;
+        let z = p.z + pz * sgn * use;
+        const r = Math.hypot(x, z);
+        if (r > rim) {
+          use = Math.max(5.4, offset - (r - rim));
+          x = p.x + px * sgn * use;
+          z = p.z + pz * sgn * use;
+        }
+        return { x, z, r: Math.hypot(x, z), inside: Math.hypot(x, z) <= rim + 0.05 };
+      };
+      const plus = cand(1);
+      const minus = cand(-1);
+      // Prefer the inland side so exhibits stay inside the rim on the outer sweeps.
+      let sgn = plus.r <= minus.r ? 1 : -1;
+      if (lastSide && ((lastSide > 0 && minus.inside) || (lastSide < 0 && plus.inside))) {
+        const keep = lastSide > 0 ? plus : minus;
+        const other = lastSide > 0 ? minus : plus;
+        if (keep.inside || keep.r <= other.r) sgn = lastSide;
       }
-      return { p, x, z };
+      if (sgn > 0 && !plus.inside && minus.inside) sgn = -1;
+      if (sgn < 0 && !minus.inside && plus.inside) sgn = 1;
+      lastSide = sgn;
+      const chosen = sgn > 0 ? plus : minus;
+      return { p, x: chosen.x, z: chosen.z };
     }
 
     for (let iter = 0; iter < 28; iter++) {
@@ -195,8 +262,8 @@ let ArchipelagoWorld;
         const a = placeAt(samplesS[i - 1]);
         const b = placeAt(samplesS[i]);
         const d = Math.hypot(b.x - a.x, b.z - a.z);
-        if (d < 9.3) {
-          const gap = (9.3 - d) * 0.55;
+        if (d < 9.6) {
+          const gap = (9.6 - d) * 0.55;
           samplesS[i - 1] = Math.max(s0, samplesS[i - 1] - gap);
           samplesS[i] = Math.min(s1, samplesS[i] + gap);
           moved = true;
@@ -207,6 +274,7 @@ let ArchipelagoWorld;
 
     const local = [];
     const walk = [];
+    lastSide = 0;
     for (let i = 0; i < n; i++) {
       const placed = placeAt(samplesS[i]);
       const station = new THREE.Vector3(placed.x, SURFACE, placed.z);
@@ -214,8 +282,44 @@ let ArchipelagoWorld;
       local.push(station);
       walk.push({ x: placed.p.x, z: placed.p.z });
     }
+    // Push any remaining close pairs apart while keeping each exhibit beside its trail stop.
+    for (let iter = 0; iter < 24; iter++) {
+      let moved = false;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          let dx = local[j].x - local[i].x;
+          let dz = local[j].z - local[i].z;
+          const d = Math.hypot(dx, dz) || 0.0001;
+          if (d >= 8.8) continue;
+          const push = (8.8 - d) / 2 + 0.02;
+          dx /= d; dz /= d;
+          local[i].x -= dx * push; local[i].z -= dz * push;
+          local[j].x += dx * push; local[j].z += dz * push;
+          moved = true;
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        const rim = isl.walk - 12;
+        const r = Math.hypot(local[i].x, local[i].z);
+        if (r > rim) {
+          local[i].x *= rim / r;
+          local[i].z *= rim / r;
+        }
+        const wx = walk[i].x, wz = walk[i].z;
+        let sx = local[i].x - wx, sz = local[i].z - wz;
+        const sd = Math.hypot(sx, sz) || 0.0001;
+        if (sd < 5.8) {
+          sx /= sd; sz /= sd;
+          local[i].x = wx + sx * 5.8;
+          local[i].z = wz + sz * 5.8;
+        }
+        local[i].rot = Math.atan2(wx - local[i].x, wz - local[i].z);
+      }
+      if (!moved) break;
+    }
     isl.local = local;
     isl.hominidWalk = walk;
+    isl.hominidTrail = samples.map((p) => ({ x: p.x, z: p.z }));
   }
 
   /* Rocky-shore pass: each island is a solid craggy landmass that flares OUTWARD as it
@@ -1103,7 +1207,9 @@ let ArchipelagoWorld;
       const outGate = gateways.find((g) => g.island === isl && g.forward) || null;
       const route = [];
       if (inGate) route.push({ x: inGate.position.x - isl.cx, z: inGate.position.z - isl.cz });
-      if (isl.hominidWalk) {
+      if (isl.hominidTrail) {
+        for (const p of isl.hominidTrail) route.push({ x: p.x, z: p.z });
+      } else if (isl.hominidWalk) {
         for (const p of isl.hominidWalk) route.push({ x: p.x, z: p.z });
       } else {
         for (const p of isl.local) route.push({ x: p.x, z: p.z });
@@ -1173,28 +1279,32 @@ let ArchipelagoWorld;
     /* Hominid Era station models, lazy-loaded with the same island loader as
        Life and Early Civilizations. Each replaces its procedural placeholder
        and stands on the station pedestal (marker-local y = 0.36). */
+    /* Marker-local +Z faces the trail stop. Busts, skulls, figures, paintings,
+       and tools keep their authored front on +Z (rotationY 0). Fossil and
+       footprint slabs carry their detail on the top face, so a positive tiltX
+       leans that face toward the walker. */
     const HOMINID_STATIONS = {
-      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.1, rotationY: 0.15 },
-      "Laetoli footprints": { file: "laetoli.glb", name: "laetoli", targetSize: 2.85, rotationY: 0.2, tiltX: -0.95 },
-      "First stone tools": { file: "stone_tools.glb", name: "stone-tools", targetSize: 2.7, rotationY: 0.2 },
-      Lucy: { file: "lucy.glb", name: "lucy", targetSize: 2.7, rotationY: 0.15, tiltX: -0.55 },
-      "Homo habilis": { file: "habilis.glb", name: "habilis", targetSize: 2.55, rotationY: 0.15 },
-      "Homo erectus": { file: "erectus.glb", name: "erectus", targetSize: 2.9, rotationY: 0.2 - Math.PI / 2 + Math.PI / 4 },
-      "First out of Africa": { file: "dmanisi.glb", name: "dmanisi", targetSize: 2.45, rotationY: 0.1 },
-      "Acheulean hand axes": { file: "acheulean.glb", name: "acheulean", targetSize: 2.55, rotationY: 0.15 },
-      "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0.15 },
-      "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.55, rotationY: 0.1 },
-      "Homo sapiens": { file: "sapiens.glb", name: "sapiens", targetSize: 2.75, rotationY: 0.2 },
-      "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.85, rotationY: Math.PI + 0.1 },
-      "Cave art": { file: "cave_art.glb", name: "cave-art", targetSize: 2.85, rotationY: Math.PI },
-      Lascaux: { file: "lascaux.glb", name: "lascaux", targetSize: 2.95, rotationY: Math.PI },
-      "First Humans in the Americas": { file: "americas.glb", name: "americas", targetSize: 2.7, rotationY: 0.2, tiltX: -0.7 },
-      "Dogs domesticated": { file: "dogs.glb", name: "dogs", targetSize: 2.55, rotationY: 0.45 },
-      "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: Math.PI + 0.15 },
-      "Shell beads": { file: "beads.glb", name: "beads", targetSize: 2.55, rotationY: 0.15, tiltX: -0.85 },
-      "Toba eruption": { file: "toba.glb", name: "toba", targetSize: 3.1, rotationY: 0.15 },
-      "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: Math.PI * 0.5 + Math.PI + 0.85 },
-      "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0.2 },
+      "Australopithecus afarensis": { file: "afarensis.glb", name: "afarensis", targetSize: 2.1, rotationY: 0 },
+      "Laetoli footprints": { file: "laetoli.glb", name: "laetoli", targetSize: 2.85, rotationY: 0, tiltX: 0.95 },
+      "First stone tools": { file: "stone_tools.glb", name: "stone-tools", targetSize: 2.7, rotationY: 0 },
+      Lucy: { file: "lucy.glb", name: "lucy", targetSize: 2.7, rotationY: Math.PI, tiltX: 0.55 },
+      "Homo habilis": { file: "habilis.glb", name: "habilis", targetSize: 2.55, rotationY: 0 },
+      "Homo erectus": { file: "erectus.glb", name: "erectus", targetSize: 2.9, rotationY: 0 },
+      "First out of Africa": { file: "dmanisi.glb", name: "dmanisi", targetSize: 2.45, rotationY: 0 },
+      "Acheulean hand axes": { file: "acheulean.glb", name: "acheulean", targetSize: 2.55, rotationY: 0 },
+      "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0 },
+      "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.55, rotationY: 0 },
+      "Homo sapiens": { file: "sapiens.glb", name: "sapiens", targetSize: 2.75, rotationY: 0 },
+      "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.85, rotationY: 0 },
+      "Cave art": { file: "cave_art.glb", name: "cave-art", targetSize: 2.85, rotationY: 0 },
+      Lascaux: { file: "lascaux.glb", name: "lascaux", targetSize: 2.95, rotationY: 0 },
+      "First Humans in the Americas": { file: "americas.glb", name: "americas", targetSize: 2.7, rotationY: 0, tiltX: 0.7 },
+      "Dogs domesticated": { file: "dogs.glb", name: "dogs", targetSize: 2.55, rotationY: 0 },
+      "First burials": { file: "burial.glb", name: "burial", targetSize: 2.55, rotationY: 0, tiltX: 0.62 },
+      "Shell beads": { file: "beads.glb", name: "beads", targetSize: 2.55, rotationY: 0, tiltX: 0.85 },
+      "Toba eruption": { file: "toba.glb", name: "toba", targetSize: 3.1, rotationY: 0, tiltX: 0.78 },
+      "Neanderthal extinction": { file: "neanderthal.glb", name: "neanderthal", targetSize: 2.55, rotationY: 0 },
+      "First pottery": { file: "pottery.glb", name: "pottery", targetSize: 2.5, rotationY: 0 },
     };
     /* Earth station models, lazy-loaded with the same island loader as Life,
        Hominid Era, and Early Civilizations. Each replaces its procedural
@@ -2834,22 +2944,46 @@ let ArchipelagoWorld;
         if (!islStops.length) continue;
         const inAp = isl.inGate ? safeApproach(isl, bridgeApproach(isl.inGate.bridge, false)) : null;
         const outAp = isl.outGate ? safeApproach(isl, bridgeApproach(isl.outGate.bridge, true)) : null;
-        const nodes = [];
-        if (inAp) nodes.push({ x: inAp.x, z: inAp.z, stop: -1 });
-        const lineHere = earthLayout === "line" && isl === earthIsland;
-        if (lineHere && inAp) for (const v of EARTH_LINE_VIA_IN) nodes.push({ x: isl.cx + v.x, z: isl.cz + v.z, stop: -1 });
-        for (const st of islStops) nodes.push({ x: st.walkPos.x, z: st.walkPos.z, stop: stops.indexOf(st) });
-        if (lineHere && outAp) for (const v of EARTH_LINE_VIA_OUT) nodes.push({ x: isl.cx + v.x, z: isl.cz + v.z, stop: -1 });
-        if (outAp) nodes.push({ x: outAp.x, z: outAp.z, stop: -1 });
-        const routed = [nodes[0]];
-        for (let i = 0; i < nodes.length - 1; i++) {
-          const leg = routeLeg(isl, nodes[i], nodes[i + 1]);
-          for (let k = 1; k < leg.length; k++) routed.push(leg[k]);
-        }
-        const dense = nodes.length === 1 ? [{ x: nodes[0].x, z: nodes[0].z, node: nodes[0] }] : samplePolyline(isl, routed, RAIL_STEP);
-        for (const p of dense) {
-          const stIdx = p.node && p.node.stop != null ? p.node.stop : -1;
-          add(p.x, p.z, terrainY(isl, p.x, p.z), false, stIdx);
+        if (isl.hominidTrail && isl.hominidTrail.length > 1) {
+          // Follow the rounded serpentine itself so U-turns stay curved and Indy never cuts a chord.
+          if (inAp) add(inAp.x, inAp.z, terrainY(isl, inAp.x, inAp.z), false, -1);
+          const worldTrail = isl.hominidTrail.map((p) => ({ x: isl.cx + p.x, z: isl.cz + p.z }));
+          const tags = worldTrail.map(() => -1);
+          for (const st of islStops) {
+            let best = 0, bd = Infinity;
+            for (let i = 0; i < worldTrail.length; i++) {
+              const d = Math.hypot(worldTrail[i].x - st.walkPos.x, worldTrail[i].z - st.walkPos.z);
+              if (d < bd) { bd = d; best = i; }
+            }
+            tags[best] = stops.indexOf(st);
+            st.walkPos.x = worldTrail[best].x;
+            st.walkPos.z = worldTrail[best].z;
+            st.walkPos.y = railGroundY(st.walkPos.x, st.walkPos.z);
+            // Front of the exhibit faces the walker standing at this trail stop.
+            st.marker.rotation.y = Math.atan2(st.walkPos.x - st.position.x, st.walkPos.z - st.position.z);
+          }
+          for (let i = 0; i < worldTrail.length; i++) {
+            add(worldTrail[i].x, worldTrail[i].z, terrainY(isl, worldTrail[i].x, worldTrail[i].z), false, tags[i]);
+          }
+          if (outAp) add(outAp.x, outAp.z, terrainY(isl, outAp.x, outAp.z), false, -1);
+        } else {
+          const nodes = [];
+          if (inAp) nodes.push({ x: inAp.x, z: inAp.z, stop: -1 });
+          const lineHere = earthLayout === "line" && isl === earthIsland;
+          if (lineHere && inAp) for (const v of EARTH_LINE_VIA_IN) nodes.push({ x: isl.cx + v.x, z: isl.cz + v.z, stop: -1 });
+          for (const st of islStops) nodes.push({ x: st.walkPos.x, z: st.walkPos.z, stop: stops.indexOf(st) });
+          if (lineHere && outAp) for (const v of EARTH_LINE_VIA_OUT) nodes.push({ x: isl.cx + v.x, z: isl.cz + v.z, stop: -1 });
+          if (outAp) nodes.push({ x: outAp.x, z: outAp.z, stop: -1 });
+          const routed = [nodes[0]];
+          for (let i = 0; i < nodes.length - 1; i++) {
+            const leg = routeLeg(isl, nodes[i], nodes[i + 1]);
+            for (let k = 1; k < leg.length; k++) routed.push(leg[k]);
+          }
+          const dense = nodes.length === 1 ? [{ x: nodes[0].x, z: nodes[0].z, node: nodes[0] }] : samplePolyline(isl, routed, RAIL_STEP);
+          for (const p of dense) {
+            const stIdx = p.node && p.node.stop != null ? p.node.stop : -1;
+            add(p.x, p.z, terrainY(isl, p.x, p.z), false, stIdx);
+          }
         }
         if (outAp && ei < islands.length - 1) {
           const br = isl.outGate.bridge;

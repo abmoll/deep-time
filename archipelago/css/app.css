@@ -36,7 +36,7 @@ button:focus-visible, a:focus-visible {
 }
 .top {
   position: fixed;
-  z-index: 4;
+  z-index: 7;
   top: 0;
   left: 0;
   right: 0;
@@ -91,13 +91,17 @@ button:focus-visible, a:focus-visible {
   letter-spacing: 0.04em;
 }
 #refresh-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   font: 600 20px/1 system-ui;
   letter-spacing: 0;
   cursor: pointer;
   flex: none;
+  position: relative;
+  z-index: 1;
+  touch-action: manipulation;
+  pointer-events: auto;
 }
 .top { gap: 8px; }
 #credits {
@@ -655,6 +659,8 @@ body.plate-mode .brand {
   left: max(16px, env(safe-area-inset-left));
   bottom: calc(108px + env(safe-area-inset-bottom));
   width: min(360px, calc(100vw - 32px));
+  max-height: min(42vh, 280px);
+  overflow: auto;
   padding: 14px 16px 12px;
   background: rgba(8, 10, 18, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.16);
