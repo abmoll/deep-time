@@ -29,7 +29,28 @@ html, body {
   box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.45);
   z-index: 1;
 }
-button, a { -webkit-tap-highlight-color: transparent; }
+button, a,
+.era-label, .era-pin, .era-btn, .dot, .gate-tag, .v-item,
+.hud-tools button, #earth-layout button,
+#prev, #next, #back, #card-close, #card-play,
+#videos-close, #player-close, #credits-close, #teaser-enter {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+.dot[aria-current="true"]:focus:not(:focus-visible) {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.dot.vid:focus:not(:focus-visible) {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
 button:focus-visible, a:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
@@ -374,7 +395,10 @@ button:focus-visible, a:focus-visible {
   font: 15px/1.3 Georgia, serif;
 }
 .v-item small { display: block; color: var(--muted); font: 11px/1.3 system-ui; letter-spacing: 0.04em; }
-.v-item:hover, .v-item:focus-visible { background: rgba(255, 255, 255, 0.06); }
+.v-item:focus-visible { background: rgba(255, 255, 255, 0.06); }
+@media (hover: hover) and (pointer: fine) {
+  .v-item:hover { background: rgba(255, 255, 255, 0.06); }
+}
 #player[hidden] { display: none; }
 #player { position: fixed; inset: 0; z-index: 8; }
 .player-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.62); }
@@ -604,8 +628,10 @@ body.plate-mode #pin { visibility: hidden; }
 .era-pin.flip span { left: auto; right: 28px; }
 .era-pin.current i { width: 15px; height: 15px; }
 .era-pin.current span,
-.era-pin:hover span,
 .era-pin:focus-visible span { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .era-pin:hover span { display: block; }
+}
 @media (min-width: 900px) {
   .era-pin span { display: block; }
 }
