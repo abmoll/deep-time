@@ -69,7 +69,7 @@ let ArchipelagoWorld;
     return createRockMaterial();
   }
 
-  /* Hominid Era test layout: one scenic expedition trail from the Life bridge
+  /* Hominid Era layout: one wavy lazy-S expedition trail from the Life bridge
      to the Early Civilizations bridge. Other islands keep the original grid. */
   function hominidFrame(isl, life, civ) {
     const toLife = { x: life.cx - isl.cx, z: life.cz - isl.cz };
@@ -117,69 +117,49 @@ let ArchipelagoWorld;
       const s = trailR / r;
       return { x: p.x * s, z: p.z * s };
     };
-    const halfWidth = (n, radius) => Math.sqrt(Math.max(16, radius * radius - n * n));
     const samplesEN = [];
-    const pushEN = (e, n) => {
-      const p = clampTrail(P(e, n));
-      const last = samplesEN[samplesEN.length - 1];
-      if (last && Math.hypot(p.x - last.x, p.z - last.z) < 0.28) return;
-      samplesEN.push(p);
-    };
-    const addLineEN = (e0, n0, e1, n1) => {
-      const a = P(e0, n0), b = P(e1, n1);
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const steps = Math.max(2, Math.round(len / 1.15));
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
-        pushEN(e0 + (e1 - e0) * t, n0 + (n1 - n0) * t);
-      }
-    };
-    const addCurveEN = (e0, n0, e1, n1, e2, n2) => {
-      const steps = 14;
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps, u = 1 - t;
-        pushEN(u * u * e0 + 2 * u * t * e1 + t * t * e2, u * u * n0 + 2 * u * t * n1 + t * t * n2);
-      }
-    };
-    // Four full-width sweeps from the Life bridge to the Early Civilizations bridge.
-    // Each sweep runs nearly rim to rim; the ends join with smooth semicircle U-turns.
+    // Wavy lazy S from the Life bridge to the Early Civilizations bridge.
+    // The upper curve sweeps east, the lower curve drifts west, and gentle
+    // waviness keeps the park-trail feel without straight bars or hairpins.
     const nSpan = out.n - inn.n;
-    const sweepN = [0, 1, 2, 3].map((i) => inn.n + nSpan * (0.16 + 0.68 * (i / 3)));
-    const sweepEnd = sweepN.map((n, i) => {
-      const next = sweepN[Math.min(3, i + 1)];
-      const prev = sweepN[Math.max(0, i - 1)];
-      const gap = i === 0 ? Math.abs(next - n) : i === 3 ? Math.abs(n - prev) : Math.max(Math.abs(n - prev), Math.abs(next - n));
-      const turnR = Math.max(6.5, gap * 0.5);
-      const midN = i < 3 ? (n + next) * 0.5 : (prev + n) * 0.5;
-      const reach = halfWidth(midN, trailR - 0.4);
-      return { n, turnR, left: -reach + turnR, right: reach - turnR };
-    });
+    const waypoints = [
+      inGate,
+      P(inn.e + 16, inn.n + nSpan * 0.05),
+      P(-2, inn.n + nSpan * 0.12),
+      P(16, inn.n + nSpan * 0.20),
+      P(30, inn.n + nSpan * 0.30),
+      P(37.5, inn.n + nSpan * 0.42),
+      P(32, inn.n + nSpan * 0.52),
+      P(16, inn.n + nSpan * 0.60),
+      P(-2, inn.n + nSpan * 0.68),
+      P(-18, inn.n + nSpan * 0.76),
+      P(-31, inn.n + nSpan * 0.84),
+      P(out.e + 10, out.n - nSpan * 0.06),
+      outGate,
+    ].map(clampTrail);
+    const guide = new THREE.CatmullRomCurve3(
+      waypoints.map((p) => new THREE.Vector3(p.x, 0, p.z)),
+      false,
+      "centripetal",
+      0.5
+    );
+    const guidePts = guide.getSpacedPoints(150);
     samplesEN.push(clampTrail(inGate));
-    const first = sweepEnd[0];
-    addCurveEN(inn.e, inn.n, first.left - 2, inn.n + nSpan * 0.06, first.left, first.n);
-    for (let i = 0; i < 4; i++) {
-      const sweep = sweepEnd[i];
-      const leftToRight = i % 2 === 0;
-      if (leftToRight) addLineEN(sweep.left, sweep.n, sweep.right, sweep.n);
-      else addLineEN(sweep.right, sweep.n, sweep.left, sweep.n);
-      if (i === 3) break;
-      const next = sweepEnd[i + 1];
-      const midN = (sweep.n + next.n) * 0.5;
-      const radius = Math.abs(next.n - sweep.n) * 0.5;
-      const turnSteps = 18;
-      for (let k = 1; k <= turnSteps; k++) {
-        const theta = (k / turnSteps) * Math.PI;
-        if (leftToRight) {
-          // Right-hand U-turn bulging toward the east rim.
-          pushEN(sweep.right + radius * Math.sin(theta), midN - radius * Math.cos(theta));
-        } else {
-          // Left-hand U-turn bulging toward the west rim.
-          pushEN(sweep.left - radius * Math.sin(theta), midN - radius * Math.cos(theta));
-        }
-      }
+    for (let i = 1; i < guidePts.length - 1; i++) {
+      const prev = guidePts[i - 1];
+      const next = guidePts[i + 1];
+      let tx = next.x - prev.x, tz = next.z - prev.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const t = i / (guidePts.length - 1);
+      const env = Math.sin(Math.PI * t);
+      const wave = env * (3.0 * Math.sin(t * Math.PI * 4.6 + 0.4) + 1.35 * Math.sin(t * Math.PI * 8.0 - 0.5));
+      const p = clampTrail({ x: guidePts[i].x - tz * wave, z: guidePts[i].z + tx * wave });
+      const last = samplesEN[samplesEN.length - 1];
+      if (last && Math.hypot(p.x - last.x, p.z - last.z) < 0.28) continue;
+      samplesEN.push(p);
     }
-    const last = sweepEnd[3];
-    addCurveEN(last.left, last.n, last.left - 2, out.n - nSpan * 0.06, out.e, out.n);
+    samplesEN.push(clampTrail(outGate));
     const curve = new THREE.CatmullRomCurve3(
       samplesEN.map((p) => new THREE.Vector3(p.x, 0, p.z)),
       false,
@@ -242,7 +222,7 @@ let ArchipelagoWorld;
       };
       const plus = cand(1);
       const minus = cand(-1);
-      // Prefer the inland side so exhibits stay inside the rim on the outer sweeps.
+      // Prefer the inland side so exhibits stay inside the rim on the outer bends.
       let sgn = plus.r <= minus.r ? 1 : -1;
       if (lastSide && ((lastSide > 0 && minus.inside) || (lastSide < 0 && plus.inside))) {
         const keep = lastSide > 0 ? plus : minus;
@@ -308,10 +288,16 @@ let ArchipelagoWorld;
         const wx = walk[i].x, wz = walk[i].z;
         let sx = local[i].x - wx, sz = local[i].z - wz;
         const sd = Math.hypot(sx, sz) || 0.0001;
-        if (sd < 5.8) {
+        if (sd < 5.8 || sd > 7.4) {
           sx /= sd; sz /= sd;
-          local[i].x = wx + sx * 5.8;
-          local[i].z = wz + sz * 5.8;
+          const beside = sd < 5.8 ? 5.8 : 7.4;
+          local[i].x = wx + sx * beside;
+          local[i].z = wz + sz * beside;
+        }
+        const rr = Math.hypot(local[i].x, local[i].z);
+        if (rr > rim) {
+          local[i].x *= rim / rr;
+          local[i].z *= rim / rr;
         }
         local[i].rot = Math.atan2(wx - local[i].x, wz - local[i].z);
       }
@@ -2945,7 +2931,7 @@ let ArchipelagoWorld;
         const inAp = isl.inGate ? safeApproach(isl, bridgeApproach(isl.inGate.bridge, false)) : null;
         const outAp = isl.outGate ? safeApproach(isl, bridgeApproach(isl.outGate.bridge, true)) : null;
         if (isl.hominidTrail && isl.hominidTrail.length > 1) {
-          // Follow the rounded serpentine itself so U-turns stay curved and Indy never cuts a chord.
+          // Follow the lazy S itself so the bends stay curved and Indy never cuts a chord.
           if (inAp) add(inAp.x, inAp.z, terrainY(isl, inAp.x, inAp.z), false, -1);
           const worldTrail = isl.hominidTrail.map((p) => ({ x: isl.cx + p.x, z: isl.cz + p.z }));
           const tags = worldTrail.map(() => -1);
