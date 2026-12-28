@@ -4,11 +4,13 @@
   --muted: #b7b6c8;
   --panel: rgba(8, 10, 18, 0.82);
   --line: rgba(255, 255, 255, 0.16);
+  --vv-bottom: 0px;
 }
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
   height: 100%;
+  height: 100dvh;
   background: #02030a;
   color: var(--ink);
   font-family: system-ui, sans-serif;
@@ -21,6 +23,7 @@ html, body {
   height: 100%;
   display: block;
   touch-action: none;
+  z-index: 0;
 }
 #veil {
   position: fixed;
@@ -58,6 +61,7 @@ button:focus-visible, a:focus-visible {
 .top {
   position: fixed;
   z-index: 7;
+  transform: translateZ(0);
   top: 0;
   left: 0;
   right: 0;
@@ -140,7 +144,7 @@ button:focus-visible, a:focus-visible {
 #credits[hidden] { display: none; }
 #credits p { margin: 0; padding: 8px 14px 0; color: #d5d3e4; font: 13px/1.45 system-ui; }
 #credits a { color: #c9d4ff; }
-#labels { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+#labels { position: fixed; inset: 0; z-index: 3; pointer-events: none; transform: translateZ(0); }
 .era-label {
   position: absolute;
   left: 0;
@@ -193,10 +197,10 @@ button:focus-visible, a:focus-visible {
 }
 #card {
   position: fixed;
-  z-index: 4;
+  z-index: 5;
   left: 50%;
-  bottom: calc(92px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  bottom: calc(92px + env(safe-area-inset-bottom) + var(--vv-bottom));
+  transform: translateX(-50%) translateZ(0);
   width: min(440px, calc(100% - 28px));
   padding: 14px 16px 12px;
   background: var(--panel);
@@ -272,12 +276,13 @@ button:focus-visible, a:focus-visible {
 #card-inspect[hidden] { display: none; }
 .bottom {
   position: fixed;
-  z-index: 4;
+  z-index: 6;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--vv-bottom);
   padding: 0 16px calc(10px + env(safe-area-inset-bottom));
   pointer-events: none;
+  transform: translateZ(0);
 }
 .controls {
   display: flex;
@@ -286,9 +291,14 @@ button:focus-visible, a:focus-visible {
   pointer-events: auto;
 }
 #prev, #next {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
   flex: none;
+  padding: 0;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -471,7 +481,7 @@ button:focus-visible, a:focus-visible {
   .player-frame { margin-top: 8vh; }
 }
 @media (max-height: 520px) {
-  #card { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  #card { bottom: calc(72px + env(safe-area-inset-bottom) + var(--vv-bottom)); }
   #card-text { max-height: 2.8em; }
   #hint { display: none; }
 }
@@ -794,7 +804,8 @@ body.plate-mode .brand {
 /* Earth station layout toggle (3D walk, Earth island only). */
 #earth-layout {
   position: fixed;
-  z-index: 4;
+  z-index: 5;
+  transform: translateZ(0);
   left: calc(12px + env(safe-area-inset-left));
   top: calc(104px + env(safe-area-inset-top));
   display: flex;
@@ -825,7 +836,8 @@ body.plate-mode .brand {
 #indy-btn[hidden] { display: none; }
 #indy-btn[aria-pressed="false"] { opacity: 0.72; }
 
-#lucy-viewer[hidden] { display: none; }
+#lucy-viewer[hidden] { display: none !important; pointer-events: none !important; }
+#lucy-viewer[hidden] canvas { display: none !important; visibility: hidden !important; }
 #lucy-viewer { position: fixed; inset: 0; z-index: 8; }
 .lucy-viewer-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.62); }
 .lucy-viewer-frame {
