@@ -6,6 +6,7 @@ import { createRockMaterial, createTerrainMaterial, createSandMaterial, remember
 import { buildNature } from "./nature.js";
 import { IslandModels } from "./modelLoader.js";
 import { CosmosStations } from "./cosmosStations.js";
+import { LucyViewer } from "./lucyViewer.js";
 let ArchipelagoWorld;
 (function () {
   const SURFACE = 11.2;
@@ -1336,87 +1337,17 @@ let ArchipelagoWorld;
       ChatGPT: { file: "chatgpt.glb", name: "chatgpt", targetSize: 2.65, rotationY: 0.2 },
     };
     const lifeMotion = [];
-    /* first_life.glb and eukaryote.glb are the only Life exhibits with
-       transmission > 0. That extra Three.js transmission pass fights the
-       offscreen water-reflection render and makes the cells flicker on phone.
-       Keep the glassy biological look with standard alpha instead. */
     function stabilizeCellExhibit(fit) {
-      const outer = {
-        "prokaryote-membrane": 0.4,
-        "micro-bubble": 0.38,
-        "glass-stand": 0.38,
-      };
-      const innerGlass = {
-        "prokaryote-cytoplasm": 0.42,
-      };
-      fit.traverse((o) => {
-        if (!o.isMesh || !o.material) return;
-        const mat = o.material;
-        const name = mat.name || "";
-        /* Eukaryote membrane/cytoplasm are cutaway hemispheres (doubleSided in
-           the GLB). FrontSide culled the inner face, so keep DoubleSide and a
-           flicker-safe alpha shell that stays visible and translucent. */
-        if (name === "eu-membrane" || name === "eu-cytoplasm") {
-          mat.transmission = 0;
-          mat.thickness = 0;
-          mat.transparent = true;
-          mat.depthWrite = false;
-          mat.depthTest = true;
-          mat.side = THREE.DoubleSide;
-          mat.polygonOffset = true;
-          mat.polygonOffsetFactor = 1;
-          mat.polygonOffsetUnits = 1;
-          mat.metalness = 0;
-          if (name === "eu-membrane") {
-            mat.opacity = 0.35;
-            mat.roughness = 0.1;
-            if (mat.color) mat.color.setHex(0x58c4dc);
-            mat.clearcoat = 0.55;
-            mat.clearcoatRoughness = 0.12;
-            if (!mat.emissive) mat.emissive = new THREE.Color(0x1b5e73);
-            else mat.emissive.setHex(0x1b5e73);
-            mat.emissiveIntensity = 0.18;
-            o.renderOrder = 2;
-          } else {
-            mat.opacity = 0.1;
-            mat.roughness = Math.min(mat.roughness == null ? 0.18 : mat.roughness, 0.22);
-            if (mat.clearcoat != null) mat.clearcoat = 0.08;
-            if (mat.emissive) mat.emissive.setHex(0x000000);
-            mat.emissiveIntensity = 0;
-            o.renderOrder = 1;
-          }
-          mat.needsUpdate = true;
-          return;
-        }
-        if (mat.transmission > 0 || outer[name] != null || innerGlass[name] != null) {
-          mat.transmission = 0;
-          mat.thickness = 0;
-          mat.transparent = true;
-          mat.opacity = outer[name] != null ? outer[name] : (innerGlass[name] != null ? innerGlass[name] : 0.4);
-          mat.depthWrite = false;
-          mat.depthTest = true;
-          mat.side = THREE.FrontSide;
-          mat.polygonOffset = true;
-          mat.polygonOffsetFactor = 1;
-          mat.polygonOffsetUnits = 1;
-          mat.roughness = Math.min(mat.roughness == null ? 0.18 : mat.roughness, 0.22);
-          mat.metalness = 0;
-          if (mat.clearcoat == null || mat.clearcoat < 0.35) mat.clearcoat = 0.45;
-          if (mat.clearcoatRoughness == null) mat.clearcoatRoughness = 0.18;
-          if (!mat.emissive) mat.emissive = new THREE.Color(0x6ec8b0);
-          mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, 0.18);
-          o.renderOrder = outer[name] != null ? 2 : 1;
-          mat.needsUpdate = true;
-          return;
-        }
-        if (mat.transparent) {
-          mat.depthWrite = false;
-          mat.polygonOffset = true;
-          mat.polygonOffsetFactor = 1;
-          mat.polygonOffsetUnits = 1;
-          if (name === "flagellum" || name === "eu-er" || name === "eu-nucleus") o.renderOrder = 1;
-          mat.needsUpdate = true;
-        }
+      IslandModels.stabilizeCellExhibit(fit);
+    }
+    function tagInspectable(marker, object) {
+      const event = marker.userData.event;
+      if (!event || !object || !LucyViewer.canTapStation(event.n)) return;
+      const spec = LucyViewer.exhibitFor(event.n);
+      object.userData.inspectExhibit = spec.id;
+      object.traverse((o) => {
+        o.userData.event = event;
+        o.userData.inspectExhibit = spec.id;
       });
     }
     function registerEarlyCivStation(event, marker) {
@@ -1448,17 +1379,7 @@ let ArchipelagoWorld;
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
-          if (mountSpec.name === "sapiens") {
-            const fit = marker.getObjectByName("creature-model:sapiens");
-            if (fit) {
-              const eventData = marker.userData.event;
-              fit.userData.inspectExhibit = "sapiens";
-              fit.traverse((o) => {
-                o.userData.event = eventData;
-                o.userData.inspectExhibit = "sapiens";
-              });
-            }
-          }
+          tagInspectable(marker, marker.getObjectByName("creature-model:" + mountSpec.name));
           if (mountSpec.name === "lucy" && marker.userData.stop) refreshStationKeep(marker.userData.stop);
           if (mountSpec.name === "heidelbergensis") {
             const fit = marker.getObjectByName("creature-model:heidelbergensis");
@@ -1513,6 +1434,7 @@ let ArchipelagoWorld;
           });
         },
       });
+      tagInspectable(marker, marker.children.find((c) => c.userData && c.userData.placeholderVisual));
       if (event.n !== "Lucy") return;
       // Articulated A.L. 288-1 reconstruction stands beside the existing fossil
       // slab, grounded and facing the walker. The original Lucy display stays.
@@ -1728,6 +1650,7 @@ let ArchipelagoWorld;
       }
       const spec = LIFE_CREATURES[event.n];
       if (!spec) return;
+      tagInspectable(marker, marker.children.find((c) => c.userData && c.userData.placeholderVisual));
       IslandModels.registerIslandModel("Life", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
@@ -1746,6 +1669,7 @@ let ArchipelagoWorld;
               stabilizeCellExhibit(fit);
               lifeMotion.push(fit);
             }
+            tagInspectable(marker, fit);
           }
         },
       });

@@ -1212,6 +1212,10 @@ window.THREE = THREE;
         showChrome();
       }
     },
+    getStationMarker(eventName) {
+      const stop = findStop(eventName);
+      return stop ? stop.marker : null;
+    },
   });
   function pauseRender() {
     pauses++;

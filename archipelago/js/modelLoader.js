@@ -62,6 +62,40 @@ function loadIslandModels(islandId) {
   for (const spec of list) loadEntry(islandId, spec);
 }
 
+function isolateMaterials(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    o.material = Array.isArray(o.material) ? o.material.map((mat) => mat.clone()) : o.material.clone();
+  });
+}
+
+/* Fit a cloned object: centre on its footprint, lowest point at y = 0, then scale so
+   its largest dimension equals targetSize. Returns a holder group. */
+function fitObject(source, targetSize) {
+  const model = source.clone(true);
+  isolateMaterials(model);
+  model.position.set(0, 0, 0);
+  model.rotation.set(0, 0, 0);
+  model.scale.set(1, 1, 1);
+  model.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.isSkinnedMesh) o.frustumCulled = false;
+    }
+  });
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  model.position.set(-center.x, -box.min.y, -center.z);
+  const fit = new THREE.Group();
+  fit.add(model);
+  const longest = Math.max(size.x, size.y, size.z, 0.001);
+  fit.scale.setScalar(targetSize / longest);
+  return fit;
+}
+
 /* Fit a cloned glTF scene: centre on its footprint, lowest point at y = 0, then scale so
    its largest dimension equals targetSize. Returns a holder group in marker-local space. */
 function fitModel(gltf, targetSize) {
@@ -82,6 +116,87 @@ function fitModel(gltf, targetSize) {
   fit.add(model);
   fit.scale.setScalar(targetSize / Math.max(size.x, size.y, size.z));
   return fit;
+}
+
+/* first_life.glb and eukaryote.glb use transmission. That extra pass fights
+   other renders, so keep the glassy look with standard alpha instead. */
+function stabilizeCellExhibit(fit) {
+  const outer = {
+    "prokaryote-membrane": 0.4,
+    "micro-bubble": 0.38,
+    "glass-stand": 0.38,
+  };
+  const innerGlass = {
+    "prokaryote-cytoplasm": 0.42,
+  };
+  fit.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((mat) => {
+      const name = mat.name || "";
+      if (name === "eu-membrane" || name === "eu-cytoplasm") {
+        mat.transmission = 0;
+        mat.thickness = 0;
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.depthTest = true;
+        mat.side = THREE.DoubleSide;
+        mat.polygonOffset = true;
+        mat.polygonOffsetFactor = 1;
+        mat.polygonOffsetUnits = 1;
+        mat.metalness = 0;
+        if (name === "eu-membrane") {
+          mat.opacity = 0.35;
+          mat.roughness = 0.1;
+          if (mat.color) mat.color.setHex(0x58c4dc);
+          mat.clearcoat = 0.55;
+          mat.clearcoatRoughness = 0.12;
+          if (!mat.emissive) mat.emissive = new THREE.Color(0x1b5e73);
+          else mat.emissive.setHex(0x1b5e73);
+          mat.emissiveIntensity = 0.18;
+          o.renderOrder = 2;
+        } else {
+          mat.opacity = 0.1;
+          mat.roughness = Math.min(mat.roughness == null ? 0.18 : mat.roughness, 0.22);
+          if (mat.clearcoat != null) mat.clearcoat = 0.08;
+          if (mat.emissive) mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+          o.renderOrder = 1;
+        }
+        mat.needsUpdate = true;
+        return;
+      }
+      if (mat.transmission > 0 || outer[name] != null || innerGlass[name] != null) {
+        mat.transmission = 0;
+        mat.thickness = 0;
+        mat.transparent = true;
+        mat.opacity = outer[name] != null ? outer[name] : (innerGlass[name] != null ? innerGlass[name] : 0.4);
+        mat.depthWrite = false;
+        mat.depthTest = true;
+        mat.side = THREE.FrontSide;
+        mat.polygonOffset = true;
+        mat.polygonOffsetFactor = 1;
+        mat.polygonOffsetUnits = 1;
+        mat.roughness = Math.min(mat.roughness == null ? 0.18 : mat.roughness, 0.22);
+        mat.metalness = 0;
+        if (mat.clearcoat == null || mat.clearcoat < 0.35) mat.clearcoat = 0.45;
+        if (mat.clearcoatRoughness == null) mat.clearcoatRoughness = 0.18;
+        if (!mat.emissive) mat.emissive = new THREE.Color(0x6ec8b0);
+        mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, 0.18);
+        o.renderOrder = outer[name] != null ? 2 : 1;
+        mat.needsUpdate = true;
+        return;
+      }
+      if (mat.transparent) {
+        mat.depthWrite = false;
+        mat.polygonOffset = true;
+        mat.polygonOffsetFactor = 1;
+        mat.polygonOffsetUnits = 1;
+        if (name === "flagellum" || name === "eu-er" || name === "eu-nucleus") o.renderOrder = 1;
+        mat.needsUpdate = true;
+      }
+    });
+  });
 }
 
 /* Mount a creature standing on top of its station pedestal, replacing the procedural
@@ -116,6 +231,9 @@ const IslandModels = {
   loadGltf,
   mountCreatureOnPedestal,
   fitModel,
+  fitObject,
+  isolateMaterials,
+  stabilizeCellExhibit,
   status,
   startedIslands: () => [...started],
 };

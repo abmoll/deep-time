@@ -274,6 +274,15 @@ button:focus-visible, a:focus-visible {
   font: 700 14px system-ui;
 }
 #card-inspect[hidden] { display: none; }
+#card-inspect:focus,
+#card-inspect:focus-visible,
+#prev:focus,
+#prev:focus-visible,
+#next:focus,
+#next:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 .bottom {
   position: fixed;
   z-index: 6;
