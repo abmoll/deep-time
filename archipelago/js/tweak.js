@@ -58,6 +58,7 @@ export function mountTweakPanel() {
   background: rgba(8, 10, 18, 0.92); color: #f6f3ec; border: 1px solid rgba(255,255,255,0.16);
   border-radius: 14px; font: 12px/1.35 system-ui, sans-serif; pointer-events: auto;
 }
+#tweak-panel[hidden] { display: none; }
 #tweak-panel.collapsed { max-height: none; width: auto; }
 #tweak-panel.collapsed .tweak-body { display: none; }
 #tweak-panel .tweak-head {
@@ -67,6 +68,11 @@ export function mountTweakPanel() {
 #tweak-panel.collapsed .tweak-head { border-bottom: 0; }
 #tweak-panel .tweak-body { overflow: auto; padding: 8px 10px 12px; }
 #tweak-panel h3 { margin: 10px 0 6px; font: 600 11px/1 system-ui; letter-spacing: 0.08em; color: #b7b6c8; }
+#tweak-panel .tweak-expand {
+  width: 100%; margin: 10px 0 6px; text-align: left;
+  letter-spacing: 0.08em; font: 600 11px/1 system-ui;
+}
+#tweak-panel .tweak-globals[hidden] { display: none; }
 #tweak-panel label.row { display: grid; grid-template-columns: 92px 1fr 58px; gap: 6px; align-items: center; margin: 0 0 6px; }
 #tweak-panel input[type="range"] { width: 100%; }
 #tweak-panel input[type="number"], #tweak-panel input[type="color"], #tweak-panel select, #tweak-panel textarea {
@@ -79,17 +85,12 @@ export function mountTweakPanel() {
 }
 #tweak-panel .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 #tweak-panel textarea { min-height: 72px; margin-top: 6px; font: 11px/1.35 ui-monospace, monospace; }
-#tweak-tab {
-  position: fixed; z-index: 9; right: calc(10px + env(safe-area-inset-right));
-  top: calc(56px + env(safe-area-inset-top));
-}
 @media (max-width: 760px) {
   #tweak-panel {
     top: auto; left: 8px; right: 8px; width: auto;
     bottom: calc(92px + env(safe-area-inset-bottom) + var(--vv-bottom, 0px));
     max-height: 38dvh;
   }
-  #tweak-tab { top: auto; right: 10px; bottom: calc(92px + env(safe-area-inset-bottom) + var(--vv-bottom, 0px)); }
 }
 `;
   document.head.appendChild(style);
@@ -101,49 +102,16 @@ export function mountTweakPanel() {
   head.appendChild(collapseBtn);
   const body = el("div", { className: "tweak-body" });
   panel.append(head, body);
+  panel.hidden = true;
   document.body.appendChild(panel);
 
-  const tab = el("button", { id: "tweak-tab", type: "button", text: "Tweaks" });
-  tab.hidden = true;
-  document.body.appendChild(tab);
-
+  const tweakBtn = document.getElementById("tweak-btn");
   function setOpen(open) {
+    panel.hidden = !open;
     panel.classList.toggle("collapsed", !open);
-    panel.hidden = false;
-    tab.hidden = open;
-    collapseBtn.textContent = open ? "Hide" : "Show";
-    if (!open) panel.classList.add("collapsed");
+    if (tweakBtn) tweakBtn.setAttribute("aria-expanded", open ? "true" : "false");
   }
-  collapseBtn.addEventListener("click", () => setOpen(panel.classList.contains("collapsed")));
-  tab.addEventListener("click", () => setOpen(true));
-
-  body.appendChild(el("h3", { text: "GLOBALS" }));
-  const gState = tw.globals();
-  const gInputs = {};
-  for (const spec of GLOBALS) {
-    const range = el("input", { type: "range", min: spec.min, max: spec.max, step: spec.step });
-    const num = el("input", { type: "number", min: spec.min, max: spec.max, step: spec.step });
-    range.value = gState[spec.key];
-    num.value = fmt(gState[spec.key]);
-    const row = el("label", { className: "row" });
-    row.append(el("span", { text: spec.label }), range, num);
-    body.appendChild(row);
-    const apply = (v) => {
-      const n = Number(v);
-      if (!isFinite(n)) return;
-      range.value = n;
-      num.value = fmt(n);
-      tw.setGlobals({ [spec.key]: n });
-    };
-    range.addEventListener("input", () => apply(range.value));
-    num.addEventListener("change", () => apply(num.value));
-    gInputs[spec.key] = { range, num };
-  }
-  const skyRow = el("label", { className: "row" });
-  const skyColor = el("input", { type: "color", value: gState.skyColor || "#ffffff" });
-  skyRow.append(el("span", { text: "Sky color" }), skyColor, el("span"));
-  body.appendChild(skyRow);
-  skyColor.addEventListener("input", () => tw.setGlobals({ skyColor: skyColor.value }));
+  collapseBtn.addEventListener("click", () => setOpen(false));
 
   body.appendChild(el("h3", { text: "STATION / EXHIBIT" }));
   const select = el("select", { id: "tweak-station" });
@@ -187,6 +155,44 @@ export function mountTweakPanel() {
     minus.addEventListener("click", () => apply(Number(num.value) - STEPS[spec.key]));
     plus.addEventListener("click", () => apply(Number(num.value) + STEPS[spec.key]));
   }
+
+  const globalsBar = el("button", { type: "button", className: "tweak-expand", text: "Globals ▸" });
+  globalsBar.setAttribute("aria-expanded", "false");
+  const globalsBox = el("div", { className: "tweak-globals" });
+  globalsBox.hidden = true;
+  body.append(globalsBar, globalsBox);
+  globalsBar.addEventListener("click", () => {
+    const open = globalsBox.hidden;
+    globalsBox.hidden = !open;
+    globalsBar.setAttribute("aria-expanded", open ? "true" : "false");
+    globalsBar.textContent = open ? "Globals ▾" : "Globals ▸";
+  });
+  const gState = tw.globals();
+  const gInputs = {};
+  for (const spec of GLOBALS) {
+    const range = el("input", { type: "range", min: spec.min, max: spec.max, step: spec.step });
+    const num = el("input", { type: "number", min: spec.min, max: spec.max, step: spec.step });
+    range.value = gState[spec.key];
+    num.value = fmt(gState[spec.key]);
+    const row = el("label", { className: "row" });
+    row.append(el("span", { text: spec.label }), range, num);
+    globalsBox.appendChild(row);
+    const apply = (v) => {
+      const n = Number(v);
+      if (!isFinite(n)) return;
+      range.value = n;
+      num.value = fmt(n);
+      tw.setGlobals({ [spec.key]: n });
+    };
+    range.addEventListener("input", () => apply(range.value));
+    num.addEventListener("change", () => apply(num.value));
+    gInputs[spec.key] = { range, num };
+  }
+  const skyRow = el("label", { className: "row" });
+  const skyColor = el("input", { type: "color", value: gState.skyColor || "#ffffff" });
+  skyRow.append(el("span", { text: "Sky color" }), skyColor, el("span"));
+  globalsBox.appendChild(skyRow);
+  skyColor.addEventListener("input", () => tw.setGlobals({ skyColor: skyColor.value }));
 
   const actions = el("div", { className: "actions" });
   const resetItem = el("button", { type: "button", text: "Reset item" });
@@ -245,8 +251,11 @@ export function mountTweakPanel() {
   });
 
   fillItem(selected);
+  setOpen(false);
   window.__TWEAK__ = {
-    open: () => !panel.classList.contains("collapsed"),
+    open: () => !panel.hidden,
+    openPanel() { setOpen(true); },
+    toggle() { setOpen(panel.hidden); },
     select(name) {
       if (!name) return;
       fillItem(name);
