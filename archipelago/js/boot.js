@@ -33,7 +33,7 @@ if (window.visualViewport) {
 }
 const q = new URLSearchParams(location.search);
 const assetQuery = q.get("_r") ? ("?_r=" + encodeURIComponent(q.get("_r"))) : "";
-if (q.has("audit") || q.get("view") === "3d") {
+if (q.has("audit") || q.get("view") === "3d" || q.get("tweak") === "1") {
   await import("./main.js" + assetQuery);
 } else {
   await import("./plates.js" + assetQuery);

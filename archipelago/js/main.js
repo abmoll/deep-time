@@ -1464,7 +1464,11 @@ window.THREE = THREE;
     const dy = event.clientY - drag.y;
     const dt = performance.now() - drag.t;
     // Dragging always just looks around; events change only via taps, buttons, or keys.
-    if (drag.moved < 8) activate(pick(event.clientX, event.clientY));
+    if (drag.moved < 8) {
+      const hit = pick(event.clientX, event.clientY);
+      if (window.__TWEAK__ && window.__TWEAK__.onPick) window.__TWEAK__.onPick(hit);
+      activate(hit);
+    }
     if (drag.moved >= 8) lastLookAt = performance.now() / 1000;
     drag = null;
     endTouch(event);
@@ -1490,7 +1494,7 @@ window.THREE = THREE;
 
   addEventListener("wheel", (event) => {
     if (mode !== "island" || playerOpen() || !videosPanel.hidden) return;
-    if (event.target.closest("#card-text, #videos-panel")) return;
+    if (event.target.closest("#card-text, #videos-panel, #tweak-panel")) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : 1;
     followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, riseLevel > 0 ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
@@ -1498,6 +1502,7 @@ window.THREE = THREE;
 
   addEventListener("keydown", (event) => {
     if (document.body.classList.contains("plate-mode")) return;
+    if (event.target && event.target.closest && event.target.closest("#tweak-panel, #tweak-json")) return;
     if (event.key === "Escape") {
       if (LucyViewer.isOpen()) LucyViewer.close();
       else if (playerOpen()) closeVideo();
@@ -2011,6 +2016,10 @@ window.THREE = THREE;
     else if (params.has("event")) {
       const stop = findStop(params.get("event"));
       if (stop) enterIsland(stop, { back: 3.05 });
+    }
+    if (params.get("tweak") === "1") {
+      const q = params.get("_r") ? ("?_r=" + encodeURIComponent(params.get("_r"))) : "";
+      import("./tweak.js" + q).then((mod) => mod.mountTweakPanel()).catch((err) => console.warn("Tweak panel failed", err));
     }
   });
 })();
