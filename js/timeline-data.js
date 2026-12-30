@@ -765,6 +765,7 @@
         "Columbus reaches the Americas": "videos/columbus",
         "Newton's Principia": "videos/principia",
         "Theory of relativity": "videos/relativity",
+        "Laetoli footprints": "videos/afarensis-laetoli",
       };
       // dots: circle = event, diamond = invention; same size; filled with the era's color
       const INV = new Set(
