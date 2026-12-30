@@ -1172,6 +1172,7 @@ function mountAll() {
     try {
       mount(spec.marker, build(), spec.event.n);
       spec.mounted = true;
+      if (CosmosStations.afterMount) CosmosStations.afterMount(spec);
     } catch (err) {
       console.warn("Cosmos station model failed; keeping the placeholder:", spec.event.n, err);
     }

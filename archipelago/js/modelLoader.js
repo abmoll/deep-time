@@ -48,6 +48,7 @@ function loadEntry(islandId, spec) {
     spec.mount(gltf, spec.marker, spec);
     spec.state = "mounted";
     mounted.push(spec.name || spec.url);
+    if (IslandModels.afterMount) IslandModels.afterMount(spec);
   }).catch((err) => {
     spec.state = "failed";
     console.warn("Island model did not load; keeping the placeholder:", spec.url, err);

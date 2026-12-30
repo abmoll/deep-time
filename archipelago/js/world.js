@@ -7,6 +7,7 @@ import { buildNature } from "./nature.js";
 import { IslandModels } from "./modelLoader.js";
 import { CosmosStations } from "./cosmosStations.js";
 import { LucyViewer } from "./lucyViewer.js";
+import { OVERRIDES } from "./overrides.js";
 let ArchipelagoWorld;
 (function () {
   const SURFACE = 11.2;
@@ -1115,6 +1116,30 @@ let ArchipelagoWorld;
   function create(scene, renderer, camera, opts) {
     const coarse = !!opts.coarse;
     const DT = window.DeepTime;
+    const sFile = (OVERRIDES && OVERRIDES.stations) || {};
+    const gFile = (OVERRIDES && OVERRIDES.globals) || {};
+    const liveStation = {};
+    const modelDefaults = {};
+    const poseDefaults = {};
+    for (const name of Object.keys(sFile)) liveStation[name] = Object.assign({}, sFile[name]);
+    const gLive = Object.assign({}, gFile);
+    function modelTune(name, spec) {
+      const o = liveStation[name] || {};
+      return {
+        targetSize: o.targetSize != null ? o.targetSize : spec.targetSize,
+        rotationY: o.rotationY != null ? o.rotationY : (spec.rotationY || 0),
+        tiltX: o.tiltX != null ? o.tiltX : (spec.tiltX || 0),
+      };
+    }
+    function rememberModel(name, spec) {
+      if (!modelDefaults[name]) {
+        modelDefaults[name] = {
+          rotationY: spec.rotationY || 0,
+          tiltX: spec.tiltX || 0,
+          targetSize: spec.targetSize,
+        };
+      }
+    }
     const flowMats = [];
     const islands = DT.eras.map((era, index) => {
       const events = DT.ev.filter((e) => e.era === era[0]);
@@ -1353,13 +1378,16 @@ let ArchipelagoWorld;
     function registerEarlyCivStation(event, marker) {
       const spec = EARLY_CIV_STATIONS[event.n];
       if (!spec) return;
+      rememberModel(event.n, spec);
+      const tune = modelTune(event.n, spec);
+      marker.userData.mountedSize = tune.targetSize;
       IslandModels.registerIslandModel("Early Civilizations", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
-        targetSize: spec.targetSize,
-        rotationY: spec.rotationY,
-        tiltX: 0,
+        targetSize: tune.targetSize,
+        rotationY: tune.rotationY,
+        tiltX: tune.tiltX,
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
@@ -1369,13 +1397,16 @@ let ArchipelagoWorld;
     function registerHominidStation(event, marker) {
       const spec = HOMINID_STATIONS[event.n];
       if (!spec) return;
+      rememberModel(event.n, spec);
+      const tune = modelTune(event.n, spec);
+      marker.userData.mountedSize = tune.targetSize;
       IslandModels.registerIslandModel("Hominid Era", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
-        targetSize: spec.targetSize,
-        rotationY: spec.rotationY,
-        tiltX: spec.tiltX || 0,
+        targetSize: tune.targetSize,
+        rotationY: tune.rotationY,
+        tiltX: tune.tiltX,
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
@@ -1603,13 +1634,16 @@ let ArchipelagoWorld;
     function registerEarthStation(event, marker) {
       const spec = EARTH_STATIONS[event.n];
       if (!spec) return;
+      rememberModel(event.n, spec);
+      const tune = modelTune(event.n, spec);
+      marker.userData.mountedSize = tune.targetSize;
       IslandModels.registerIslandModel("Earth", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
-        targetSize: spec.targetSize,
-        rotationY: spec.rotationY,
-        tiltX: 0,
+        targetSize: tune.targetSize,
+        rotationY: tune.rotationY,
+        tiltX: tune.tiltX,
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
@@ -1621,13 +1655,16 @@ let ArchipelagoWorld;
     function registerModernStation(event, marker) {
       const spec = MODERN_STATIONS[event.n];
       if (!spec) return;
+      rememberModel(event.n, spec);
+      const tune = modelTune(event.n, spec);
+      marker.userData.mountedSize = tune.targetSize;
       IslandModels.registerIslandModel("Modern", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
-        targetSize: spec.targetSize,
-        rotationY: spec.rotationY,
-        tiltX: 0,
+        targetSize: tune.targetSize,
+        rotationY: tune.rotationY,
+        tiltX: tune.tiltX,
         baseY: 0,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
@@ -1640,6 +1677,8 @@ let ArchipelagoWorld;
         let fallback = null;
         marker.traverse((o) => { if (o.name === "tiktaalik-fallback") fallback = o; });
         if (!fallback) return;
+        rememberModel(event.n, { targetSize: 1.75, rotationY: Math.PI / 2, tiltX: 0 });
+        marker.userData.mountedSize = modelTune(event.n, { targetSize: 1.75 }).targetSize;
         IslandModels.registerIslandModel("Life", {
           url: new URL("tiktaalik.glb", MODEL_DIR).href,
           name: "tiktaalik",
@@ -1650,14 +1689,17 @@ let ArchipelagoWorld;
       }
       const spec = LIFE_CREATURES[event.n];
       if (!spec) return;
+      rememberModel(event.n, spec);
+      const tune = modelTune(event.n, spec);
+      marker.userData.mountedSize = tune.targetSize;
       tagInspectable(marker, marker.children.find((c) => c.userData && c.userData.placeholderVisual));
       IslandModels.registerIslandModel("Life", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
-        targetSize: spec.targetSize,
-        rotationY: spec.rotationY,
-        tiltX: spec.tiltX || 0,
+        targetSize: tune.targetSize,
+        rotationY: tune.rotationY,
+        tiltX: tune.tiltX,
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
@@ -1719,6 +1761,10 @@ let ArchipelagoWorld;
         if (isl.name === "Hominid Era") registerHominidStation(event, marker);
         if (isl.name === "Earth") registerEarthStation(event, marker);
         if (isl.name === "Modern") registerModernStation(event, marker);
+        if (isl.name === "Cosmos") {
+          rememberModel(event.n, { targetSize: 1, rotationY: 0, tiltX: 0 });
+          marker.userData.mountedSize = modelTune(event.n, { targetSize: 1 }).targetSize;
+        }
         worldPts.push(position.clone().setY(SURFACE + 0.42));
       });
       hero(isl, group, opts.tier || (coarse ? "phone" : "high"));
@@ -1727,6 +1773,8 @@ let ArchipelagoWorld;
       isl.mesh = rock;
       scene.add(group);
     });
+    capturePoseDefaults();
+    applyStationPoses();
 
     const bridges = bridgePlans;
     const deckTex = plankTexture();
@@ -2068,6 +2116,8 @@ let ArchipelagoWorld;
     const fill = new THREE.DirectionalLight(0xffc48a, 0.42);
     fill.position.set(70, 40, -50);
     scene.add(fill);
+    const ambient = new THREE.AmbientLight(0xffffff, gLive.ambient != null ? gLive.ambient : 0);
+    scene.add(ambient);
 
     const sky = new Sky();
     sky.scale.setScalar(1600);
@@ -2159,6 +2209,15 @@ let ArchipelagoWorld;
     const skyU = sky.material.uniforms;
     skyU.mieCoefficient.value = 0.004;
     skyU.mieDirectionalG.value = 0.78;
+    const skyBase = {
+      horizon: sunsetDome.material.uniforms.uHorizon.value.clone(),
+      peach: sunsetDome.material.uniforms.uPeach.value.clone(),
+      rose: sunsetDome.material.uniforms.uRose.value.clone(),
+      zenith: sunsetDome.material.uniforms.uZenith.value.clone(),
+    };
+    const fogNear0 = scene.fog.near;
+    const fogFar0 = scene.fog.far;
+    applyGlobals();
     const mood = (spec) => ({
       fog: new THREE.Color(spec.fog),
       hemiSky: new THREE.Color(spec.hemiSky),
@@ -2216,10 +2275,14 @@ let ArchipelagoWorld;
       scene.fog.color.copy(curFog);
       hemi.color.copy(curSky);
       hemi.groundColor.copy(curGround);
+      hemi.intensity = gLive.hemi != null ? gLive.hemi : 0.85;
+      ambient.intensity = gLive.ambient != null ? gLive.ambient : 0;
       key.color.copy(curKey);
-      key.intensity = THREE.MathUtils.damp(key.intensity, m.keyI, 2, dt || 0.016);
+      key.intensity = THREE.MathUtils.damp(key.intensity, gLive.sun != null ? gLive.sun : m.keyI, 2, dt || 0.016);
       fill.color.set(m.fill);
       fill.intensity = THREE.MathUtils.damp(fill.intensity, m.fillI, 2, dt || 0.016);
+      if (gLive.fogNear != null) scene.fog.near = gLive.fogNear;
+      if (gLive.fogFar != null) scene.fog.far = gLive.fogFar;
       sky.visible = false;
       // The overview keeps its old dark backdrop; every 3D walk era gets the sunset dome.
       const walking = traveler.visible;
@@ -3108,7 +3171,9 @@ let ArchipelagoWorld;
         st.position.set(isl.cx + x, SURFACE, isl.cz + z);
         isl.local[i].x = x;
         isl.local[i].z = z;
+        poseDefaults[st.event.n] = { x: st.position.x, y: st.marker.position.y, z: st.position.z };
       });
+      applyStationPoses();
       const route = [];
       if (isl.inGate) route.push({ x: isl.inGate.position.x - isl.cx, z: isl.inGate.position.z - isl.cz });
       for (const p of isl.local) route.push({ x: p.x, z: p.z });
@@ -3187,9 +3252,274 @@ let ArchipelagoWorld;
     }
     rebuildTimeTrack();
 
+    function capturePoseDefaults() {
+      for (const stop of stops) {
+        poseDefaults[stop.event.n] = {
+          x: stop.position.x,
+          y: stop.marker.position.y,
+          z: stop.position.z,
+        };
+      }
+    }
+    function applyStationPose(stop, force) {
+      const base = poseDefaults[stop.event.n];
+      if (!base) return;
+      const o = liveStation[stop.event.n] || {};
+      if (!force && o.x == null && o.y == null && o.z == null) return;
+      const x = o.x != null ? o.x : base.x;
+      const y = o.y != null ? o.y : base.y;
+      const z = o.z != null ? o.z : base.z;
+      const isl = stop.era;
+      stop.marker.position.x = x - isl.cx;
+      stop.marker.position.y = y;
+      stop.marker.position.z = z - isl.cz;
+      stop.position.set(x, SURFACE, z);
+      if (isl.local && isl.local[stop.localIndex]) {
+        isl.local[stop.localIndex].x = stop.marker.position.x;
+        isl.local[stop.localIndex].z = stop.marker.position.z;
+      }
+    }
+    function applyStationPoses(force) {
+      for (const stop of stops) applyStationPose(stop, force);
+    }
+    function exhibitRoot(marker) {
+      let found = null;
+      marker.traverse((o) => {
+        if (found || !o.name) return;
+        if (o.name === "creature-model:lucy-articulated") return;
+        if (o.name.indexOf("creature-model:") === 0 || o.name.indexOf("cosmos-station:") === 0 || o.name === "tiktaalik-model") found = o;
+      });
+      return found;
+    }
+    function reseatExhibit(fit, marker) {
+      const modern = marker.userData.stop && marker.userData.stop.era.name === "Modern";
+      const cosmos = fit.name && fit.name.indexOf("cosmos-station:") === 0;
+      const tik = fit.name === "tiktaalik-model";
+      fit.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(fit);
+      if (!isFinite(box.min.y)) return;
+      if (tik) return;
+      const baseY = cosmos ? 0.38 : modern ? 0 : 0.36;
+      fit.position.y += baseY - box.min.y;
+    }
+    function applyLiveModel(stop) {
+      const o = liveStation[stop.event.n];
+      if (!o || (o.rotationY == null && o.tiltX == null && o.targetSize == null)) return;
+      const fit = exhibitRoot(stop.marker);
+      if (!fit) return;
+      const def = modelDefaults[stop.event.n] || { rotationY: 0, tiltX: 0, targetSize: 1 };
+      if (fit.userData.tweakScale0 == null) {
+        const defSize = def.targetSize != null ? def.targetSize : 1;
+        const mounted = stop.marker.userData.mountedSize != null ? stop.marker.userData.mountedSize : defSize;
+        fit.userData.tweakSize0 = defSize;
+        fit.userData.tweakScale0 = (fit.scale.x || 1) * (defSize / (mounted || 1));
+      }
+      const size = o.targetSize != null ? o.targetSize : fit.userData.tweakSize0;
+      const size0 = fit.userData.tweakSize0 || 1;
+      fit.scale.setScalar(fit.userData.tweakScale0 * (size / size0));
+      fit.rotation.y = o.rotationY != null ? o.rotationY : def.rotationY;
+      fit.rotation.x = o.tiltX != null ? o.tiltX : def.tiltX;
+      if (fit.userData.baseRotY != null) fit.userData.baseRotY = fit.rotation.y;
+      reseatExhibit(fit, stop.marker);
+    }
+    function hasModelLive() {
+      for (const name of Object.keys(liveStation)) {
+        const o = liveStation[name];
+        if (o && (o.rotationY != null || o.tiltX != null || o.targetSize != null)) return true;
+      }
+      return false;
+    }
+    function applyLiveModels() {
+      if (!hasModelLive()) return;
+      for (const stop of stops) applyLiveModel(stop);
+    }
+    function applyGlobals() {
+      if (gLive.water != null) ocean.mesh.position.y = gLive.water;
+      const su = sunsetDome.material.uniforms;
+      if (gLive.skyColor != null || gLive.skyBrightness != null) {
+        const tint = new THREE.Color(gLive.skyColor || "#ffffff");
+        const bright = gLive.skyBrightness != null ? gLive.skyBrightness : 1;
+        su.uHorizon.value.copy(skyBase.horizon).multiply(tint).multiplyScalar(bright);
+        su.uPeach.value.copy(skyBase.peach).multiply(tint).multiplyScalar(bright);
+        su.uRose.value.copy(skyBase.rose).multiply(tint).multiplyScalar(bright);
+        su.uZenith.value.copy(skyBase.zenith).multiply(tint).multiplyScalar(bright);
+      }
+      if (gLive.fogNear != null) scene.fog.near = gLive.fogNear;
+      if (gLive.fogFar != null) scene.fog.far = gLive.fogFar;
+    }
+    function stationState(stop) {
+      const pose = poseDefaults[stop.event.n] || { x: stop.position.x, y: stop.marker.position.y, z: stop.position.z };
+      const def = modelDefaults[stop.event.n] || { rotationY: 0, tiltX: 0, targetSize: 1 };
+      const o = liveStation[stop.event.n] || {};
+      return {
+        name: stop.event.n,
+        era: stop.era.name,
+        x: o.x != null ? o.x : pose.x,
+        y: o.y != null ? o.y : pose.y,
+        z: o.z != null ? o.z : pose.z,
+        rotationY: o.rotationY != null ? o.rotationY : def.rotationY,
+        tiltX: o.tiltX != null ? o.tiltX : def.tiltX,
+        targetSize: o.targetSize != null ? o.targetSize : (def.targetSize != null ? def.targetSize : 1),
+      };
+    }
+    function changedJSON() {
+      const globals = {};
+      const gNow = {
+        sun: gLive.sun,
+        hemi: gLive.hemi,
+        ambient: gLive.ambient,
+        fogNear: gLive.fogNear,
+        fogFar: gLive.fogFar,
+        skyColor: gLive.skyColor,
+        skyBrightness: gLive.skyBrightness,
+        water: gLive.water,
+      };
+      const gDef = { hemi: 0.85, ambient: 0, fogNear: fogNear0, fogFar: fogFar0, skyColor: "#ffffff", skyBrightness: 1, water: 0 };
+      for (const key of Object.keys(gNow)) {
+        if (gNow[key] == null) continue;
+        if (gDef[key] != null && gNow[key] === gDef[key]) continue;
+        globals[key] = typeof gNow[key] === "number" ? Math.round(gNow[key] * 1000) / 1000 : gNow[key];
+      }
+      const stations = {};
+      for (const stop of stops) {
+        const o = liveStation[stop.event.n];
+        if (!o) continue;
+        const pose = poseDefaults[stop.event.n];
+        const def = modelDefaults[stop.event.n] || { rotationY: 0, tiltX: 0, targetSize: 1 };
+        const row = {};
+        const rnd = (v) => Math.round(v * 1000) / 1000;
+        if (o.x != null && o.x !== pose.x) row.x = rnd(o.x);
+        if (o.y != null && o.y !== pose.y) row.y = rnd(o.y);
+        if (o.z != null && o.z !== pose.z) row.z = rnd(o.z);
+        if (o.rotationY != null && o.rotationY !== def.rotationY) row.rotationY = rnd(o.rotationY);
+        if (o.tiltX != null && o.tiltX !== def.tiltX) row.tiltX = rnd(o.tiltX);
+        if (o.targetSize != null && o.targetSize !== def.targetSize) row.targetSize = rnd(o.targetSize);
+        if (Object.keys(row).length) stations[stop.event.n] = row;
+      }
+      const out = {};
+      if (Object.keys(globals).length) out.globals = globals;
+      if (Object.keys(stations).length) out.stations = stations;
+      return JSON.stringify(out);
+    }
+    IslandModels.afterMount = (spec) => {
+      if (spec && spec.marker && spec.marker.userData.stop) applyLiveModel(spec.marker.userData.stop);
+    };
+    CosmosStations.afterMount = (spec) => {
+      if (spec && spec.marker && spec.marker.userData.stop) applyLiveModel(spec.marker.userData.stop);
+    };
+
     let reflectFailed = false;
     return {
       SURFACE,
+      tweak: {
+        stations() {
+          return stops.map((stop) => stationState(stop));
+        },
+        get(name) {
+          const stop = stops.find((item) => item.event.n === name);
+          return stop ? stationState(stop) : null;
+        },
+        setStation(name, patch) {
+          const stop = stops.find((item) => item.event.n === name);
+          if (!stop || !patch) return null;
+          liveStation[name] = Object.assign({}, liveStation[name], patch);
+          applyStationPose(stop, true);
+          applyLiveModel(stop);
+          if (patch.x != null || patch.y != null || patch.z != null) rail.rebuild();
+          return stationState(stop);
+        },
+        resetStation(name) {
+          delete liveStation[name];
+          const stop = stops.find((item) => item.event.n === name);
+          if (!stop) return null;
+          applyStationPose(stop, true);
+          const fit = exhibitRoot(stop.marker);
+          const def = modelDefaults[name] || { rotationY: 0, tiltX: 0, targetSize: 1 };
+          if (fit && fit.userData.tweakScale0 != null) {
+            fit.scale.setScalar(fit.userData.tweakScale0);
+            fit.rotation.y = def.rotationY;
+            fit.rotation.x = def.tiltX;
+            if (fit.userData.baseRotY != null) fit.userData.baseRotY = def.rotationY;
+            reseatExhibit(fit, stop.marker);
+          }
+          rail.rebuild();
+          return stationState(stop);
+        },
+        globals() {
+          return {
+            sun: gLive.sun != null ? gLive.sun : key.intensity,
+            hemi: gLive.hemi != null ? gLive.hemi : hemi.intensity,
+            ambient: gLive.ambient != null ? gLive.ambient : ambient.intensity,
+            fogNear: gLive.fogNear != null ? gLive.fogNear : scene.fog.near,
+            fogFar: gLive.fogFar != null ? gLive.fogFar : scene.fog.far,
+            skyColor: gLive.skyColor || "#ffffff",
+            skyBrightness: gLive.skyBrightness != null ? gLive.skyBrightness : 1,
+            water: gLive.water != null ? gLive.water : ocean.mesh.position.y,
+          };
+        },
+        setGlobals(patch) {
+          if (!patch) return this.globals();
+          Object.assign(gLive, patch);
+          applyGlobals();
+          return this.globals();
+        },
+        resetAll() {
+          for (const keyName of Object.keys(liveStation)) delete liveStation[keyName];
+          for (const keyName of Object.keys(gLive)) delete gLive[keyName];
+          applyStationPoses(true);
+          for (const stop of stops) {
+            const fit = exhibitRoot(stop.marker);
+            const def = modelDefaults[stop.event.n] || { rotationY: 0, tiltX: 0, targetSize: 1 };
+            if (!fit || fit.userData.tweakScale0 == null) continue;
+            fit.scale.setScalar(fit.userData.tweakScale0);
+            fit.rotation.y = def.rotationY;
+            fit.rotation.x = def.tiltX;
+            if (fit.userData.baseRotY != null) fit.userData.baseRotY = def.rotationY;
+            reseatExhibit(fit, stop.marker);
+          }
+          ocean.mesh.position.y = 0;
+          scene.fog.near = fogNear0;
+          scene.fog.far = fogFar0;
+          const su = sunsetDome.material.uniforms;
+          su.uHorizon.value.copy(skyBase.horizon);
+          su.uPeach.value.copy(skyBase.peach);
+          su.uRose.value.copy(skyBase.rose);
+          su.uZenith.value.copy(skyBase.zenith);
+          applyGlobals();
+          rail.rebuild();
+        },
+        changedJSON,
+        highlight(name) {
+          for (const stop of stops) {
+            let ring = stop.marker.getObjectByName("tweak-highlight");
+            if (stop.event.n !== name) {
+              if (ring) ring.visible = false;
+              continue;
+            }
+            if (!ring) {
+              ring = new THREE.Group();
+              ring.name = "tweak-highlight";
+              const band = new THREE.Mesh(
+                new THREE.RingGeometry(1.7, 2.35, 40),
+                new THREE.MeshBasicMaterial({ color: 0xfff1a8, side: THREE.DoubleSide, depthWrite: false, transparent: true, opacity: 1 })
+              );
+              band.rotation.x = -Math.PI / 2;
+              band.position.y = 0.08;
+              band.userData.noFootprint = true;
+              band.renderOrder = 4;
+              const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.06, 0.06, 3.4, 8),
+                new THREE.MeshBasicMaterial({ color: 0xfff1a8 })
+              );
+              pole.position.y = 1.8;
+              pole.userData.noFootprint = true;
+              ring.add(band, pole);
+              stop.marker.add(ring);
+            }
+            ring.visible = true;
+          }
+        },
+      },
       islands,
       stops,
       bridges,
@@ -3247,6 +3577,7 @@ let ArchipelagoWorld;
         }
         timeTrack.visible = traveler.visible;
         pinLucyArticulated();
+        applyLiveModels();
         // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
         if (traveler.visible) {
           const px = traveler.position.x, pz = traveler.position.z;
