@@ -33,8 +33,30 @@ if (window.visualViewport) {
 }
 const q = new URLSearchParams(location.search);
 const assetQuery = q.get("_r") ? ("?_r=" + encodeURIComponent(q.get("_r"))) : "";
-if (q.has("audit") || q.get("view") === "3d" || q.get("tweak") === "1") {
+if (q.has("audit") || q.get("view") === "3d") {
   await import("./main.js" + assetQuery);
 } else {
   await import("./plates.js" + assetQuery);
+}
+if (q.get("tweak") === "1") {
+  const tweakBtn = document.getElementById("tweak-btn");
+  if (tweakBtn) {
+    tweakBtn.hidden = false;
+    tweakBtn.addEventListener("click", async () => {
+      if (window.__TWEAK__ && window.__TWEAK__.toggle) {
+        window.__TWEAK__.toggle();
+        return;
+      }
+      const plate = document.getElementById("plate");
+      if (plate) plate.hidden = true;
+      document.body.classList.remove("plate-mode");
+      document.body.classList.add("view-3d");
+      if (!window.ARCH) {
+        await import("./main.js" + assetQuery);
+        await window.ARCH.ready;
+      } else if (window.ARCH.wake) window.ARCH.wake();
+      for (let i = 0; i < 40 && !window.__TWEAK__; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+      if (window.__TWEAK__ && window.__TWEAK__.openPanel) window.__TWEAK__.openPanel();
+    });
+  }
 }

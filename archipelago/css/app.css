@@ -106,7 +106,7 @@ button:focus-visible, a:focus-visible {
 #videos-btn, #prev, #next, .dot, .era-btn, .v-item, #card-play, #player-close, #videos-close {
   cursor: pointer;
 }
-#videos-btn, #credits-btn, #indy-btn, #refresh-btn {
+#videos-btn, #credits-btn, #indy-btn, #refresh-btn, #tweak-btn {
   border: 1px solid var(--line);
   background: var(--panel);
   color: #fff;
@@ -755,8 +755,16 @@ body.plate-mode .brand {
   #teaser { left: 12px; right: 12px; width: auto; }
   #teaser h2 { font-size: 22px; }
   #videos-btn, #credits-btn, #indy-btn { padding: 7px 10px; font-size: 12px; }
+  #tweak-btn { padding: 7px 10px; font-size: 12px; }
   #refresh-btn { width: 40px; height: 40px; font-size: 18px; }
   .hud-tools { max-width: min(100%, calc(100vw - 128px)); gap: 4px; }
+  body:has(#tweak-btn:not([hidden])) .wordmark { font-size: 16px; letter-spacing: 0.08em; }
+  body:has(#tweak-btn:not([hidden])) .hud-tools { max-width: min(100%, calc(100vw - 84px)); gap: 3px; }
+  body:has(#tweak-btn:not([hidden])) #refresh-btn { width: 32px; height: 32px; font-size: 15px; }
+  body:has(#tweak-btn:not([hidden])) #videos-btn,
+  body:has(#tweak-btn:not([hidden])) #credits-btn,
+  body:has(#tweak-btn:not([hidden])) #indy-btn,
+  body:has(#tweak-btn:not([hidden])) #tweak-btn { padding: 5px 6px; font-size: 10px; }
   #back { letter-spacing: 0.08em; font-size: 11px; }
 }
 
@@ -842,7 +850,7 @@ body.plate-mode .brand {
   color: #2a1a0c;
 }
 
-#indy-btn[hidden] { display: none; }
+#indy-btn[hidden], #tweak-btn[hidden] { display: none; }
 #indy-btn[aria-pressed="false"] { opacity: 0.72; }
 
 #lucy-viewer[hidden] { display: none !important; pointer-events: none !important; }
