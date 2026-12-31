@@ -4062,13 +4062,7 @@ let ArchipelagoWorld;
               band.position.y = 0.08;
               band.userData.noFootprint = true;
               band.renderOrder = 4;
-              const pole = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.06, 0.06, 3.4, 8),
-                new THREE.MeshBasicMaterial({ color: 0xfff1a8 })
-              );
-              pole.position.y = 1.8;
-              pole.userData.noFootprint = true;
-              ring.add(band, pole);
+              ring.add(band);
               stop.marker.add(ring);
             }
             ring.visible = true;
