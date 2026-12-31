@@ -1470,29 +1470,42 @@ let ArchipelagoWorld;
       });
       tagInspectable(marker, marker.children.find((c) => c.userData && c.userData.placeholderVisual));
       if (event.n === "Out of Africa") {
-        // Close-up Homo sapiens cranium on its own small pedestal, beside the migrant.
+        // Larger Homo sapiens cranium floating beside the migrant, crown level with his head.
+        // 1.15 is about 2.3 times the earlier 0.5 display size so the skull reads on a phone.
         IslandModels.registerIslandModel("Hominid Era", {
           url: new URL("sapiens_cranium.glb", MODEL_DIR).href,
           name: "sapiens-cranium",
           marker,
-          targetSize: 1.02,
+          targetSize: 1.15,
           rotationY: 0,
-          offsetX: 0.48,
-          offsetZ: -0.08,
-          baseY: 0.36,
+          offsetX: 1.62,
+          offsetZ: 0,
           mount: (gltf, marker, mountSpec) => {
             const ox = mountSpec.offsetX || 0;
             const oz = mountSpec.offsetZ || 0;
             const fit = IslandModels.fitModel(gltf, mountSpec.targetSize);
             fit.rotation.y = mountSpec.rotationY || 0;
             fit.position.set(ox, 0, oz);
-            fit.updateMatrixWorld(true);
-            const box = new THREE.Box3().setFromObject(fit);
-            fit.position.y += mountSpec.baseY - box.min.y;
+            fit.traverse((o) => {
+              if (o.name === "plinth") o.visible = false;
+            });
             fit.name = "creature-model:sapiens-cranium";
             fit.userData.creature = "sapiens-cranium";
+            fit.userData.offsetX = ox;
+            fit.userData.offsetZ = oz;
+            const shadow = new THREE.Mesh(
+              new THREE.CircleGeometry(0.46, 22),
+              new THREE.MeshBasicMaterial({ color: 0x1a120c, transparent: true, opacity: 0.26, depthWrite: false })
+            );
+            shadow.rotation.x = -Math.PI / 2;
+            shadow.name = "sapiens-cranium-shadow";
+            shadow.userData.offsetX = ox;
+            shadow.userData.offsetZ = oz;
+            shadow.userData.noFootprint = true;
+            marker.add(shadow);
             marker.add(fit);
             tagInspectable(marker, fit);
+            pinSapiensCranium();
             if (marker.userData.stop) refreshStationKeep(marker.userData.stop);
           },
         });
@@ -1804,8 +1817,403 @@ let ArchipelagoWorld;
       isl.mesh = rock;
       scene.add(group);
     });
-    capturePoseDefaults();
-    applyStationPoses();
+    function islandBridgeClearance(isl, x, z) {
+      let best = Infinity;
+      let hit = null;
+      for (const br of bridgePlans) {
+        if (br.from !== isl && br.to !== isl) continue;
+        const c = closestOnPolyline(x, z, br.samples);
+        const d = Math.sqrt(c.d2);
+        if (d < best) {
+          best = d;
+          hit = { x: c.x, z: c.z, d };
+        }
+      }
+      for (const gate of gateways) {
+        if (gate.island !== isl) continue;
+        const sx = -gate.dir.z, sz = gate.dir.x;
+        for (const sgn of [-1, 1]) {
+          const px = gate.position.x + sx * sgn * 2.25;
+          const pz = gate.position.z + sz * sgn * 2.25;
+          const d = Math.hypot(x - px, z - pz);
+          if (d < best) {
+            best = d;
+            hit = { x: px, z: pz, d };
+          }
+        }
+      }
+      return hit;
+    }
+    function placeStation(stop, x, z) {
+      const isl = stop.era;
+      stop.marker.position.x = x - isl.cx;
+      stop.marker.position.z = z - isl.cz;
+      stop.position.x = x;
+      stop.position.z = z;
+      if (isl.local && isl.local[stop.localIndex]) {
+        isl.local[stop.localIndex].x = stop.marker.position.x;
+        isl.local[stop.localIndex].z = stop.marker.position.z;
+      }
+    }
+    function refreshIslandRoute(isl) {
+      const route = [];
+      if (isl.inGate) route.push({ x: isl.inGate.position.x - isl.cx, z: isl.inGate.position.z - isl.cz });
+      if (isl.hominidTrail) {
+        for (const p of isl.hominidTrail) route.push({ x: p.x, z: p.z });
+      } else if (isl.hominidWalk) {
+        for (const p of isl.hominidWalk) route.push({ x: p.x, z: p.z });
+      } else {
+        for (const p of isl.local) route.push({ x: p.x, z: p.z });
+      }
+      if (isl.outGate) route.push({ x: isl.outGate.position.x - isl.cx, z: isl.outGate.position.z - isl.cz });
+      isl.local.route = route;
+    }
+    function bridgeDistanceAt(isl, x, z) {
+      let best = Infinity;
+      for (const br of bridgePlans) {
+        if (br.from !== isl && br.to !== isl) continue;
+        best = Math.min(best, Math.sqrt(closestOnPolyline(x, z, br.samples).d2));
+      }
+      return best;
+    }
+    function nearestBridgeEnd(isl, x, z) {
+      let best = null;
+      for (const br of bridgePlans) {
+        if (br.from !== isl && br.to !== isl) continue;
+        const ends = [br.samples[0], br.samples[br.samples.length - 1]];
+        for (const end of ends) {
+          const d = Math.hypot(x - end.x, z - end.z);
+          if (!best || d < best.d) best = { x: end.x, z: end.z, d };
+        }
+      }
+      return best;
+    }
+    const BRIDGE_RAIL = BRIDGE_HALF + 0.2;
+    const BRIDGE_MESH_CLEAR = 4.25;
+    function stationPinned(stop) {
+      const o = liveStation[stop.event.n] || {};
+      return o.x != null || o.z != null;
+    }
+    function exhibitReach(stop) {
+      // Mounted exhibits are wider than the placeholder marker. These floors keep
+      // the long or wide models off the railing even before the GLB arrives.
+      const named = {
+        "Great Pyramid of Giza": 3.35,
+        "First tetrapods": 2.7,
+        "First oceans": 2.15,
+        "Maize domesticated": 2.15,
+        "First flowering plants": 1.7,
+        "First supernovae": 2.3,
+        "Earth forms": 2.2,
+        "The Moon forms": 2.3,
+        "Pangaea": 2.3,
+        "Snowball Earth": 2.2,
+        "Himalayas begin": 2.2,
+      };
+      return Math.max(stop.footprint || 0, named[stop.event.n] || 0, 1.1);
+    }
+    function bridgeGapAt(isl, x, z) {
+      let best = bridgeDistanceAt(isl, x, z) - BRIDGE_RAIL;
+      for (const gate of gateways) {
+        if (gate.island !== isl) continue;
+        const sx = -gate.dir.z, sz = gate.dir.x;
+        for (const sgn of [-1, 1]) {
+          const px = gate.position.x + sx * sgn * 2.25;
+          const pz = gate.position.z + sz * sgn * 2.25;
+          best = Math.min(best, Math.hypot(x - px, z - pz) - 0.2);
+        }
+      }
+      return best;
+    }
+    function stationCrowdsBridge(stop) {
+      return bridgeGapAt(stop.era, stop.position.x, stop.position.z) - exhibitReach(stop) < BRIDGE_MESH_CLEAR;
+    }
+    function meshBridgeClear(stop) {
+      stop.marker.updateMatrixWorld(true);
+      let minClear = Infinity;
+      const consider = (x, z) => {
+        minClear = Math.min(minClear, bridgeGapAt(stop.era, x, z));
+      };
+      stop.marker.traverse((o) => {
+        if (!o.isMesh || !o.visible || !o.geometry) return;
+        if (o.userData && (o.userData.pick || o.userData.noFootprint)) return;
+        if (o.material && o.material.colorWrite === false) return;
+        const pos = o.geometry.attributes && o.geometry.attributes.position;
+        if (!pos) return;
+        const step = Math.max(1, Math.floor(pos.count / 70));
+        const v = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i += step) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          consider(v.x, v.z);
+        }
+      });
+      return minClear;
+    }
+    function clearStationsFromBridges(onlyEra) {
+      // Move only exhibits that crowd a bridge, ramp, or gateway. A neighbor
+      // slides the smallest distance that restores spacing. Authored facing and
+      // the walker offset stay with the station, and a tweak override still wins.
+      const lineMode = earthLayout === "line";
+      // The reachability audit rejects stations closer than 7.2. Keep a little more room
+      // after a bridge move. Earth's line layout is authored tighter, so it keeps its own spacing.
+      const spacing = lineMode && onlyEra && onlyEra.name === "Earth" ? 0 : 7.35;
+      const origin = new Map();
+      for (const stop of stops) {
+        if (onlyEra && stop.era !== onlyEra) continue;
+        stop.home = { x: stop.position.x, z: stop.position.z, rot: stop.marker.rotation.y };
+        if (stop.walkPos) stop.homeWalk = { x: stop.walkPos.x, z: stop.walkPos.z };
+        origin.set(stop, { x: stop.position.x, z: stop.position.z });
+        stop.bridgeMove = 0;
+        stop.clearedFromBridge = false;
+        stop.bridgeNudge = false;
+        stop.walkReseated = false;
+      }
+      const touched = new Set();
+      const markMove = (stop, landing) => {
+        const start = origin.get(stop) || stop.home;
+        stop.bridgeMove = Math.hypot(stop.position.x - start.x, stop.position.z - start.z);
+        if (landing) stop.clearedFromBridge = stop.bridgeMove > 0.05;
+        else if (stop.bridgeMove > 0.05) stop.bridgeNudge = true;
+      };
+      const inside = (stop, x, z) => Math.hypot(x - stop.era.cx, z - stop.era.cz) <= stop.era.walk - 1.4;
+      const gapNeed = (stop) => BRIDGE_MESH_CLEAR + exhibitReach(stop);
+      const clearEnough = (stop, x, z) => bridgeGapAt(stop.era, x, z) >= gapNeed(stop);
+      const spaced = (stop, x, z, skip) => {
+        if (spacing <= 0) return true;
+        for (const other of stops) {
+          if (other === stop || other.era !== stop.era || other === skip) continue;
+          if (Math.hypot(other.position.x - x, other.position.z - z) < spacing) return false;
+        }
+        return true;
+      };
+      const commit = (stop, x, z, landing) => {
+        placeStation(stop, x, z);
+        markMove(stop, landing);
+        touched.add(stop.era);
+      };
+      const blockersOf = (stop, x, z) => stops.filter((other) => other !== stop && other.era === stop.era && Math.hypot(other.position.x - x, other.position.z - z) < spacing);
+      const nudgeNeighbor = (blocker, tx, tz, depth) => {
+        if (stationPinned(blocker) || depth > 2 || spacing <= 0) return false;
+        const start = { x: blocker.position.x, z: blocker.position.z };
+        let dx = start.x - tx, dz = start.z - tz;
+        let len = Math.hypot(dx, dz);
+        if (len < 0.2) {
+          dx = blocker.era.cx - tx;
+          dz = blocker.era.cz - tz;
+          len = Math.hypot(dx, dz) || 1;
+        }
+        dx /= len; dz /= len;
+        const tries = [[dx, dz], [-dz, dx], [dz, -dx], [-dx, -dz], [dx * 0.7 - dz * 0.7, dz * 0.7 + dx * 0.7], [dx * 0.7 + dz * 0.7, dz * 0.7 - dx * 0.7]];
+        for (const [sx0, sz0] of tries) {
+          const sl = Math.hypot(sx0, sz0) || 1;
+          const sx = sx0 / sl, sz = sz0 / sl;
+          let nx = start.x, nz = start.z;
+          let opened = false;
+          for (let hop = 0; hop < 18; hop++) {
+            nx += sx * 0.25;
+            nz += sz * 0.25;
+            if (!inside(blocker, nx, nz)) break;
+            if (bridgeGapAt(blocker.era, nx, nz) + 0.15 < Math.min(gapNeed(blocker), bridgeGapAt(blocker.era, start.x, start.z))) break;
+            if (Math.hypot(nx - tx, nz - tz) >= spacing + 0.05) { opened = true; break; }
+          }
+          if (!opened) continue;
+          let ok = true;
+          for (const other of blockersOf(blocker, nx, nz)) {
+            if (!nudgeNeighbor(other, nx, nz, depth + 1)) { ok = false; break; }
+          }
+          if (!ok || !spaced(blocker, nx, nz)) {
+            placeStation(blocker, start.x, start.z);
+            markMove(blocker, false);
+            if (blocker.bridgeMove < 0.05) blocker.bridgeNudge = false;
+            continue;
+          }
+          commit(blocker, nx, nz, false);
+          return true;
+        }
+        placeStation(blocker, start.x, start.z);
+        return false;
+      };
+      const nearestClearSpot = (stop, requireSpace) => {
+        const home = origin.get(stop) || stop.position;
+        const end = nearestBridgeEnd(stop.era, home.x, home.z);
+        let ix = 0, iz = 0;
+        if (end) {
+          ix = stop.era.cx - end.x;
+          iz = stop.era.cz - end.z;
+          const il = Math.hypot(ix, iz) || 1;
+          ix /= il; iz /= il;
+        }
+        let best = null;
+        for (let rad = 0.3; rad <= 12; rad += 0.3) {
+          for (let k = 0; k < 36; k++) {
+            const ang = (k / 36) * Math.PI * 2;
+            const x = home.x + Math.cos(ang) * rad;
+            const z = home.z + Math.sin(ang) * rad;
+            if (!inside(stop, x, z) || !clearEnough(stop, x, z)) continue;
+            if (stop.homeWalk && stop.home) {
+              const wx = stop.homeWalk.x + (x - stop.home.x);
+              const wz = stop.homeWalk.z + (z - stop.home.z);
+              if (!railInside(stop.era, wx, wz, 1.35)) continue;
+            }
+            if (requireSpace && !spaced(stop, x, z)) continue;
+            const inland = end ? (x - end.x) * ix + (z - end.z) * iz : 0;
+            if (end && inland < 0.2) continue;
+            let room = 12;
+            for (const other of stops) {
+              if (other === stop || other.era !== stop.era) continue;
+              room = Math.min(room, Math.hypot(other.position.x - x, other.position.z - z));
+            }
+            const score = rad - Math.min(room, spacing || 8) * 0.08 - inland * 0.01;
+            if (!best || score < best.score) best = { x, z, score, rad };
+          }
+          if (best) return best;
+        }
+        return best;
+      };
+      const landingStops = stops.filter((stop) => (!onlyEra || stop.era === onlyEra) && !stationPinned(stop) && stationCrowdsBridge(stop));
+      landingStops.sort((a, b) => bridgeGapAt(a.era, a.position.x, a.position.z) - bridgeGapAt(b.era, b.position.x, b.position.z));
+      for (const stop of landingStops) {
+        // Take the nearest clear spot, then slide only the neighbors that spot would crowd.
+        let spot = nearestClearSpot(stop, false);
+        if (spot && !spaced(stop, spot.x, spot.z)) {
+          const blocked = blockersOf(stop, spot.x, spot.z);
+          let ok = true;
+          for (const blocker of blocked) {
+            if (!nudgeNeighbor(blocker, spot.x, spot.z, 0)) { ok = false; break; }
+          }
+          if (!ok || !spaced(stop, spot.x, spot.z)) spot = nearestClearSpot(stop, true);
+        }
+        if (!spot) continue;
+        commit(stop, spot.x, spot.z, true);
+      }
+      for (const isl of touched) refreshIslandRoute(isl);
+      return touched.size > 0;
+    }
+    function walkCameraBlocked(stop, x, z) {
+      // The follow camera sits behind the walker, opposite the exhibit.
+      const dx = x - stop.position.x, dz = z - stop.position.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const cx = x + (dx / len) * 7.6;
+      const cz = z + (dz / len) * 7.6;
+      if (!railInside(stop.era, cx, cz, 0.2)) return true;
+      for (const other of stops) {
+        if (other === stop || other.era !== stop.era) continue;
+        const need = Math.max(other.keep || 3.2, other.footprint || 0) + 0.6;
+        if (Math.hypot(other.position.x - cx, other.position.z - cz) < need) return true;
+      }
+      return false;
+    }
+    function walkSpotOpen(stop, x, z, minClear) {
+      const isl = stop.era;
+      if (!railInside(isl, x, z, 1.25)) return false;
+      if (bridgeClearanceAt(isl, x, z) < minClear) return false;
+      for (const other of stops) {
+        if (other === stop || other.era !== isl) continue;
+        if (Math.hypot(other.position.x - x, other.position.z - z) < (other.keep || 3.2) + 0.35) return false;
+      }
+      return true;
+    }
+    function restoreMovedStationViews() {
+      // Keep the authored walker offset and facing after a bridge clearance move.
+      for (const stop of stops) {
+        if (!stop.home || !stop.walkPos) continue;
+        const moved = !!(stop.clearedFromBridge || stop.bridgeNudge);
+        if (!moved) continue;
+        stop.marker.rotation.y = stop.home.rot;
+        if (!stop.homeWalk) continue;
+        let x = stop.homeWalk.x + (stop.position.x - stop.home.x);
+        let z = stop.homeWalk.z + (stop.position.z - stop.home.z);
+        if (!railInside(stop.era, x, z, 1.35)) {
+          const pulled = clampInsideIsland(stop.era, x, z, 1.4);
+          x = pulled.x; z = pulled.z;
+        }
+        // Prefer the authored walker offset. A blocked follow-camera is not a reason
+        // to swing the stop around the exhibit and lose the front view.
+        if (walkSpotOpen(stop, x, z, 1.7)) {
+          stop.walkPos.x = x;
+          stop.walkPos.z = z;
+          stop.walkPos.y = railGroundY(x, z);
+          stop.walkReseated = false;
+          continue;
+        }
+        let faceX = stop.homeWalk.x - stop.home.x;
+        let faceZ = stop.homeWalk.z - stop.home.z;
+        const faceLen = Math.hypot(faceX, faceZ) || 1;
+        faceX /= faceLen; faceZ /= faceLen;
+        const radius = Math.max(stop.keep + 0.25, Math.hypot(stop.homeWalk.x - stop.home.x, stop.homeWalk.z - stop.home.z));
+        let best = null;
+        for (let k = 0; k < 28; k++) {
+          const ang = (k / 28) * Math.PI * 2;
+          const dx = Math.cos(ang), dz = Math.sin(ang);
+          const align = dx * faceX + dz * faceZ;
+          if (align < 0.55) continue;
+          const wx = stop.position.x + dx * radius;
+          const wz = stop.position.z + dz * radius;
+          if (!walkSpotOpen(stop, wx, wz, 2.8)) continue;
+          if (walkCameraBlocked(stop, wx, wz)) continue;
+          const score = align * 4 - Math.hypot(wx - x, wz - z) * 0.05;
+          if (!best || score > best.score) best = { x: wx, z: wz, score };
+        }
+        if (!best) continue;
+        stop.walkPos.x = best.x;
+        stop.walkPos.z = best.z;
+        stop.walkPos.y = railGroundY(best.x, best.z);
+        stop.walkReseated = true;
+      }
+    }
+    function easeStationFromBridge(stop) {
+      // After a GLB mounts, the real mesh can reach farther than the placeholder.
+      // Nudge that one station inland if the loaded exhibit now crowds a bridge.
+      if (!stop || stationPinned(stop)) return false;
+      const clear = meshBridgeClear(stop);
+      if (!(clear < BRIDGE_MESH_CLEAR)) return false;
+      const isl = stop.era;
+      const end = nearestBridgeEnd(isl, stop.position.x, stop.position.z);
+      if (!end) return false;
+      let ix = isl.cx - end.x, iz = isl.cz - end.z;
+      const il = Math.hypot(ix, iz) || 1;
+      ix /= il; iz /= il;
+      const start = { x: stop.position.x, z: stop.position.z };
+      if (!stop.home) stop.home = { x: start.x, z: start.z, rot: stop.marker.rotation.y };
+      if (!stop.homeWalk && stop.walkPos) stop.homeWalk = { x: stop.walkPos.x, z: stop.walkPos.z };
+      let x = start.x, z = start.z;
+      let moved = false;
+      for (let hop = 0; hop < 28; hop++) {
+        x += ix * 0.35;
+        z += iz * 0.35;
+        if (Math.hypot(x - isl.cx, z - isl.cz) > isl.walk - 1.4) break;
+        let clash = false;
+        if (!(earthLayout === "line" && isl === earthIsland)) {
+          for (const other of stops) {
+            if (other === stop || other.era !== isl) continue;
+            if (Math.hypot(other.position.x - x, other.position.z - z) < 7.35) { clash = true; break; }
+          }
+        }
+        if (clash) break;
+        placeStation(stop, x, z);
+        moved = true;
+        if (meshBridgeClear(stop) >= BRIDGE_MESH_CLEAR) break;
+      }
+      if (!moved || meshBridgeClear(stop) < Math.min(BRIDGE_MESH_CLEAR, clear + 0.4)) {
+        placeStation(stop, start.x, start.z);
+        return false;
+      }
+      stop.bridgeMove = Math.hypot(stop.position.x - stop.home.x, stop.position.z - stop.home.z);
+      stop.clearedFromBridge = true;
+      if (stop.walkPos && stop.homeWalk) {
+        stop.walkPos.x = stop.homeWalk.x + (stop.position.x - stop.home.x);
+        stop.walkPos.z = stop.homeWalk.z + (stop.position.z - stop.home.z);
+        stop.walkPos.y = railGroundY(stop.walkPos.x, stop.walkPos.z);
+      }
+      stop.marker.rotation.y = stop.home.rot;
+      refreshIslandRoute(isl);
+      poseDefaults[stop.event.n] = { x: stop.position.x, y: stop.marker.position.y, z: stop.position.z };
+      if (isl === earthIsland && earthLayout !== "line" && typeof earthOriginal !== "undefined") {
+        const idx = earthStops.indexOf(stop);
+        if (idx >= 0) earthOriginal[idx] = { x: stop.marker.position.x, z: stop.marker.position.z, rot: stop.marker.rotation.y };
+      }
+      return true;
+    }
 
     const bridges = bridgePlans;
     const deckTex = plankTexture();
@@ -2424,6 +2832,56 @@ let ArchipelagoWorld;
       const minLocal = box.min.clone().applyMatrix4(inv);
       fit.position.y += groundLocal + plinthH - minLocal.y;
     }
+    function pinSapiensCranium() {
+      const stop = stops.find((item) => item.event.n === "Out of Africa");
+      if (!stop) return;
+      const marker = stop.marker;
+      const fit = marker.getObjectByName("creature-model:sapiens-cranium");
+      const shadow = marker.getObjectByName("sapiens-cranium-shadow");
+      const figure = marker.getObjectByName("creature-model:out-of-africa");
+      if (!fit || !figure) return;
+      const scale = marker.scale.x || 1;
+      const ox = fit.userData.offsetX || 0;
+      const oz = fit.userData.offsetZ || 0;
+      marker.updateMatrixWorld(true);
+      const worldPos = new THREE.Vector3(ox, 0, oz);
+      marker.localToWorld(worldPos);
+      const ground = terrainY(stop.era, worldPos.x, worldPos.z);
+      const origin = new THREE.Vector3();
+      marker.getWorldPosition(origin);
+      const groundLocal = (ground - origin.y) / scale;
+      const visibleBox = (root) => {
+        const box = new THREE.Box3();
+        root.updateMatrixWorld(true);
+        root.traverse((o) => {
+          if (!o.isMesh || !o.visible || !o.geometry) return;
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          const part = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+          box.union(part);
+        });
+        return box;
+      };
+      figure.updateMatrixWorld(true);
+      fit.position.x = ox;
+      fit.position.z = oz;
+      fit.position.y = 0;
+      fit.updateMatrixWorld(true);
+      const figBox = visibleBox(figure);
+      const skullBox = visibleBox(fit);
+      if (figBox.isEmpty() || skullBox.isEmpty()) return;
+      // Float the skull so its crown sits level with the hunter's crown.
+      const crownLocal = (figBox.max.y - origin.y) / scale;
+      const maxLocalY = (skullBox.max.y - origin.y) / scale;
+      const restY = crownLocal - maxLocalY;
+      const bob = Math.sin(performance.now() * 0.00155) * 0.045;
+      fit.position.y = restY + bob;
+      if (shadow) {
+        shadow.position.set(ox, groundLocal + 0.02, oz);
+        const lift = 0.5 + 0.5 * Math.sin(performance.now() * 0.00155);
+        shadow.material.opacity = 0.22 + lift * 0.08;
+        shadow.scale.setScalar(0.92 + lift * 0.08);
+      }
+    }
     function railGroundY(x, z) {
       const isl = islandAt(x, z);
       if (isl) return terrainY(isl, x, z);
@@ -3035,6 +3493,23 @@ let ArchipelagoWorld;
       });
     }
 
+    function bridgeClearanceAt(isl, x, z) {
+      let best = Infinity;
+      for (const br of bridges) {
+        if (br.from !== isl && br.to !== isl) continue;
+        best = Math.min(best, Math.sqrt(closestOnPolyline(x, z, br.samples).d2));
+      }
+      for (const gate of gateways) {
+        if (gate.island !== isl) continue;
+        const sx = -gate.dir.z, sz = gate.dir.x;
+        for (const sgn of [-1, 1]) {
+          const px = gate.position.x + sx * sgn * 2.25;
+          const pz = gate.position.z + sz * sgn * 2.25;
+          best = Math.min(best, Math.hypot(x - px, z - pz));
+        }
+      }
+      return best;
+    }
     function buildRail() {
       placeWalkStops();
       if (earthLayout === "line") placeEarthLineWalkStops();
@@ -3050,6 +3525,7 @@ let ArchipelagoWorld;
         moveStopOffBridges(stop);
         w.y = railGroundY(w.x, w.z);
       }
+      restoreMovedStationViews();
       const out = [];
       const add = (x, z, y, bridge, stop) => {
         const last = out[out.length - 1];
@@ -3132,6 +3608,7 @@ let ArchipelagoWorld;
       rail.len = rail.cum[rail.cum.length - 1];
       rail.stopS = stops.map(() => 0);
       out.forEach((p, j) => { if (p.stop >= 0) rail.stopS[p.stop] = rail.cum[j]; });
+      if (earthLayout === "current" && earthCurrentView !== undefined) rememberEarthCurrentView();
     }
     function railIndexAt(s) {
       const cum = rail.cum;
@@ -3173,7 +3650,6 @@ let ArchipelagoWorld;
        are untouched. */
     const earthIsland = islands.find((isl) => isl.name === "Earth");
     const earthStops = stops.filter((st) => st.era === earthIsland);
-    const earthOriginal = earthStops.map((st) => ({ x: st.marker.position.x, z: st.marker.position.z, rot: st.marker.rotation.y }));
     const EARTH_LINE_A = { x: -4.13, z: 16.01 };
     const EARTH_LINE_B = { x: 12.98, z: -11.37 };
     // Waypoints just past each end of the line, on the walk-stop side, so the bridge approaches
@@ -3181,6 +3657,27 @@ let ArchipelagoWorld;
     const EARTH_LINE_VIA_IN = [{ x: -9.9, z: 16.0 }, { x: -6.6, z: 17.4 }];
     const EARTH_LINE_VIA_OUT = [{ x: 16.2, z: -8.2 }];
     let earthLayout = "current";
+    // Authored walks first, so a later spacing nudge can keep the same walker offset.
+    placeWalkStops();
+    for (const stop of stops) {
+      if (stop.walkPos) stop.homeWalk = { x: stop.walkPos.x, z: stop.walkPos.z };
+    }
+    clearStationsFromBridges();
+    capturePoseDefaults();
+    applyStationPoses();
+    let earthOriginal = earthStops.map((st) => ({ x: st.marker.position.x, z: st.marker.position.z, rot: st.marker.rotation.y }));
+    let earthCurrentView = null;
+    function rememberEarthCurrentView() {
+      earthCurrentView = earthStops.map((st) => ({
+        home: st.home ? { x: st.home.x, z: st.home.z, rot: st.home.rot } : null,
+        homeWalk: st.homeWalk ? { x: st.homeWalk.x, z: st.homeWalk.z } : null,
+        walk: st.walkPos ? { x: st.walkPos.x, z: st.walkPos.z } : null,
+        clearedFromBridge: !!st.clearedFromBridge,
+        bridgeNudge: !!st.bridgeNudge,
+        bridgeMove: st.bridgeMove || 0,
+        walkReseated: !!st.walkReseated,
+      }));
+    }
     function setEarthLayout(kind) {
       const line = kind === "line";
       if ((line ? "line" : "current") === earthLayout) return earthLayout;
@@ -3202,9 +3699,35 @@ let ArchipelagoWorld;
         st.position.set(isl.cx + x, SURFACE, isl.cz + z);
         isl.local[i].x = x;
         isl.local[i].z = z;
+        st.clearedFromBridge = false;
+        st.bridgeNudge = false;
+        st.bridgeMove = 0;
+        st.walkReseated = false;
+      });
+      if (line) {
+        placeWalkStops();
+        placeEarthLineWalkStops();
+        clearStationsFromBridges(isl);
+      } else if (earthCurrentView) {
+        earthStops.forEach((st, i) => {
+          const saved = earthCurrentView[i];
+          if (!saved) return;
+          st.home = saved.home;
+          st.homeWalk = saved.homeWalk;
+          st.clearedFromBridge = saved.clearedFromBridge;
+          st.bridgeNudge = saved.bridgeNudge;
+          st.bridgeMove = saved.bridgeMove;
+          st.walkReseated = saved.walkReseated;
+          if (saved.walk && st.walkPos) {
+            st.walkPos.x = saved.walk.x;
+            st.walkPos.z = saved.walk.z;
+          }
+        });
+      }
+      applyStationPoses();
+      earthStops.forEach((st) => {
         poseDefaults[st.event.n] = { x: st.position.x, y: st.marker.position.y, z: st.position.z };
       });
-      applyStationPoses();
       const route = [];
       if (isl.inGate) route.push({ x: isl.inGate.position.x - isl.cx, z: isl.inGate.position.z - isl.cz });
       for (const p of isl.local) route.push({ x: p.x, z: p.z });
@@ -3219,6 +3742,7 @@ let ArchipelagoWorld;
       rebuildTimeTrack();
     };
     buildRail();
+    rememberEarthCurrentView();
 
     /* Faint glowing chronological track, so the story route stays visible while walking. */
     const timeTrack = new THREE.Group();
@@ -3557,6 +4081,7 @@ let ArchipelagoWorld;
       rail,
       railGroundY,
       refreshStationKeep,
+      easeStationFromBridge,
       setEarthLayout,
       earthLayout: () => earthLayout,
       gateways,
@@ -3608,7 +4133,9 @@ let ArchipelagoWorld;
         }
         timeTrack.visible = traveler.visible;
         pinLucyArticulated();
+        pinSapiensCranium();
         applyLiveModels();
+        pinSapiensCranium();
         // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
         if (traveler.visible) {
           const px = traveler.position.x, pz = traveler.position.z;

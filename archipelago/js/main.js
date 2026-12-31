@@ -1347,7 +1347,8 @@ window.THREE = THREE;
         if (refreshTick % 60 === stop.index % 60 && !railMoving && !railTrip && Math.abs(railVel) < 0.01) {
           const before = stop.keep;
           world.refreshStationKeep(stop);
-          if (Math.abs(stop.keep - before) > 0.05) railDirty = true;
+          if (world.easeStationFromBridge && world.easeStationFromBridge(stop)) railDirty = true;
+          else if (Math.abs(stop.keep - before) > 0.05) railDirty = true;
         }
       }
     }
