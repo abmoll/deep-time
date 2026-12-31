@@ -65,6 +65,7 @@ const EXHIBITS = {
   dmanisi: exhibit("dmanisi", "First out of Africa", "dmanisi.glb", "Dmanisi cranium", "Cranium from Dmanisi, Georgia, the earliest well-dated humans outside Africa. Drag to rotate.", "Inspect skull", { hide: ["plinth"] }),
   heidelbergensis: exhibit("heidelbergensis", "Homo heidelbergensis", "heidelbergensis.glb", "Homo heidelbergensis", "Petralona head and skull reconstruction. Drag to rotate.", "Inspect head", { prepare: clayHead }),
   neanderthal: exhibit("neanderthal", "Neanderthal extinction", "neanderthal.glb", "La Ferrasie Neanderthal", "Facial reconstruction bust. Drag to rotate.", "Inspect head"),
+  outOfAfrica: exhibit("outOfAfrica", "Out of Africa", "sapiens_cranium.glb", "Homo sapiens cranium", "Modern human skull. Drag to rotate.", "Inspect skull", { hide: ["plinth"], targetSize: 2.15 }),
   wolf: exhibit("wolf", "Dogs domesticated", "dogs.glb", "Gray wolf", "Gray wolf, the wild ancestor of domestic dogs, with a hearthstone and bone. Drag to rotate.", "Inspect creature"),
   firstLife: exhibit("firstLife", "First life", "first_life.glb", "First life", "Hydrothermal vent with early prokaryotic cells. Drag to rotate.", "Inspect exhibit", { prepare: IslandModels.stabilizeCellExhibit }),
   stromatolites: exhibit("stromatolites", "Stromatolites", "stromatolites.glb", "Stromatolites", "Layered microbial mounds from shallow water. Drag to rotate.", "Inspect fossil"),

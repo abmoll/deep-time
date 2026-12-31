@@ -1307,7 +1307,7 @@ let ArchipelagoWorld;
       "Controlled fire": { file: "controlled_fire.glb", name: "controlled-fire", targetSize: 2.5, rotationY: 0 },
       "Homo heidelbergensis": { file: "heidelbergensis.glb", name: "heidelbergensis", targetSize: 2.9, rotationY: 0 },
       "Homo sapiens": { file: "sapiens.glb", name: "sapiens", targetSize: 2.75, rotationY: 0 },
-      "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.85, rotationY: 0 },
+      "Out of Africa": { file: "out_of_africa.glb", name: "out-of-africa", targetSize: 2.72, rotationY: 0 },
       "Cave art": { file: "cave_art.glb", name: "cave-art", targetSize: 2.85, rotationY: 0 },
       Lascaux: { file: "lascaux.glb", name: "lascaux", targetSize: 2.95, rotationY: 0 },
       "First Humans in the Americas": { file: "americas.glb", name: "americas", targetSize: 2.7, rotationY: 0, tiltX: 0.7 },
@@ -1410,7 +1410,10 @@ let ArchipelagoWorld;
         baseY: 0.36,
         mount: (gltf, marker, mountSpec) => {
           IslandModels.mountCreatureOnPedestal(gltf, marker, mountSpec);
-          tagInspectable(marker, marker.getObjectByName("creature-model:" + mountSpec.name));
+          // The Out of Africa figure is the station display. Only the skull beside it opens the viewer.
+          if (mountSpec.name !== "out-of-africa") {
+            tagInspectable(marker, marker.getObjectByName("creature-model:" + mountSpec.name));
+          }
           if (mountSpec.name === "lucy" && marker.userData.stop) refreshStationKeep(marker.userData.stop);
           if (mountSpec.name === "heidelbergensis") {
             const fit = marker.getObjectByName("creature-model:heidelbergensis");
@@ -1466,6 +1469,34 @@ let ArchipelagoWorld;
         },
       });
       tagInspectable(marker, marker.children.find((c) => c.userData && c.userData.placeholderVisual));
+      if (event.n === "Out of Africa") {
+        // Close-up Homo sapiens cranium on its own small pedestal, beside the migrant.
+        IslandModels.registerIslandModel("Hominid Era", {
+          url: new URL("sapiens_cranium.glb", MODEL_DIR).href,
+          name: "sapiens-cranium",
+          marker,
+          targetSize: 1.02,
+          rotationY: 0,
+          offsetX: 0.48,
+          offsetZ: -0.08,
+          baseY: 0.36,
+          mount: (gltf, marker, mountSpec) => {
+            const ox = mountSpec.offsetX || 0;
+            const oz = mountSpec.offsetZ || 0;
+            const fit = IslandModels.fitModel(gltf, mountSpec.targetSize);
+            fit.rotation.y = mountSpec.rotationY || 0;
+            fit.position.set(ox, 0, oz);
+            fit.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(fit);
+            fit.position.y += mountSpec.baseY - box.min.y;
+            fit.name = "creature-model:sapiens-cranium";
+            fit.userData.creature = "sapiens-cranium";
+            marker.add(fit);
+            tagInspectable(marker, fit);
+            if (marker.userData.stop) refreshStationKeep(marker.userData.stop);
+          },
+        });
+      }
       if (event.n !== "Lucy") return;
       // Articulated A.L. 288-1 reconstruction stands beside the existing fossil
       // slab, grounded and facing the walker. The original Lucy display stays.
