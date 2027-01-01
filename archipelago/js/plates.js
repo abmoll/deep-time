@@ -783,6 +783,12 @@
     labelLayer.hidden = false;
     bar.hidden = true;
     bar.replaceChildren();
+    const eraJump = document.getElementById("era-jump");
+    const stationDrawer = document.getElementById("station-drawer");
+    const listBtn = document.getElementById("list-btn");
+    if (eraJump) eraJump.hidden = true;
+    if (stationDrawer) stationDrawer.hidden = true;
+    if (listBtn) listBtn.setAttribute("aria-expanded", "false");
     hint.textContent = phone ? "Tap an island to explore." : "Hover an island to explore. Drag to look across the painting. Scroll to zoom.";
   }
   function chromeDetail() {

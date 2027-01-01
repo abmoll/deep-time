@@ -37,6 +37,15 @@ window.THREE = THREE;
   const pin = document.getElementById("pin");
   const labelLayer = document.getElementById("labels");
   const auditEl = document.getElementById("audit");
+  const eraJump = document.getElementById("era-jump");
+  const eraJumpRow = document.getElementById("era-jump-row");
+  const listBtn = document.getElementById("list-btn");
+  const stationDrawer = document.getElementById("station-drawer");
+  const stationDrawerBackdrop = document.getElementById("station-drawer-backdrop");
+  const stationDrawerClose = document.getElementById("station-drawer-close");
+  const stationDrawerTitle = document.getElementById("station-drawer-title");
+  const stationList = document.getElementById("station-list");
+  const stationSheet = stationDrawer ? stationDrawer.querySelector(".station-sheet") : null;
 
   function fail(message) {
     loading.hidden = true;
@@ -360,6 +369,7 @@ window.THREE = THREE;
     prevBtn.hidden = onMap;
     nextBtn.hidden = onMap;
     if (!onMap) bar.hidden = false;
+    syncNavChrome();
     hint.textContent = hintText();
     if (!onMap && currentEra) {
       eraTitle.textContent = eraLabel(currentEra.name).toUpperCase();
@@ -421,9 +431,86 @@ window.THREE = THREE;
     }
     const current = bar.querySelector('[aria-current="true"]');
     if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
+    syncNavChrome();
   }
 
   let cardClosed = null;
+  let drawerSwipe = null;
+  function islandChromeOn() {
+    return mode !== "overview" && !document.body.classList.contains("plate-mode");
+  }
+  function renderEraJump() {
+    if (!eraJumpRow) return;
+    eraJumpRow.replaceChildren();
+    for (const isl of world.islands) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "era-chip";
+      btn.innerHTML = "<i></i><span></span>";
+      btn.querySelector("i").style.background = isl.color;
+      btn.querySelector("span").textContent = eraLabel(isl.name);
+      btn.setAttribute("aria-label", "Travel to " + eraLabel(isl.name));
+      if (currentEra === isl) btn.setAttribute("aria-current", "true");
+      btn.addEventListener("click", () => jumpToEra(isl));
+      eraJumpRow.appendChild(btn);
+    }
+    const current = eraJumpRow.querySelector('[aria-current="true"]');
+    if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
+  }
+  function jumpToEra(isl) {
+    const stop = firstStop(isl);
+    if (!stop) return;
+    closeStationDrawer();
+    if (mode === "island" && currentEra === isl) startGuide(stop);
+    else flyTo(stop);
+  }
+  function fillStationList() {
+    if (!stationList || !currentEra) return;
+    if (stationDrawerTitle) stationDrawerTitle.textContent = eraLabel(currentEra.name);
+    stationList.replaceChildren();
+    const mine = world.stops.filter((stop) => stop.era === currentEra);
+    for (const stop of mine) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "station-item";
+      btn.innerHTML = "<span class=\"station-item-name\"></span><span class=\"station-item-date\"></span>";
+      btn.querySelector(".station-item-name").textContent = stop.event.n;
+      btn.querySelector(".station-item-date").textContent = eventDate(stop.event);
+      btn.setAttribute("aria-label", stop.event.n + ", " + eventDate(stop.event));
+      if (selected === stop) btn.setAttribute("aria-current", "true");
+      btn.addEventListener("click", () => {
+        closeStationDrawer();
+        startGuide(stop);
+        selectStop(stop);
+      });
+      li.appendChild(btn);
+      stationList.appendChild(li);
+    }
+  }
+  function openStationDrawer() {
+    if (!stationDrawer || !islandChromeOn()) return;
+    fillStationList();
+    stationDrawer.hidden = false;
+    if (listBtn) listBtn.setAttribute("aria-expanded", "true");
+  }
+  function closeStationDrawer() {
+    if (!stationDrawer) return;
+    stationDrawer.hidden = true;
+    if (listBtn) listBtn.setAttribute("aria-expanded", "false");
+    if (stationSheet) stationSheet.style.transform = "";
+    drawerSwipe = null;
+  }
+  function syncNavChrome() {
+    const on = islandChromeOn();
+    if (eraJump) eraJump.hidden = !on;
+    if (!on) {
+      closeStationDrawer();
+      return;
+    }
+    renderEraJump();
+    if (stationDrawer && !stationDrawer.hidden) fillStationList();
+  }
   function dismissCard() {
     card.hidden = true;
     cardClosed = selected;
@@ -474,6 +561,7 @@ window.THREE = THREE;
     if (mode !== "overview") renderEventBar();
     else renderEraBar();
     updateEnds();
+    syncNavChrome();
     for (const s of world.stops) {
       if (s.marker.userData.selectRing) s.marker.userData.selectRing.visible = s === stop;
     }
@@ -1288,9 +1376,12 @@ window.THREE = THREE;
         world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, face, 6, dt);
         railMoving = true;
         // Update the selected station as Indy passes each walk stop.
-        const near = nearestRailStop();
-        const st = world.stops[near];
-        if (st !== selected && Math.abs(rail.stopS[near] - railS) < 5.5) selectStop(st, { quiet: !railTrip });
+        // A station-list trip keeps its destination card open until arrival.
+        if (!(railTrip && selected === railTrip.stop)) {
+          const near = nearestRailStop();
+          const st = world.stops[near];
+          if (st !== selected && Math.abs(rail.stopS[near] - railS) < 5.5) selectStop(st, { quiet: !railTrip });
+        }
         // Softly ease the camera behind Indy while walking, unless the user looked around recently.
         const nowS = performance.now() / 1000;
         // Camera yaw stays exactly where the user left it (no auto-rotate behind Indy).
@@ -1301,7 +1392,7 @@ window.THREE = THREE;
         railMoving = false;
         const at = railStopAt(p.x, p.z);
         if (at) {
-          if (at !== selected) selectStop(at);
+          if (at !== selected && !(railTrip && selected === railTrip.stop)) selectStop(at);
           faceStation.dt = dt;
           faceStation(at, false);
           if (at !== hominidPhoneStop) {
@@ -1495,7 +1586,7 @@ window.THREE = THREE;
 
   addEventListener("wheel", (event) => {
     if (mode !== "island" || playerOpen() || !videosPanel.hidden) return;
-    if (event.target.closest("#card-text, #videos-panel, #tweak-panel")) return;
+    if (event.target.closest("#card-text, #videos-panel, #tweak-panel, #station-drawer, #era-jump")) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : 1;
     followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, riseLevel > 0 ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
@@ -1508,6 +1599,7 @@ window.THREE = THREE;
       if (LucyViewer.isOpen()) LucyViewer.close();
       else if (playerOpen()) closeVideo();
       else if (!videosPanel.hidden) setVideos(false);
+      else if (stationDrawer && !stationDrawer.hidden) closeStationDrawer();
       else if (!card.hidden && mode !== "overview" && !document.body.classList.contains("plate-mode")) dismissCard();
       else if (mode !== "overview") enterOverview();
       return;
@@ -1589,7 +1681,7 @@ window.THREE = THREE;
   });
   addEventListener("pointerdown", (event) => {
     if (card.hidden || mode === "overview" || document.body.classList.contains("plate-mode")) return;
-    if (event.target.closest("#card, #bottom")) return;
+    if (event.target.closest("#card, #bottom, #station-drawer")) return;
     dismissCard();
   });
   cardPlay.addEventListener("click", () => {
@@ -1716,6 +1808,7 @@ window.THREE = THREE;
 
     const savedMode = mode;
     mode = "island";
+    showChrome();
     for (const stop of world.stops) {
       const aim = stop.position.clone();
       aim.y += 1.35;
@@ -1791,11 +1884,35 @@ window.THREE = THREE;
       if (minD > 3.45) errors.push("Walk never reached " + stop.event.n + " (closest " + minD.toFixed(2) + ")");
       if (!passed) errors.push("Walk did not pass through " + stop.event.n);
     }
+    enterIsland(world.stops[0], { back: 3.05 });
+    const chips = eraJumpRow ? [...eraJumpRow.querySelectorAll(".era-chip")] : [];
+    if (!eraJump || eraJump.hidden) errors.push("Era jump bar is hidden in island view");
+    if (chips.length !== world.islands.length) errors.push("Era jump bar has " + chips.length + " chips");
+    if (!chips.some((chip) => chip.getAttribute("aria-current") === "true")) errors.push("Era jump bar has no current era");
+    const chipTops = chips.map((chip) => Math.round(chip.getBoundingClientRect().top));
+    if (chipTops.length && chipTops.some((top) => Math.abs(top - chipTops[0]) > 2)) errors.push("Era jump chips are not a single row");
+    if (!listBtn || listBtn.hidden) errors.push("Station list button missing");
+    openStationDrawer();
+    const listed = stationList ? stationList.querySelectorAll(".station-item") : [];
+    const earthCount = world.stops.filter((stop) => stop.era === world.stops[0].era).length;
+    if (listed.length !== earthCount) errors.push("Station drawer listed " + listed.length + " of " + earthCount);
+    if (stationDrawer && stationDrawer.querySelector("#card-play, .play, [data-play]")) errors.push("Station drawer has a play control");
+    closeStationDrawer();
+    const firstDot = bar.querySelector(".dot");
+    if (!firstDot) errors.push("Station dots missing");
+    if (document.getElementById("mini-map")) errors.push("Mini map is still mounted in island view");
+    if (document.getElementById("dot-tip")) errors.push("Dot tooltip is still mounted");
+    if (world.setEarthLayout) {
+      switchEarthLayout("line");
+      switchEarthLayout("current");
+      if (world.earthLayout() !== "current") errors.push("Earth layout did not restore after layout check");
+    }
     mode = savedMode;
     if (savedMode === "overview") enterOverview();
     const videoNames = Object.keys(DT.VIDEOS);
     notes.push(world.stops.length + " events reachable");
     notes.push(videoNames.length + " videos checked");
+    notes.push("Island nav: era jump and station list");
     try {
       await import("./plates.js");
       const detailErrors = await window.PlateMap.auditDetail();
@@ -1871,7 +1988,35 @@ window.THREE = THREE;
     });
     earthLayoutEl.addEventListener("pointerdown", (e) => e.stopPropagation());
   }
-
+  if (listBtn) {
+    listBtn.addEventListener("click", () => {
+      if (stationDrawer && !stationDrawer.hidden) closeStationDrawer();
+      else openStationDrawer();
+    });
+    listBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  }
+  if (stationDrawerClose) stationDrawerClose.addEventListener("click", closeStationDrawer);
+  if (stationDrawerBackdrop) stationDrawerBackdrop.addEventListener("click", closeStationDrawer);
+  if (stationSheet) {
+    stationSheet.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("#station-list, button")) return;
+      drawerSwipe = { id: event.pointerId, y: event.clientY };
+    });
+    stationSheet.addEventListener("pointermove", (event) => {
+      if (!drawerSwipe || drawerSwipe.id !== event.pointerId) return;
+      const dy = Math.max(0, event.clientY - drawerSwipe.y);
+      stationSheet.style.transform = "translateY(" + dy + "px)";
+    });
+    const endDrawerSwipe = (event) => {
+      if (!drawerSwipe || drawerSwipe.id !== event.pointerId) return;
+      const dy = event.clientY - drawerSwipe.y;
+      drawerSwipe = null;
+      if (dy > 48) closeStationDrawer();
+      else if (stationSheet) stationSheet.style.transform = "";
+    };
+    stationSheet.addEventListener("pointerup", endDrawerSwipe);
+    stationSheet.addEventListener("pointercancel", endDrawerSwipe);
+  }
   window.ARCH = {
     earthLayout: () => (world.earthLayout ? world.earthLayout() : "current"),
     setEarthLayout: (k) => switchEarthLayout(k),
