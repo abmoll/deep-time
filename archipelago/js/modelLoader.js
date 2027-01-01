@@ -37,8 +37,33 @@ function loadGltf(url) {
 function registerIslandModel(islandId, spec) {
   if (!registry.has(islandId)) registry.set(islandId, []);
   registry.get(islandId).push(spec);
+  spec.islandId = islandId;
+  if (spec.marker && spec.marker.userData && spec.marker.userData.stop) {
+    spec.marker.userData.stop.modelSpec = spec;
+  }
   // If the island was already entered (late registration), load right away.
   if (started.has(islandId)) loadEntry(islandId, spec);
+  return spec;
+}
+
+function loadStationModel(spec) {
+  if (!spec) return;
+  loadEntry(spec.islandId || "LongWalk", spec);
+}
+
+function unloadStationModel(spec) {
+  if (!spec || !spec.marker) return;
+  const marker = spec.marker;
+  const doomed = [];
+  marker.traverse((obj) => {
+    if (obj.name && (obj.name.indexOf("creature-model:") === 0 || obj.name === "tiktaalik-model")) doomed.push(obj);
+  });
+  for (const obj of doomed) {
+    if (obj.parent) obj.parent.remove(obj);
+  }
+  const visual = marker.children.find((c) => c.userData && c.userData.placeholderVisual);
+  if (visual) visual.visible = true;
+  spec.state = null;
 }
 
 function loadEntry(islandId, spec) {
@@ -229,6 +254,8 @@ function status() {
 const IslandModels = {
   registerIslandModel,
   loadIslandModels,
+  loadStationModel,
+  unloadStationModel,
   loadGltf,
   mountCreatureOnPedestal,
   fitModel,

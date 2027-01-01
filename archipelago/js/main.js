@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { ArchipelagoWorld } from "./world.js";
 import { ArchipelagoMarkers } from "./markers.js";
 import { LucyViewer } from "./lucyViewer.js";
+import { drawLongWalkStrip } from "./miniMap.js";
 window.THREE = THREE;
 (function () {
   const DT = window.DeepTime;
@@ -46,6 +47,12 @@ window.THREE = THREE;
   const stationDrawerTitle = document.getElementById("station-drawer-title");
   const stationList = document.getElementById("station-list");
   const stationSheet = stationDrawer ? stationDrawer.querySelector(".station-sheet") : null;
+  const longWalkHud = document.getElementById("long-walk-hud");
+  const yearsAgoEl = document.getElementById("years-ago");
+  const yearsStepEl = document.getElementById("years-step");
+  const walkProgress = document.getElementById("walk-progress");
+  const walkProgressFill = document.getElementById("walk-progress-fill");
+  let miniMapCanvas = null;
 
   function fail(message) {
     loading.hidden = true;
@@ -170,6 +177,7 @@ window.THREE = THREE;
   function syncChromeClass() {
     document.body.classList.toggle("island", mode === "island" || mode === "fly");
     document.body.classList.toggle("overview", mode === "overview");
+    document.body.classList.toggle("long-walk", !!(world.longWalkActive && world.longWalkActive()));
   }
 
   function eventDate(event) {
@@ -235,6 +243,10 @@ window.THREE = THREE;
   }
 
   const stopTags = world.stops.map((stop) => {
+    return makeStopTag(stop);
+  });
+  function makeStopTag(stop) {
+    if (stop.tag) return stop.tag;
     const el = document.createElement("div");
     el.className = "stop-tag";
     el.innerHTML = "<span></span><b>Next →</b>";
@@ -250,7 +262,7 @@ window.THREE = THREE;
     labelLayer.appendChild(el);
     stop.tag = el;
     return el;
-  });
+  }
   const gateTags = world.gateways.map((gate) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -371,7 +383,10 @@ window.THREE = THREE;
     if (!onMap) bar.hidden = false;
     syncNavChrome();
     hint.textContent = hintText();
-    if (!onMap && currentEra) {
+    if (!onMap && world.longWalkActive && world.longWalkActive()) {
+      eraTitle.textContent = "LONG WALK";
+      eraTitle.style.color = "#f0d7a2";
+    } else if (!onMap && currentEra) {
       eraTitle.textContent = eraLabel(currentEra.name).toUpperCase();
       eraTitle.style.color = currentEra.color;
     }
@@ -408,16 +423,17 @@ window.THREE = THREE;
   function renderEventBar() {
     if (!currentEra) return;
     bar.className = "bar events";
-    bar.setAttribute("aria-label", eraLabel(currentEra.name) + " events");
+    const walkingAll = world.longWalkActive && world.longWalkActive();
+    bar.setAttribute("aria-label", walkingAll ? "Long Walk events" : eraLabel(currentEra.name) + " events");
     bar.replaceChildren();
-    const mine = world.stops.filter((stop) => stop.era === currentEra);
+    const mine = walkingAll ? world.stops : world.stops.filter((stop) => stop.era === currentEra);
     for (const stop of mine) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "dot";
       if (DT.INV.has(stop.event.n)) btn.classList.add("inv");
       if (DT.VIDEOS[stop.event.n]) btn.classList.add("vid");
-      btn.style.background = currentEra.color;
+      btn.style.background = (stop.era && stop.era.color) || currentEra.color;
       const kind = DT.INV.has(stop.event.n) ? "Invention" : "Event";
       const vid = DT.VIDEOS[stop.event.n] ? ", has video" : "";
       btn.setAttribute("aria-label", kind + ": " + stop.event.n + vid);
@@ -454,6 +470,16 @@ window.THREE = THREE;
       btn.addEventListener("click", () => jumpToEra(isl));
       eraJumpRow.appendChild(btn);
     }
+    const walkChip = document.createElement("button");
+    walkChip.type = "button";
+    walkChip.className = "era-chip";
+    walkChip.innerHTML = "<i></i><span></span>";
+    walkChip.querySelector("i").style.background = "#d7c4a3";
+    walkChip.querySelector("span").textContent = "Long Walk";
+    walkChip.setAttribute("aria-label", "Open the Long Walk");
+    if (world.longWalkActive && world.longWalkActive()) walkChip.setAttribute("aria-current", "true");
+    walkChip.addEventListener("click", () => enterLongWalk());
+    eraJumpRow.appendChild(walkChip);
     const current = eraJumpRow.querySelector('[aria-current="true"]');
     if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
   }
@@ -461,14 +487,19 @@ window.THREE = THREE;
     const stop = firstStop(isl);
     if (!stop) return;
     closeStationDrawer();
+    if (world.longWalkActive && world.longWalkActive()) {
+      startGuide(stop);
+      return;
+    }
     if (mode === "island" && currentEra === isl) startGuide(stop);
     else flyTo(stop);
   }
   function fillStationList() {
     if (!stationList || !currentEra) return;
-    if (stationDrawerTitle) stationDrawerTitle.textContent = eraLabel(currentEra.name);
+    const walkingAll = world.longWalkActive && world.longWalkActive();
+    if (stationDrawerTitle) stationDrawerTitle.textContent = walkingAll ? "Long Walk" : eraLabel(currentEra.name);
     stationList.replaceChildren();
-    const mine = world.stops.filter((stop) => stop.era === currentEra);
+    const mine = walkingAll ? world.stops : world.stops.filter((stop) => stop.era === currentEra);
     for (const stop of mine) {
       const li = document.createElement("li");
       const btn = document.createElement("button");
@@ -727,6 +758,10 @@ window.THREE = THREE;
     if (tier === "phone" && viewH > viewW && stop.era && stop.era.name === "Modern") {
       yaw = toStation;
     }
+    if (world.longWalkActive && world.longWalkActive()) {
+      const tg = rail.tangent(railS);
+      yaw = Math.atan2(tg.x, tg.z);
+    }
   }
   function frameHominidPhone(stop, face) {
     if (!(tier === "phone" && (canvas.clientHeight || innerHeight) > (canvas.clientWidth || innerWidth))) return;
@@ -775,7 +810,7 @@ window.THREE = THREE;
       return;
     }
     const sameEra = stop.era === world.stops[fromIdx].era;
-    const walk = sameEra && gap <= 3 && !opts.glide;
+    const walk = (sameEra || (world.longWalkActive && world.longWalkActive())) && gap <= 3 && !opts.glide;
     railTrip = {
       target,
       stop,
@@ -839,7 +874,7 @@ window.THREE = THREE;
     // Walk view pivots on the traveler. As rise increases, the pivot blends toward the
     // island center so every height looks over the surface and track, not the cliff.
     out.set(t.x, t.y + 1.25, t.z);
-    if (riseLevel > 0 && currentEra) {
+    if (riseLevel > 0 && currentEra && !(world.longWalkActive && world.longWalkActive())) {
       const blend = riseEase(Math.min(1, riseLevel / 0.7));
       out.x += (currentEra.cx - out.x) * blend;
       out.z += (currentEra.cz - out.z) * blend;
@@ -1433,7 +1468,7 @@ window.THREE = THREE;
       }
       // Life creature models load lazily: when a station's footprint grows, widen its keep-out
       // and rebuild the rail (only while Indy is standing still).
-      if (mode === "island" && stop.keep != null) {
+      if (mode === "island" && stop.keep != null && !(world.longWalkActive && world.longWalkActive())) {
         refreshTick++;
         if (refreshTick % 60 === stop.index % 60 && !railMoving && !railTrip && Math.abs(railVel) < 0.01) {
           const before = stop.keep;
@@ -1448,6 +1483,7 @@ window.THREE = THREE;
       rebuildRailKeepingPlace();
     }
     world.update(now, camera, dt);
+    updateLongWalkHud();
     layoutOverlays();
     layoutWalkTags();
     updateEarthLayoutToggle();
@@ -1707,6 +1743,7 @@ window.THREE = THREE;
   video.addEventListener("click", (event) => event.stopPropagation());
 
   function enterOverview() {
+    leaveLongWalkIfNeeded();
     guide = null;
     flight = null;
     mode = "overview";
@@ -1887,7 +1924,8 @@ window.THREE = THREE;
     enterIsland(world.stops[0], { back: 3.05 });
     const chips = eraJumpRow ? [...eraJumpRow.querySelectorAll(".era-chip")] : [];
     if (!eraJump || eraJump.hidden) errors.push("Era jump bar is hidden in island view");
-    if (chips.length !== world.islands.length) errors.push("Era jump bar has " + chips.length + " chips");
+    if (chips.length !== world.islands.length + 1) errors.push("Era jump bar has " + chips.length + " chips");
+    if (!chips.some((chip) => (chip.textContent || "").includes("Long Walk"))) errors.push("Era jump bar is missing the Long Walk chip");
     if (!chips.some((chip) => chip.getAttribute("aria-current") === "true")) errors.push("Era jump bar has no current era");
     const chipTops = chips.map((chip) => Math.round(chip.getBoundingClientRect().top));
     if (chipTops.length && chipTops.some((top) => Math.abs(top - chipTops[0]) > 2)) errors.push("Era jump chips are not a single row");
@@ -1907,6 +1945,35 @@ window.THREE = THREE;
       switchEarthLayout("current");
       if (world.earthLayout() !== "current") errors.push("Earth layout did not restore after layout check");
     }
+    enterLongWalk();
+    if (!world.longWalkActive || !world.longWalkActive()) errors.push("Long Walk did not open");
+    if (world.stops.length !== DT.ev.length) errors.push("Long Walk has " + world.stops.length + " stations");
+    if (!document.getElementById("mini-map")) errors.push("Long Walk mini map missing");
+    if (!yearsAgoEl || !yearsAgoEl.textContent) errors.push("Long Walk years counter missing");
+    if (!walkProgress || walkProgress.hidden) errors.push("Long Walk progress bar missing");
+    openStationDrawer();
+    const walkListed = stationList ? stationList.querySelectorAll(".station-item") : [];
+    if (walkListed.length !== DT.ev.length) errors.push("Long Walk station drawer listed " + walkListed.length);
+    closeStationDrawer();
+    for (const stop of world.stops) {
+      selectStop(stop);
+      if (card.hidden) errors.push("Long Walk card hidden for " + stop.event.n);
+      if (cardName.textContent !== stop.event.n) errors.push("Long Walk card mismatch for " + stop.event.n);
+      const rel = DT.VIDEOS[stop.event.n];
+      if (rel) {
+        if (cardPlay.hidden) errors.push("Long Walk play button hidden for " + stop.event.n);
+        openVideo(stop.event);
+        const source = video.querySelector("source");
+        const track = video.querySelector("track");
+        if (!source || !source.src) errors.push("Long Walk player source missing for " + stop.event.n);
+        if (!track || !track.src.endsWith(".vtt")) errors.push("Long Walk captions missing for " + stop.event.n);
+        closeVideo();
+      }
+    }
+    leaveLongWalkIfNeeded();
+    if (world.stops.length !== DT.ev.length) errors.push("Island stations were not restored after Long Walk");
+    if (document.getElementById("mini-map")) errors.push("Mini map stayed mounted after leaving Long Walk");
+    notes.push("Long Walk: " + DT.ev.length + " stations and " + Object.keys(DT.VIDEOS).length + " videos");
     mode = savedMode;
     if (savedMode === "overview") enterOverview();
     const videoNames = Object.keys(DT.VIDEOS);
@@ -1945,8 +2012,67 @@ window.THREE = THREE;
 
   // Earth station layout toggle: "Current layout" (default) or straight chronological "Line".
   const earthLayoutEl = document.getElementById("earth-layout");
+  function updateLongWalkHud() {
+    const on = !!(world.longWalkActive && world.longWalkActive() && mode === "island");
+    if (longWalkHud) longWalkHud.hidden = !on;
+    if (walkProgress) walkProgress.hidden = !on;
+    if (!on) {
+      if (miniMapCanvas) {
+        miniMapCanvas.remove();
+        miniMapCanvas = null;
+      }
+      return;
+    }
+    const walk = world.longWalkState && world.longWalkState();
+    if (!walk) return;
+    const x = world.traveler.position.x;
+    const years = walk.yearsAtX(x);
+    if (yearsAgoEl) yearsAgoEl.textContent = walk.formatYears(years);
+    if (yearsStepEl) {
+      const stepYears = walk.yearsPerStep(x);
+      yearsStepEl.textContent = "1 step ≈ " + walk.formatYears(stepYears).replace(" ago", "");
+    }
+    if (walkProgressFill && rail.len) walkProgressFill.style.width = Math.max(0, Math.min(100, (railS / rail.len) * 100)).toFixed(2) + "%";
+    if (!miniMapCanvas && longWalkHud) {
+      miniMapCanvas = document.createElement("canvas");
+      miniMapCanvas.id = "mini-map";
+      miniMapCanvas.width = 360;
+      miniMapCanvas.height = 36;
+      miniMapCanvas.setAttribute("aria-label", "Long Walk timeline");
+      longWalkHud.appendChild(miniMapCanvas);
+    }
+    if (miniMapCanvas) {
+      drawLongWalkStrip(miniMapCanvas, { stops: world.stops, stopS: rail.stopS, len: rail.len, s: railS });
+    }
+  }
+  function enterLongWalk() {
+    closeStationDrawer();
+    const walk = world.enterLongWalk();
+    if (!walk || !walk.stops.length) return;
+    for (const stop of walk.stops) makeStopTag(stop);
+    labelLayer.querySelectorAll(".stop-tag").forEach((el) => { el.hidden = true; });
+    buildVideoList();
+    const plateEl = document.getElementById("plate");
+    if (plateEl) plateEl.hidden = true;
+    document.body.classList.remove("plate-mode");
+    document.body.classList.add("view-3d");
+    enterIsland(walk.stops[0], { back: 3.05 });
+    updateLongWalkHud();
+  }
+  function leaveLongWalkIfNeeded() {
+    if (world.longWalkActive && world.longWalkActive()) {
+      world.leaveLongWalk();
+      labelLayer.querySelectorAll(".stop-tag").forEach((el) => { el.hidden = true; });
+      buildVideoList();
+      updateLongWalkHud();
+    }
+  }
   function updateEarthLayoutToggle() {
     if (!earthLayoutEl) return;
+    if (world.longWalkActive && world.longWalkActive()) {
+      earthLayoutEl.hidden = true;
+      return;
+    }
     const show = mode === "island" && currentEra && currentEra.name === "Earth" && !document.body.classList.contains("plate-mode");
     if (earthLayoutEl.hidden === show) earthLayoutEl.hidden = !show;
   }
@@ -2090,17 +2216,29 @@ window.THREE = THREE;
     audit: runAudit,
     renderer,
     camera,
+    scene,
     tier,
     fps: () => fpsValue,
     pause() { pauseRender(); },
     resume() { if (pauses > 0) resumeRender(); },
     sleep() {
+      leaveLongWalkIfNeeded();
       pauseRender();
       mode = "overview";
       world.traveler.visible = false;
     },
     wake() { while (pauses > 0) resumeRender(); },
+    enterLongWalk() {
+      const plateEl = document.getElementById("plate");
+      if (plateEl) plateEl.hidden = true;
+      document.body.classList.remove("plate-mode");
+      document.body.classList.add("view-3d");
+      while (pauses > 0) resumeRender();
+      enterLongWalk();
+      return world.stops[0] || null;
+    },
     enterEra(eraName) {
+      leaveLongWalkIfNeeded();
       const stop = world.stops.find((s) => s.era.name === eraName);
       if (!stop) return null;
       const plateEl = document.getElementById("plate");
