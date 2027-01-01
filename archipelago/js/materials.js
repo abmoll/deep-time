@@ -99,7 +99,6 @@ export function loadSurfaces(tier) {
   });
   const grass = set("grass", 9, 9);
   const basalt = set("basalt", 6, 6);
-  // Earth only: cooling lava crust (diffuse + glowing-crack emissive + normal + roughness).
   const lava = set("lava", 5, 5);
   const lavaEmis = load("lava_emissive.webp", S, 5, 5, NEW);
   const dry = set("dry", 7, 7);
@@ -130,7 +129,7 @@ export function loadSurfaces(tier) {
   const grounds = {
     Life: lifeGround,
     Cosmos: groundSet("cosmos"),
-    Earth: groundSet("earth", true),
+    Earth: groundSet("earth"),
     "Hominid Era": groundSet("hominids"),
     "Early Civilizations": groundSet("earlycivs"),
     Modern: groundSet("modern"),
@@ -203,14 +202,8 @@ export function loadSurfaces(tier) {
       mat.roughness = 0.94;
       mat.normalScale = new THREE.Vector2(0.85, 0.85);
       mat.emissiveIntensity = 0.0;
-      if (era === "Earth") {
-        const em = done && g.emis ? await ok(g.emis) : null;
-        if (em) {
-          mat.emissiveMap = em;
-          mat.emissive = new THREE.Color(0xffffff);
-          mat.emissiveIntensity = 1.15;
-        }
-      } else if (era === "Cosmos") {
+      mat.emissiveMap = null;
+      if (era === "Cosmos") {
         mat.emissive = new THREE.Color("#4a44a0");
         mat.emissiveIntensity = 0.12;
       }
