@@ -37,6 +37,18 @@ window.THREE = THREE;
   const pin = document.getElementById("pin");
   const labelLayer = document.getElementById("labels");
   const auditEl = document.getElementById("audit");
+  const eraJump = document.getElementById("era-jump");
+  const eraJumpRow = document.getElementById("era-jump-row");
+  const listBtn = document.getElementById("list-btn");
+  const miniMap = document.getElementById("mini-map");
+  const miniMapCanvas = document.getElementById("mini-map-canvas");
+  const dotTip = document.getElementById("dot-tip");
+  const stationDrawer = document.getElementById("station-drawer");
+  const stationDrawerBackdrop = document.getElementById("station-drawer-backdrop");
+  const stationDrawerClose = document.getElementById("station-drawer-close");
+  const stationDrawerTitle = document.getElementById("station-drawer-title");
+  const stationList = document.getElementById("station-list");
+  const stationSheet = stationDrawer ? stationDrawer.querySelector(".station-sheet") : null;
 
   function fail(message) {
     loading.hidden = true;
@@ -360,6 +372,7 @@ window.THREE = THREE;
     prevBtn.hidden = onMap;
     nextBtn.hidden = onMap;
     if (!onMap) bar.hidden = false;
+    syncNavChrome();
     hint.textContent = hintText();
     if (!onMap && currentEra) {
       eraTitle.textContent = eraLabel(currentEra.name).toUpperCase();
@@ -412,18 +425,232 @@ window.THREE = THREE;
       const vid = DT.VIDEOS[stop.event.n] ? ", has video" : "";
       btn.setAttribute("aria-label", kind + ": " + stop.event.n + vid);
       if (selected === stop) btn.setAttribute("aria-current", "true");
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (event) => {
+        if (btn.dataset.held === "1") {
+          btn.dataset.held = "";
+          event.preventDefault();
+          hideDotTip();
+          return;
+        }
+        hideDotTip();
         if (mode !== "island") flyTo(stop);
         else startGuide(stop);
       });
+      bindDotTip(btn, stop);
       bar.appendChild(btn);
       stop.dot = btn;
     }
     const current = bar.querySelector('[aria-current="true"]');
     if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
+    hideDotTip();
+    syncNavChrome();
   }
 
   let cardClosed = null;
+  let drawerSwipe = null;
+  function islandChromeOn() {
+    return mode !== "overview" && !document.body.classList.contains("plate-mode");
+  }
+  function hideDotTip() {
+    if (dotTip) dotTip.hidden = true;
+  }
+  function showDotTip(btn, stop) {
+    if (!dotTip || !btn || !stop) return;
+    dotTip.replaceChildren();
+    const name = document.createElement("strong");
+    name.textContent = stop.event.n;
+    const date = document.createElement("span");
+    date.textContent = eventDate(stop.event);
+    dotTip.append(name, date);
+    dotTip.hidden = false;
+    const rect = btn.getBoundingClientRect();
+    const tip = dotTip.getBoundingClientRect();
+    let x = rect.left + rect.width / 2;
+    x = Math.max(tip.width / 2 + 8, Math.min(innerWidth - tip.width / 2 - 8, x));
+    const y = Math.max(tip.height + 12, rect.top);
+    dotTip.style.left = x.toFixed(1) + "px";
+    dotTip.style.top = y.toFixed(1) + "px";
+  }
+  function bindDotTip(btn, stop) {
+    let holdTimer = 0;
+    let held = false;
+    const clearHold = () => {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = 0;
+      }
+    };
+    btn.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "mouse") return;
+      showDotTip(btn, stop);
+    });
+    btn.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "mouse") return;
+      hideDotTip();
+    });
+    btn.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse") return;
+      held = false;
+      btn.dataset.held = "";
+      clearHold();
+      holdTimer = setTimeout(() => {
+        held = true;
+        btn.dataset.held = "1";
+        showDotTip(btn, stop);
+      }, 420);
+    });
+    const endHold = () => {
+      clearHold();
+      if (held) hideDotTip();
+    };
+    btn.addEventListener("pointerup", endHold);
+    btn.addEventListener("pointercancel", endHold);
+    btn.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
+  function renderEraJump() {
+    if (!eraJumpRow) return;
+    eraJumpRow.replaceChildren();
+    for (const isl of world.islands) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "era-chip";
+      btn.innerHTML = "<i></i><span></span>";
+      btn.querySelector("i").style.background = isl.color;
+      btn.querySelector("span").textContent = eraLabel(isl.name);
+      btn.setAttribute("aria-label", "Travel to " + eraLabel(isl.name));
+      if (currentEra === isl) btn.setAttribute("aria-current", "true");
+      btn.addEventListener("click", () => jumpToEra(isl));
+      eraJumpRow.appendChild(btn);
+    }
+    const current = eraJumpRow.querySelector('[aria-current="true"]');
+    if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
+  }
+  function jumpToEra(isl) {
+    const stop = firstStop(isl);
+    if (!stop) return;
+    closeStationDrawer();
+    hideDotTip();
+    if (mode === "island" && currentEra === isl) startGuide(stop);
+    else flyTo(stop);
+  }
+  function fillStationList() {
+    if (!stationList || !currentEra) return;
+    if (stationDrawerTitle) stationDrawerTitle.textContent = eraLabel(currentEra.name);
+    stationList.replaceChildren();
+    const mine = world.stops.filter((stop) => stop.era === currentEra);
+    for (const stop of mine) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "station-item";
+      btn.innerHTML = "<span class=\"station-item-name\"></span><span class=\"station-item-date\"></span>";
+      btn.querySelector(".station-item-name").textContent = stop.event.n;
+      btn.querySelector(".station-item-date").textContent = eventDate(stop.event);
+      btn.setAttribute("aria-label", stop.event.n + ", " + eventDate(stop.event));
+      if (selected === stop) btn.setAttribute("aria-current", "true");
+      btn.addEventListener("click", () => {
+        closeStationDrawer();
+        startGuide(stop);
+        selectStop(stop);
+      });
+      li.appendChild(btn);
+      stationList.appendChild(li);
+    }
+  }
+  function openStationDrawer() {
+    if (!stationDrawer || !islandChromeOn()) return;
+    fillStationList();
+    stationDrawer.hidden = false;
+    if (listBtn) listBtn.setAttribute("aria-expanded", "true");
+    hideDotTip();
+  }
+  function closeStationDrawer() {
+    if (!stationDrawer) return;
+    stationDrawer.hidden = true;
+    if (listBtn) listBtn.setAttribute("aria-expanded", "false");
+    if (stationSheet) stationSheet.style.transform = "";
+    drawerSwipe = null;
+  }
+  function placeMiniMap() {
+    if (!miniMap || miniMap.hidden) return;
+    const tools = document.querySelector(".hud-tools");
+    const topBar = document.querySelector(".top");
+    let top = 68;
+    if (topBar) top = Math.max(top, topBar.getBoundingClientRect().bottom + 8);
+    if (tools) top = Math.max(top, tools.getBoundingClientRect().bottom + 8);
+    miniMap.style.top = Math.round(top) + "px";
+  }
+  function drawMiniMap() {
+    if (!miniMap || !miniMapCanvas || !islandChromeOn() || !currentEra) return;
+    placeMiniMap();
+    const ctx = miniMapCanvas.getContext("2d");
+    const w = miniMapCanvas.width;
+    const h = miniMapCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const outline = world.islandOutline ? world.islandOutline(currentEra) : [];
+    const mine = world.stops.filter((stop) => stop.era === currentEra);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    const consider = (x, z) => {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minZ = Math.min(minZ, z);
+      maxZ = Math.max(maxZ, z);
+    };
+    for (const p of outline) consider(p.x, p.z);
+    for (const stop of mine) consider(stop.position.x - currentEra.cx, stop.position.z - currentEra.cz);
+    consider(world.traveler.position.x - currentEra.cx, world.traveler.position.z - currentEra.cz);
+    if (!isFinite(minX)) return;
+    const pad = 14;
+    const span = Math.max(8, maxX - minX, maxZ - minZ);
+    const scale = (Math.min(w, h) - pad * 2) / span;
+    const ox = (w - (maxX + minX) * scale) / 2;
+    const oz = (h - (maxZ + minZ) * scale) / 2;
+    const mapX = (x) => ox + x * scale;
+    const mapZ = (z) => oz + z * scale;
+    ctx.beginPath();
+    outline.forEach((p, i) => {
+      const x = mapX(p.x);
+      const y = mapZ(p.z);
+      if (i) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.fill();
+    ctx.strokeStyle = currentEra.color || "#d7e4ff";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (const stop of mine) {
+      const x = mapX(stop.position.x - currentEra.cx);
+      const y = mapZ(stop.position.z - currentEra.cz);
+      ctx.beginPath();
+      ctx.arc(x, y, stop === selected ? 3.4 : 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = stop === selected ? "#fff" : currentEra.color;
+      ctx.fill();
+    }
+    const wx = mapX(world.traveler.position.x - currentEra.cx);
+    const wz = mapZ(world.traveler.position.z - currentEra.cz);
+    ctx.beginPath();
+    ctx.arc(wx, wz, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = "#7eb6ff";
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+  }
+  function syncNavChrome() {
+    const on = islandChromeOn();
+    if (eraJump) eraJump.hidden = !on;
+    if (miniMap) miniMap.hidden = !on;
+    if (!on) {
+      closeStationDrawer();
+      hideDotTip();
+      return;
+    }
+    renderEraJump();
+    if (stationDrawer && !stationDrawer.hidden) fillStationList();
+    drawMiniMap();
+  }
   function dismissCard() {
     card.hidden = true;
     cardClosed = selected;
@@ -474,6 +701,7 @@ window.THREE = THREE;
     if (mode !== "overview") renderEventBar();
     else renderEraBar();
     updateEnds();
+    syncNavChrome();
     for (const s of world.stops) {
       if (s.marker.userData.selectRing) s.marker.userData.selectRing.visible = s === stop;
     }
@@ -1288,9 +1516,12 @@ window.THREE = THREE;
         world.traveler.rotation.y = dampAngle(world.traveler.rotation.y, face, 6, dt);
         railMoving = true;
         // Update the selected station as Indy passes each walk stop.
-        const near = nearestRailStop();
-        const st = world.stops[near];
-        if (st !== selected && Math.abs(rail.stopS[near] - railS) < 5.5) selectStop(st, { quiet: !railTrip });
+        // A station-list trip keeps its destination card open until arrival.
+        if (!(railTrip && selected === railTrip.stop)) {
+          const near = nearestRailStop();
+          const st = world.stops[near];
+          if (st !== selected && Math.abs(rail.stopS[near] - railS) < 5.5) selectStop(st, { quiet: !railTrip });
+        }
         // Softly ease the camera behind Indy while walking, unless the user looked around recently.
         const nowS = performance.now() / 1000;
         // Camera yaw stays exactly where the user left it (no auto-rotate behind Indy).
@@ -1301,7 +1532,7 @@ window.THREE = THREE;
         railMoving = false;
         const at = railStopAt(p.x, p.z);
         if (at) {
-          if (at !== selected) selectStop(at);
+          if (at !== selected && !(railTrip && selected === railTrip.stop)) selectStop(at);
           faceStation.dt = dt;
           faceStation(at, false);
           if (at !== hominidPhoneStop) {
@@ -1360,6 +1591,7 @@ window.THREE = THREE;
     layoutOverlays();
     layoutWalkTags();
     updateEarthLayoutToggle();
+    drawMiniMap();
     renderer.setRenderTarget(null);
     if (composer) composer.render();
     else renderer.render(scene, camera);
@@ -1495,7 +1727,7 @@ window.THREE = THREE;
 
   addEventListener("wheel", (event) => {
     if (mode !== "island" || playerOpen() || !videosPanel.hidden) return;
-    if (event.target.closest("#card-text, #videos-panel, #tweak-panel")) return;
+    if (event.target.closest("#card-text, #videos-panel, #tweak-panel, #station-drawer, #era-jump")) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : 1;
     followDist = THREE.MathUtils.clamp(followDist * Math.exp(event.deltaY * unit * 0.0007), ZOOM_MIN, riseLevel > 0 ? Math.max(ZOOM_MAX, riseDist() * 1.15) : ZOOM_MAX);
@@ -1508,6 +1740,7 @@ window.THREE = THREE;
       if (LucyViewer.isOpen()) LucyViewer.close();
       else if (playerOpen()) closeVideo();
       else if (!videosPanel.hidden) setVideos(false);
+      else if (stationDrawer && !stationDrawer.hidden) closeStationDrawer();
       else if (!card.hidden && mode !== "overview" && !document.body.classList.contains("plate-mode")) dismissCard();
       else if (mode !== "overview") enterOverview();
       return;
@@ -1589,7 +1822,7 @@ window.THREE = THREE;
   });
   addEventListener("pointerdown", (event) => {
     if (card.hidden || mode === "overview" || document.body.classList.contains("plate-mode")) return;
-    if (event.target.closest("#card, #bottom")) return;
+    if (event.target.closest("#card, #bottom, #mini-map, #station-drawer, #dot-tip")) return;
     dismissCard();
   });
   cardPlay.addEventListener("click", () => {
@@ -1716,6 +1949,7 @@ window.THREE = THREE;
 
     const savedMode = mode;
     mode = "island";
+    showChrome();
     for (const stop of world.stops) {
       const aim = stop.position.clone();
       aim.y += 1.35;
@@ -1791,11 +2025,50 @@ window.THREE = THREE;
       if (minD > 3.45) errors.push("Walk never reached " + stop.event.n + " (closest " + minD.toFixed(2) + ")");
       if (!passed) errors.push("Walk did not pass through " + stop.event.n);
     }
+    enterIsland(world.stops[0], { back: 3.05 });
+    const chips = eraJumpRow ? [...eraJumpRow.querySelectorAll(".era-chip")] : [];
+    if (!eraJump || eraJump.hidden) errors.push("Era jump bar is hidden in island view");
+    if (chips.length !== world.islands.length) errors.push("Era jump bar has " + chips.length + " chips");
+    if (!chips.some((chip) => chip.getAttribute("aria-current") === "true")) errors.push("Era jump bar has no current era");
+    const chipTops = chips.map((chip) => Math.round(chip.getBoundingClientRect().top));
+    if (chipTops.length && chipTops.some((top) => Math.abs(top - chipTops[0]) > 2)) errors.push("Era jump chips are not a single row");
+    if (!listBtn || listBtn.hidden) errors.push("Station list button missing");
+    openStationDrawer();
+    const listed = stationList ? stationList.querySelectorAll(".station-item") : [];
+    const earthCount = world.stops.filter((stop) => stop.era === world.stops[0].era).length;
+    if (listed.length !== earthCount) errors.push("Station drawer listed " + listed.length + " of " + earthCount);
+    if (stationDrawer && stationDrawer.querySelector("#card-play, .play, [data-play]")) errors.push("Station drawer has a play control");
+    closeStationDrawer();
+    const firstDot = bar.querySelector(".dot");
+    if (!firstDot) errors.push("Station dots missing");
+    else {
+      showDotTip(firstDot, world.stops[0]);
+      if (!dotTip || dotTip.hidden || !dotTip.textContent.includes(world.stops[0].event.n)) errors.push("Dot tooltip missing station name");
+      hideDotTip();
+    }
+    if (!miniMap || miniMap.hidden) errors.push("Mini map is hidden in island view");
+    else {
+      const mapBox = miniMap.getBoundingClientRect();
+      const tools = document.querySelector(".hud-tools");
+      if (tools) {
+        const hud = tools.getBoundingClientRect();
+        const overlap = !(mapBox.right < hud.left || mapBox.left > hud.right || mapBox.bottom < hud.top || mapBox.top > hud.bottom);
+        if (overlap) errors.push("Mini map overlaps the top buttons");
+      }
+      if (mapBox.width < 40 || mapBox.height < 40) errors.push("Mini map is too small");
+    }
+    if (world.setEarthLayout) {
+      switchEarthLayout("line");
+      drawMiniMap();
+      switchEarthLayout("current");
+      if (world.earthLayout() !== "current") errors.push("Earth layout did not restore after mini map check");
+    }
     mode = savedMode;
     if (savedMode === "overview") enterOverview();
     const videoNames = Object.keys(DT.VIDEOS);
     notes.push(world.stops.length + " events reachable");
     notes.push(videoNames.length + " videos checked");
+    notes.push("Island nav: era jump, station list, dot labels, mini map");
     try {
       await import("./plates.js");
       const detailErrors = await window.PlateMap.auditDetail();
@@ -1871,6 +2144,49 @@ window.THREE = THREE;
     });
     earthLayoutEl.addEventListener("pointerdown", (e) => e.stopPropagation());
   }
+  if (listBtn) {
+    listBtn.addEventListener("click", () => {
+      if (stationDrawer && !stationDrawer.hidden) closeStationDrawer();
+      else openStationDrawer();
+    });
+    listBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  }
+  if (stationDrawerClose) stationDrawerClose.addEventListener("click", closeStationDrawer);
+  if (stationDrawerBackdrop) stationDrawerBackdrop.addEventListener("click", closeStationDrawer);
+  if (stationSheet) {
+    stationSheet.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("#station-list, button")) return;
+      drawerSwipe = { id: event.pointerId, y: event.clientY };
+    });
+    stationSheet.addEventListener("pointermove", (event) => {
+      if (!drawerSwipe || drawerSwipe.id !== event.pointerId) return;
+      const dy = Math.max(0, event.clientY - drawerSwipe.y);
+      stationSheet.style.transform = "translateY(" + dy + "px)";
+    });
+    const endDrawerSwipe = (event) => {
+      if (!drawerSwipe || drawerSwipe.id !== event.pointerId) return;
+      const dy = event.clientY - drawerSwipe.y;
+      drawerSwipe = null;
+      if (dy > 48) closeStationDrawer();
+      else if (stationSheet) stationSheet.style.transform = "";
+    };
+    stationSheet.addEventListener("pointerup", endDrawerSwipe);
+    stationSheet.addEventListener("pointercancel", endDrawerSwipe);
+  }
+  if (miniMap) {
+    miniMap.addEventListener("click", () => {
+      closeStationDrawer();
+      hideDotTip();
+      enterOverview();
+    });
+    miniMap.addEventListener("pointerdown", (e) => e.stopPropagation());
+  }
+  addEventListener("resize", () => {
+    if (islandChromeOn()) {
+      placeMiniMap();
+      drawMiniMap();
+    }
+  });
 
   window.ARCH = {
     earthLayout: () => (world.earthLayout ? world.earthLayout() : "current"),

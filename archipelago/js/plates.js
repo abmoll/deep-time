@@ -783,6 +783,16 @@
     labelLayer.hidden = false;
     bar.hidden = true;
     bar.replaceChildren();
+    const eraJump = document.getElementById("era-jump");
+    const miniMap = document.getElementById("mini-map");
+    const stationDrawer = document.getElementById("station-drawer");
+    const listBtn = document.getElementById("list-btn");
+    const dotTip = document.getElementById("dot-tip");
+    if (eraJump) eraJump.hidden = true;
+    if (miniMap) miniMap.hidden = true;
+    if (stationDrawer) stationDrawer.hidden = true;
+    if (listBtn) listBtn.setAttribute("aria-expanded", "false");
+    if (dotTip) dotTip.hidden = true;
     hint.textContent = phone ? "Tap an island to explore." : "Hover an island to explore. Drag to look across the painting. Scroll to zoom.";
   }
   function chromeDetail() {

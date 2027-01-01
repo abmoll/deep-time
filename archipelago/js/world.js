@@ -2470,6 +2470,17 @@ let ArchipelagoWorld;
       }
       return best && best.isl;
     }
+    function islandOutline(isl, steps) {
+      const n = steps || 48;
+      const seed = isl.index * 1.7 + 0.4;
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const r = shoreRadiusAt(isl.rockR, seed, a, SURFACE - 0.15);
+        pts.push({ x: Math.cos(a) * r, z: Math.sin(a) * r });
+      }
+      return pts;
+    }
     function nearestIsland(x, z) {
       let best = islands[0];
       let bestD = Infinity;
@@ -4098,6 +4109,7 @@ let ArchipelagoWorld;
       stars,
       constrain,
       islandAt,
+      islandOutline,
       frameDistance(camera) {
         const fov = (camera.fov * Math.PI) / 180;
         const halfH = Math.tan(fov / 2);
