@@ -37,7 +37,7 @@ button, a,
 .hud-tools button, #earth-layout button,
 #prev, #next, #back, #card-close, #card-play, #card-inspect,
 #videos-close, #player-close, #credits-close, #teaser-enter, #lucy-viewer-close,
-#list-btn, .era-chip, #mini-map, .station-item, #station-drawer-close {
+#list-btn, .era-chip, .station-item, #station-drawer-close {
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -973,53 +973,6 @@ body.island #card {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
   color: #fff;
 }
-#mini-map {
-  position: fixed;
-  z-index: 5;
-  top: calc(68px + env(safe-area-inset-top));
-  right: calc(12px + env(safe-area-inset-right));
-  width: 78px;
-  height: 78px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(8, 10, 18, 0.78);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  cursor: pointer;
-  overflow: hidden;
-}
-#mini-map[hidden] { display: none; }
-#mini-map canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-#dot-tip {
-  position: fixed;
-  z-index: 7;
-  left: 0;
-  top: 0;
-  max-width: min(220px, calc(100vw - 24px));
-  padding: 6px 8px 7px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(8, 10, 18, 0.94);
-  color: #f6f3ec;
-  pointer-events: none;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
-  transform: translate(-50%, calc(-100% - 10px));
-}
-#dot-tip[hidden] { display: none; }
-#dot-tip strong {
-  display: block;
-  font: 600 12px/1.25 Georgia, serif;
-}
-#dot-tip span {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font: 11px/1.3 system-ui;
-}
 #station-drawer[hidden] { display: none; }
 #station-drawer {
   position: fixed;
@@ -1089,21 +1042,13 @@ body.island #card {
   cursor: pointer;
 }
 body.plate-mode #era-jump,
-body.plate-mode #mini-map,
-body.plate-mode #station-drawer,
-body.plate-mode #dot-tip { display: none !important; }
+body.plate-mode #station-drawer { display: none !important; }
 @media (min-width: 701px) {
   .era-chip { font-size: 11px; padding: 6px 10px; }
-  #mini-map { width: 92px; height: 92px; }
   #list-btn { width: 34px; height: 30px; }
 }
 @media (max-width: 700px) {
   .era-chip { padding: 5px 6px; font-size: 9.5px; }
-  #mini-map {
-    width: 74px;
-    height: 74px;
-    top: calc(62px + env(safe-area-inset-top));
-  }
   body.island #card {
     bottom: calc(128px + env(safe-area-inset-bottom) + var(--vv-bottom));
   }

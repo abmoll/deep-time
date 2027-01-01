@@ -40,9 +40,6 @@ window.THREE = THREE;
   const eraJump = document.getElementById("era-jump");
   const eraJumpRow = document.getElementById("era-jump-row");
   const listBtn = document.getElementById("list-btn");
-  const miniMap = document.getElementById("mini-map");
-  const miniMapCanvas = document.getElementById("mini-map-canvas");
-  const dotTip = document.getElementById("dot-tip");
   const stationDrawer = document.getElementById("station-drawer");
   const stationDrawerBackdrop = document.getElementById("station-drawer-backdrop");
   const stationDrawerClose = document.getElementById("station-drawer-close");
@@ -425,24 +422,15 @@ window.THREE = THREE;
       const vid = DT.VIDEOS[stop.event.n] ? ", has video" : "";
       btn.setAttribute("aria-label", kind + ": " + stop.event.n + vid);
       if (selected === stop) btn.setAttribute("aria-current", "true");
-      btn.addEventListener("click", (event) => {
-        if (btn.dataset.held === "1") {
-          btn.dataset.held = "";
-          event.preventDefault();
-          hideDotTip();
-          return;
-        }
-        hideDotTip();
+      btn.addEventListener("click", () => {
         if (mode !== "island") flyTo(stop);
         else startGuide(stop);
       });
-      bindDotTip(btn, stop);
       bar.appendChild(btn);
       stop.dot = btn;
     }
     const current = bar.querySelector('[aria-current="true"]');
     if (current) current.scrollIntoView({ inline: "center", block: "nearest" });
-    hideDotTip();
     syncNavChrome();
   }
 
@@ -450,62 +438,6 @@ window.THREE = THREE;
   let drawerSwipe = null;
   function islandChromeOn() {
     return mode !== "overview" && !document.body.classList.contains("plate-mode");
-  }
-  function hideDotTip() {
-    if (dotTip) dotTip.hidden = true;
-  }
-  function showDotTip(btn, stop) {
-    if (!dotTip || !btn || !stop) return;
-    dotTip.replaceChildren();
-    const name = document.createElement("strong");
-    name.textContent = stop.event.n;
-    const date = document.createElement("span");
-    date.textContent = eventDate(stop.event);
-    dotTip.append(name, date);
-    dotTip.hidden = false;
-    const rect = btn.getBoundingClientRect();
-    const tip = dotTip.getBoundingClientRect();
-    let x = rect.left + rect.width / 2;
-    x = Math.max(tip.width / 2 + 8, Math.min(innerWidth - tip.width / 2 - 8, x));
-    const y = Math.max(tip.height + 12, rect.top);
-    dotTip.style.left = x.toFixed(1) + "px";
-    dotTip.style.top = y.toFixed(1) + "px";
-  }
-  function bindDotTip(btn, stop) {
-    let holdTimer = 0;
-    let held = false;
-    const clearHold = () => {
-      if (holdTimer) {
-        clearTimeout(holdTimer);
-        holdTimer = 0;
-      }
-    };
-    btn.addEventListener("pointerenter", (event) => {
-      if (event.pointerType !== "mouse") return;
-      showDotTip(btn, stop);
-    });
-    btn.addEventListener("pointerleave", (event) => {
-      if (event.pointerType !== "mouse") return;
-      hideDotTip();
-    });
-    btn.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "mouse") return;
-      held = false;
-      btn.dataset.held = "";
-      clearHold();
-      holdTimer = setTimeout(() => {
-        held = true;
-        btn.dataset.held = "1";
-        showDotTip(btn, stop);
-      }, 420);
-    });
-    const endHold = () => {
-      clearHold();
-      if (held) hideDotTip();
-    };
-    btn.addEventListener("pointerup", endHold);
-    btn.addEventListener("pointercancel", endHold);
-    btn.addEventListener("contextmenu", (event) => event.preventDefault());
   }
   function renderEraJump() {
     if (!eraJumpRow) return;
@@ -529,7 +461,6 @@ window.THREE = THREE;
     const stop = firstStop(isl);
     if (!stop) return;
     closeStationDrawer();
-    hideDotTip();
     if (mode === "island" && currentEra === isl) startGuide(stop);
     else flyTo(stop);
   }
@@ -562,7 +493,6 @@ window.THREE = THREE;
     fillStationList();
     stationDrawer.hidden = false;
     if (listBtn) listBtn.setAttribute("aria-expanded", "true");
-    hideDotTip();
   }
   function closeStationDrawer() {
     if (!stationDrawer) return;
@@ -571,85 +501,15 @@ window.THREE = THREE;
     if (stationSheet) stationSheet.style.transform = "";
     drawerSwipe = null;
   }
-  function placeMiniMap() {
-    if (!miniMap || miniMap.hidden) return;
-    const tools = document.querySelector(".hud-tools");
-    const topBar = document.querySelector(".top");
-    let top = 68;
-    if (topBar) top = Math.max(top, topBar.getBoundingClientRect().bottom + 8);
-    if (tools) top = Math.max(top, tools.getBoundingClientRect().bottom + 8);
-    miniMap.style.top = Math.round(top) + "px";
-  }
-  function drawMiniMap() {
-    if (!miniMap || !miniMapCanvas || !islandChromeOn() || !currentEra) return;
-    placeMiniMap();
-    const ctx = miniMapCanvas.getContext("2d");
-    const w = miniMapCanvas.width;
-    const h = miniMapCanvas.height;
-    ctx.clearRect(0, 0, w, h);
-    const outline = world.islandOutline ? world.islandOutline(currentEra) : [];
-    const mine = world.stops.filter((stop) => stop.era === currentEra);
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    const consider = (x, z) => {
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minZ = Math.min(minZ, z);
-      maxZ = Math.max(maxZ, z);
-    };
-    for (const p of outline) consider(p.x, p.z);
-    for (const stop of mine) consider(stop.position.x - currentEra.cx, stop.position.z - currentEra.cz);
-    consider(world.traveler.position.x - currentEra.cx, world.traveler.position.z - currentEra.cz);
-    if (!isFinite(minX)) return;
-    const pad = 14;
-    const span = Math.max(8, maxX - minX, maxZ - minZ);
-    const scale = (Math.min(w, h) - pad * 2) / span;
-    const ox = (w - (maxX + minX) * scale) / 2;
-    const oz = (h - (maxZ + minZ) * scale) / 2;
-    const mapX = (x) => ox + x * scale;
-    const mapZ = (z) => oz + z * scale;
-    ctx.beginPath();
-    outline.forEach((p, i) => {
-      const x = mapX(p.x);
-      const y = mapZ(p.z);
-      if (i) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
-    });
-    ctx.closePath();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-    ctx.fill();
-    ctx.strokeStyle = currentEra.color || "#d7e4ff";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    for (const stop of mine) {
-      const x = mapX(stop.position.x - currentEra.cx);
-      const y = mapZ(stop.position.z - currentEra.cz);
-      ctx.beginPath();
-      ctx.arc(x, y, stop === selected ? 3.4 : 2.3, 0, Math.PI * 2);
-      ctx.fillStyle = stop === selected ? "#fff" : currentEra.color;
-      ctx.fill();
-    }
-    const wx = mapX(world.traveler.position.x - currentEra.cx);
-    const wz = mapZ(world.traveler.position.z - currentEra.cz);
-    ctx.beginPath();
-    ctx.arc(wx, wz, 4.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#7eb6ff";
-    ctx.fill();
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = "#fff";
-    ctx.stroke();
-  }
   function syncNavChrome() {
     const on = islandChromeOn();
     if (eraJump) eraJump.hidden = !on;
-    if (miniMap) miniMap.hidden = !on;
     if (!on) {
       closeStationDrawer();
-      hideDotTip();
       return;
     }
     renderEraJump();
     if (stationDrawer && !stationDrawer.hidden) fillStationList();
-    drawMiniMap();
   }
   function dismissCard() {
     card.hidden = true;
@@ -1591,7 +1451,6 @@ window.THREE = THREE;
     layoutOverlays();
     layoutWalkTags();
     updateEarthLayoutToggle();
-    drawMiniMap();
     renderer.setRenderTarget(null);
     if (composer) composer.render();
     else renderer.render(scene, camera);
@@ -1822,7 +1681,7 @@ window.THREE = THREE;
   });
   addEventListener("pointerdown", (event) => {
     if (card.hidden || mode === "overview" || document.body.classList.contains("plate-mode")) return;
-    if (event.target.closest("#card, #bottom, #mini-map, #station-drawer, #dot-tip")) return;
+    if (event.target.closest("#card, #bottom, #station-drawer")) return;
     dismissCard();
   });
   cardPlay.addEventListener("click", () => {
@@ -2041,34 +1900,19 @@ window.THREE = THREE;
     closeStationDrawer();
     const firstDot = bar.querySelector(".dot");
     if (!firstDot) errors.push("Station dots missing");
-    else {
-      showDotTip(firstDot, world.stops[0]);
-      if (!dotTip || dotTip.hidden || !dotTip.textContent.includes(world.stops[0].event.n)) errors.push("Dot tooltip missing station name");
-      hideDotTip();
-    }
-    if (!miniMap || miniMap.hidden) errors.push("Mini map is hidden in island view");
-    else {
-      const mapBox = miniMap.getBoundingClientRect();
-      const tools = document.querySelector(".hud-tools");
-      if (tools) {
-        const hud = tools.getBoundingClientRect();
-        const overlap = !(mapBox.right < hud.left || mapBox.left > hud.right || mapBox.bottom < hud.top || mapBox.top > hud.bottom);
-        if (overlap) errors.push("Mini map overlaps the top buttons");
-      }
-      if (mapBox.width < 40 || mapBox.height < 40) errors.push("Mini map is too small");
-    }
+    if (document.getElementById("mini-map")) errors.push("Mini map is still mounted in island view");
+    if (document.getElementById("dot-tip")) errors.push("Dot tooltip is still mounted");
     if (world.setEarthLayout) {
       switchEarthLayout("line");
-      drawMiniMap();
       switchEarthLayout("current");
-      if (world.earthLayout() !== "current") errors.push("Earth layout did not restore after mini map check");
+      if (world.earthLayout() !== "current") errors.push("Earth layout did not restore after layout check");
     }
     mode = savedMode;
     if (savedMode === "overview") enterOverview();
     const videoNames = Object.keys(DT.VIDEOS);
     notes.push(world.stops.length + " events reachable");
     notes.push(videoNames.length + " videos checked");
-    notes.push("Island nav: era jump, station list, dot labels, mini map");
+    notes.push("Island nav: era jump and station list");
     try {
       await import("./plates.js");
       const detailErrors = await window.PlateMap.auditDetail();
@@ -2173,21 +2017,6 @@ window.THREE = THREE;
     stationSheet.addEventListener("pointerup", endDrawerSwipe);
     stationSheet.addEventListener("pointercancel", endDrawerSwipe);
   }
-  if (miniMap) {
-    miniMap.addEventListener("click", () => {
-      closeStationDrawer();
-      hideDotTip();
-      enterOverview();
-    });
-    miniMap.addEventListener("pointerdown", (e) => e.stopPropagation());
-  }
-  addEventListener("resize", () => {
-    if (islandChromeOn()) {
-      placeMiniMap();
-      drawMiniMap();
-    }
-  });
-
   window.ARCH = {
     earthLayout: () => (world.earthLayout ? world.earthLayout() : "current"),
     setEarthLayout: (k) => switchEarthLayout(k),
