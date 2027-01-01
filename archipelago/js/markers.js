@@ -1,4 +1,4 @@
-/* Procedural landmarks. Inventions carry a small diamond. */
+/* Procedural landmarks. Inventions outside Modern carry a small diamond. */
 import * as THREE from "three";
 let ArchipelagoMarkers;
 (function () {
@@ -945,7 +945,7 @@ let ArchipelagoMarkers;
     else if (event.era !== "Modern") addPart(group, q("cyl", [0.42, 0.22, 0.5, 8], 0, 0.11, 0, "#3a342c", 0.02));
     group.add(visual);
 
-    if (invention) {
+    if (invention && event.era !== "Modern") {
       const diamond = addPart(group, q("oct", [0.22], 0.55, 0.55, 0.15, shade(color, 0.15), 0.45));
       diamond.rotation.y = Math.PI / 4;
       group.userData.emblem = diamond;
