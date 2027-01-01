@@ -6,12 +6,12 @@ const TEX = new URL("../textures/", import.meta.url);
 const OLD = new URL("../assets/textures/", import.meta.url);
 
 const STYLES = {
-  Cosmos: { file: "dark_rock", base: TEX, color: 0xf4f0ea, lift: 0.34, repeat: 0.85, grit: 0xd4cdc4, tuft: false, wear: 0.06, bits: "chips", ground: [0.20, 0.20, 0.26], margin: [0.58, 0.56, 0.52], sheen: 0.12 },
-  Earth: { file: "basalt", base: TEX, color: 0xc8c2ba, lift: 0.12, repeat: 0.7, grit: 0x8d8680, tuft: true, slabs: true, wear: 0.07, bits: "basalt", ground: [0.34, 0.25, 0.20], margin: [0.52, 0.42, 0.34] },
-  Life: { file: "sand_diff.webp", base: OLD, color: 0xfff6e8, lift: 0.02, repeat: 0.7, grit: 0xe6d3ae, tuft: true, single: true, wear: 0.12, bits: "sand", ground: [0.42, 0.38, 0.22], margin: [0.78, 0.70, 0.48] },
-  "Hominid Era": { file: "dry", base: TEX, color: 0xfff1d2, lift: 0.18, repeat: 0.55, grit: 0xe8d2a4, tuft: true, wear: 0.22, bits: "gravel", ground: [0.65, 0.52, 0.31], margin: [0.86, 0.74, 0.50] },
-  "Early Civilizations": { file: "cobblestone_floor_08", base: TEX, color: 0xffffff, lift: 0.02, repeat: 0.38, grit: 0xc8c2b8, tuft: true, wear: 0.06, bits: "chips", ground: [0.47, 0.43, 0.24], margin: [0.72, 0.66, 0.46] },
-  Modern: { file: "brick_pavement_02", base: TEX, color: 0xfff4ee, lift: 0.04, repeat: 0.42, grit: 0xb7aea6, tuft: true, wear: 0.05, bits: "brick", ground: [0.42, 0.56, 0.32], margin: [0.62, 0.58, 0.40] },
+  Cosmos: { file: "dark_rock", base: TEX, color: 0xf4f0ea, lift: 0.34, repeat: 0.85, grit: 0xd4cdc4, wear: 0.04, bits: "chips", ground: [0.20, 0.20, 0.26], margin: [0.58, 0.56, 0.52], sheen: 0.12, tone: [0.70, 0.68, 0.64], steady: 0.82 },
+  Earth: { file: "basalt", base: TEX, color: 0xc8c2ba, lift: 0.12, repeat: 0.7, grit: 0x8d8680, wear: 0.04, bits: "basalt", ground: [0.34, 0.25, 0.20], margin: [0.48, 0.42, 0.36], tone: [0.40, 0.38, 0.36], steady: 0.86 },
+  Life: { file: "sand_diff.webp", base: OLD, color: 0xfff6e8, lift: 0.02, repeat: 0.7, grit: 0xe6d3ae, single: true, wear: 0.06, bits: "sand", ground: [0.42, 0.38, 0.22], margin: [0.78, 0.70, 0.48], tone: [0.84, 0.76, 0.56], steady: 0.84 },
+  "Hominid Era": { file: "dry", base: TEX, color: 0xfff1d2, lift: 0.18, repeat: 0.55, grit: 0xe8d2a4, wear: 0.08, bits: "gravel", ground: [0.65, 0.52, 0.31], margin: [0.78, 0.68, 0.48], tone: [0.70, 0.62, 0.46], steady: 0.88 },
+  "Early Civilizations": { file: "cobblestone_floor_08", base: TEX, color: 0xffffff, lift: 0.02, repeat: 0.38, grit: 0xc8c2b8, wear: 0.04, bits: "chips", ground: [0.47, 0.43, 0.24], margin: [0.70, 0.64, 0.46], tone: [0.62, 0.58, 0.52], steady: 0.86 },
+  Modern: { file: "brick_pavement_02", base: TEX, color: 0xfff4ee, lift: 0.04, repeat: 0.42, grit: 0xb7aea6, wear: 0.03, bits: "brick", ground: [0.42, 0.56, 0.32], margin: [0.58, 0.46, 0.40], tone: [0.46, 0.32, 0.28], steady: 0.86 },
 };
 
 const CORE = 0.9;
@@ -33,7 +33,6 @@ function loadTex(url, colorSpace, anisotropy) {
 export function loadPathSurfaces(tier) {
   if (surfacePromise) return surfacePromise;
   const anisotropy = tier === "phone" ? 2 : 4;
-  const wantNormal = tier !== "phone";
   const S = THREE.SRGBColorSpace;
   const L = THREE.LinearSRGBColorSpace;
   const jobs = [];
@@ -45,9 +44,6 @@ export function loadPathSurfaces(tier) {
     } else {
       jobs.push(loadTex(new URL(style.file + "_diff.webp", style.base).href, S, anisotropy).then((tex) => { pack.diff = tex; }));
       jobs.push(loadTex(new URL(style.file + "_rough.webp", style.base).href, L, anisotropy).then((tex) => { pack.rough = tex; }));
-      if (wantNormal) {
-        jobs.push(loadTex(new URL(style.file + "_nor.webp", style.base).href, L, anisotropy).then((tex) => { pack.nor = tex; }));
-      }
     }
   }
   surfacePromise = Promise.all(jobs).then(() => maps);
@@ -61,7 +57,7 @@ function pathMaterial(era, tier) {
     color: style.color,
     map: pack.diff || null,
     roughnessMap: pack.rough || null,
-    normalMap: pack.nor || null,
+    normalMap: null,
     roughness: pack.rough ? 1 : 0.92,
     metalness: 0.02,
     transparent: true,
@@ -71,10 +67,11 @@ function pathMaterial(era, tier) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  if (pack.nor) mat.normalScale = new THREE.Vector2(0.7, 0.7);
   const lift = style.lift || 0;
   const wear = style.wear || 0;
   const sheen = style.sheen || 0;
+  const steady = style.steady || 0;
+  const tone = style.tone || [0.6, 0.55, 0.45];
   const ground = style.ground || [0.45, 0.4, 0.3];
   const marginTint = style.margin || ground;
   if (sheen > 0) {
@@ -85,6 +82,8 @@ function pathMaterial(era, tier) {
     shader.uniforms.pathLift = { value: lift };
     shader.uniforms.pathWear = { value: wear };
     shader.uniforms.pathSheen = { value: sheen };
+    shader.uniforms.pathSteady = { value: steady };
+    shader.uniforms.pathTone = { value: new THREE.Vector3(tone[0], tone[1], tone[2]) };
     shader.uniforms.pathGround = { value: new THREE.Vector3(ground[0], ground[1], ground[2]) };
     shader.uniforms.pathMargin = { value: new THREE.Vector3(marginTint[0], marginTint[1], marginTint[2]) };
     shader.vertexShader = shader.vertexShader
@@ -97,6 +96,8 @@ varying vec2 vPathXZ;
 uniform float pathLift;
 uniform float pathWear;
 uniform float pathSheen;
+uniform float pathSteady;
+uniform vec3 pathTone;
 uniform vec3 pathGround;
 uniform vec3 pathMargin;
 float pathHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -119,6 +120,8 @@ float jag = (n - 0.5) * 0.38 + (n2 - 0.5) * 0.2 + (n3 - 0.5) * 0.08;
 float broken = side + jag;
 float alpha = 1.0 - smoothstep(0.52, 1.01, broken);
 if (alpha < 0.015) discard;
+float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+gl_FragColor.rgb = mix(gl_FragColor.rgb, pathTone * (0.84 + 0.22 * lum), pathSteady);
 float margin = smoothstep(0.46, 0.6, side) * (1.0 - smoothstep(0.74, 0.98, broken));
 gl_FragColor.rgb = mix(gl_FragColor.rgb, pathMargin, margin * 0.42);
 gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.12 + vec3(0.045, 0.038, 0.024), margin * 0.55);
@@ -133,7 +136,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, pathGround, dissolve * 0.78);
 gl_FragColor.a *= alpha;
 #include <dithering_fragment>`);
   };
-  mat.customProgramCacheKey = () => "era-path-worn-v3-" + era + "-" + (tier || "") + "-" + lift + "-" + wear + "-" + sheen;
+  mat.customProgramCacheKey = () => "era-path-worn-v4-" + era + "-" + (tier || "") + "-" + lift + "-" + wear + "-" + sheen + "-" + steady;
   return mat;
 }
 
@@ -151,6 +154,19 @@ function sideAt(pts, i) {
 function pointY(p, groundY) {
   if (p.y != null) return p.y;
   return groundY ? groundY(p.x, p.z, p) : 0;
+}
+
+function smoothRunPoints(pts, groundY, step) {
+  if (!pts || pts.length < 3) return pts;
+  const vectors = pts.map((p) => new THREE.Vector3(p.x, pointY(p, groundY), p.z));
+  const curve = new THREE.CatmullRomCurve3(vectors, false, "centripetal", 0.35);
+  const len = curve.getLength();
+  const count = Math.max(pts.length, Math.ceil(len / step));
+  const spaced = curve.getSpacedPoints(count);
+  return spaced.map((p, i) => {
+    const src = pts[Math.min(pts.length - 1, Math.round((i / count) * (pts.length - 1)))];
+    return { x: p.x, y: p.y, z: p.z, era: src.era, bridge: false, stop: src.stop };
+  });
 }
 
 function ribbonGeometry(pts, groundY, repeat) {
@@ -242,7 +258,6 @@ function scatterEdges(group, run, groundY, tier) {
   const phone = tier === "phone";
   const step = phone ? 1.15 : 0.82;
   const pebbles = [];
-  const tufts = [];
   const bits = [];
   let dist = 0;
   let next = 0.35;
@@ -283,15 +298,6 @@ function scatterEdges(group, run, groundY, tier) {
             z: z + side.sz * sgn * (CORE + 0.08 + hash(next * 6.1 + sgn) * 0.58),
             s: 0.09 + hash(next * 2.8 + sgn) * 0.08,
             r: hash(next * 1.9 + sgn) * Math.PI,
-          });
-        }
-        if (style.tuft && hash(next * 5.5 + sgn * 1.7) > 0.42) {
-          tufts.push({
-            x: x + side.sx * sgn * (CORE + 0.28 + hash(next * 4.4 + sgn) * 0.42),
-            y,
-            z: z + side.sz * sgn * (CORE + 0.28 + hash(next * 4.4 + sgn) * 0.42),
-            s: 0.78 + hash(next * 8.8 + sgn) * 0.42,
-            r: hash(next * 1.4 + sgn) * Math.PI,
           });
         }
       }
@@ -336,73 +342,6 @@ function scatterEdges(group, run, groundY, tier) {
     mesh.instanceMatrix.needsUpdate = true;
     group.add(mesh);
   }
-  if (tufts.length) {
-    const geo = new THREE.PlaneGeometry(0.2, 0.34);
-    geo.translate(0, 0.17, 0);
-    const mat = new THREE.MeshStandardMaterial({
-      color: run.era === "Hominid Era" ? 0xc6b15a : run.era === "Life" ? 0xd8c48a : run.era === "Earth" ? 0x8a7a48 : 0x4f9a45,
-      roughness: 0.9,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.InstancedMesh(geo, mat, tufts.length * 2);
-    tufts.forEach((p, i) => {
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.rotation.set(0, p.r, 0);
-      dummy.scale.setScalar(p.s);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i * 2, dummy.matrix);
-      dummy.rotation.y = p.r + Math.PI / 2;
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i * 2 + 1, dummy.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    group.add(mesh);
-  }
-  if (style.slabs) scatterSlabs(group, run, groundY, tier);
-}
-
-function scatterSlabs(group, run, groundY, tier) {
-  const slabs = [];
-  let dist = 0;
-  const step = tier === "phone" ? 1.15 : 0.95;
-  let next = 0.2;
-  for (let i = 1; i < run.pts.length; i++) {
-    const a = run.pts[i - 1];
-    const b = run.pts[i];
-    const seg = Math.hypot(b.x - a.x, b.z - a.z);
-    while (next <= dist + seg) {
-      const t = seg < 1e-4 ? 0 : (next - dist) / seg;
-      const x = a.x + (b.x - a.x) * t;
-      const z = a.z + (b.z - a.z) * t;
-      const side = sideAt(run.pts, i);
-      const y = pointY({ x, z, y: a.y }, groundY);
-      const wobble = (hash(next * 9.1) - 0.5) * 0.18;
-      slabs.push({ x: x + side.sx * wobble, y: y + 0.05, z: z + side.sz * wobble, r: Math.atan2(side.tx, side.tz) });
-      next += step;
-    }
-    dist += seg;
-  }
-  if (!slabs.length) return;
-  const geo = new THREE.CylinderGeometry(0.5, 0.54, 0.08, 7);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xcfc8be, roughness: 0.86, metalness: 0.04 });
-  const pack = maps.Earth;
-  if (pack && pack.diff) {
-    mat.map = pack.diff;
-    mat.color = new THREE.Color(0xf0e8de);
-    mat.emissive = new THREE.Color(0x3a342e);
-    mat.emissiveIntensity = 0.18;
-  }
-  const mesh = new THREE.InstancedMesh(geo, mat, slabs.length);
-  const dummy = new THREE.Object3D();
-  slabs.forEach((p, i) => {
-    dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(0, p.r, 0);
-    dummy.scale.set(1, 1, 0.82 + hash(i * 3.3) * 0.28);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  group.add(mesh);
 }
 
 export function rebuildEraPath(group, pts, opts) {
@@ -412,8 +351,10 @@ export function rebuildEraPath(group, pts, opts) {
   const groundY = opts.groundY;
   const tier = opts.tier || "high";
   const runs = runsFromRail(pts);
+  const step = tier === "phone" ? 0.7 : 0.45;
   for (const run of runs) {
     const style = STYLES[run.era];
+    run.pts = smoothRunPoints(run.pts, groundY, step);
     const mesh = new THREE.Mesh(ribbonGeometry(run.pts, groundY, style.repeat), pathMaterial(run.era, tier));
     mesh.renderOrder = 2;
     mesh.receiveShadow = true;

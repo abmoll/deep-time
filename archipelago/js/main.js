@@ -137,6 +137,8 @@ window.THREE = THREE;
   const LOOK_SENS_MOUSE = 0.0032;
   const LOOK_SENS_TOUCH = 0.0027;
   let lastLookAt = -10;
+  let longWalkPanHold = false;
+  const LONG_WALK_PAN = 100 * Math.PI / 180;
   let travelYaw = null;
   let railVel = 0;
   let manualRail = false;
@@ -145,6 +147,21 @@ window.THREE = THREE;
   }
   function wrapAngle(a) {
     return Math.atan2(Math.sin(a), Math.cos(a));
+  }
+  function onLongWalk() {
+    return !!(world.longWalkActive && world.longWalkActive());
+  }
+  function longWalkHeading(dir) {
+    const tg = rail.tangent(railS);
+    const d = dir < 0 ? -1 : 1;
+    return Math.atan2(tg.x * d, tg.z * d);
+  }
+  function clampLongWalkPan(dir) {
+    const base = longWalkHeading(dir);
+    let delta = wrapAngle(yaw - base);
+    if (delta > LONG_WALK_PAN) delta = LONG_WALK_PAN;
+    if (delta < -LONG_WALK_PAN) delta = -LONG_WALK_PAN;
+    yaw = base + delta;
   }
   function dampAngle(current, target, lambda, dt) {
     return current + wrapAngle(target - current) * (1 - Math.exp(-lambda * dt));
@@ -817,6 +834,7 @@ window.THREE = THREE;
     }
     const sameEra = stop.era === world.stops[fromIdx].era;
     const walk = (sameEra || (world.longWalkActive && world.longWalkActive())) && gap <= 3 && !opts.glide;
+    if (onLongWalk()) longWalkPanHold = false;
     railTrip = {
       target,
       stop,
@@ -1449,12 +1467,13 @@ window.THREE = THREE;
         if (selected && selected.era !== stood) selectStop(world.stops[nearestRailStop()], { quiet: true });
       }
       const looking = !!(drag || (performance.now() / 1000 - lastLookAt) < 0.28);
-      if (world.longWalkActive && world.longWalkActive() && !looking) {
-        const tg = rail.tangent(railS);
-        const dir = railMoving && dirSign < 0 ? -1 : 1;
-        yaw = Math.atan2(tg.x * dir, tg.z * dir);
+      if (onLongWalk()) {
+        const traveling = !!(railMoving || railTrip || holdDir || Math.abs(railVel) > 0.05);
+        if (traveling) longWalkPanHold = false;
+        if (!longWalkPanHold) yaw = longWalkHeading(traveling && dirSign < 0 ? -1 : 1);
+        else if (!drag) clampLongWalkPan(1);
       }
-      camYaw = dampAngle(camYaw, yaw, looking ? 18 : 4.5, dt);
+      camYaw = dampAngle(camYaw, yaw, looking || (onLongWalk() && longWalkPanHold) ? 14 : 4.5, dt);
       camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, looking ? 18 : (riseLevel > 0 ? 10 : 5.5), dt);
       camDist = THREE.MathUtils.damp(camDist, followDist, looking ? 16 : (riseLevel > 0 ? 9 : 4), dt);
       applyFollow(dt);
@@ -1590,6 +1609,10 @@ window.THREE = THREE;
     } else if (mode === "island" || mode === "fly") {
       const sens = drag.touch ? LOOK_SENS_TOUCH : LOOK_SENS_MOUSE;
       yaw = drag.yaw - (event.clientX - drag.x) * sens;
+      if (onLongWalk()) {
+        if (Math.abs(event.clientX - drag.x) > 6) longWalkPanHold = true;
+        clampLongWalkPan(1);
+      }
       nudgeRise(dy);
     }
   });
@@ -1698,6 +1721,7 @@ window.THREE = THREE;
         if (mode === "island") {
           railTrip = null;
           holdDir = dir;
+          if (onLongWalk()) longWalkPanHold = false;
         } else stepGuided(dir);
       }, 220);
     });
@@ -2056,6 +2080,7 @@ window.THREE = THREE;
     }
   }
   function enterLongWalk() {
+    longWalkPanHold = false;
     closeStationDrawer();
     const walk = world.enterLongWalk();
     if (!walk || !walk.stops.length) return;
