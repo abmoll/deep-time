@@ -8,6 +8,8 @@ import { IslandModels } from "./modelLoader.js";
 import { CosmosStations } from "./cosmosStations.js";
 import { LucyViewer } from "./lucyViewer.js";
 import { OVERRIDES } from "./overrides.js";
+import { rebuildEraPath, loadPathSurfaces } from "./path.js";
+import { buildLongWalk } from "./longWalk.js";
 let ArchipelagoWorld;
 (function () {
   const SURFACE = 11.2;
@@ -950,6 +952,12 @@ let ArchipelagoWorld;
         reflectOff = true;
         mat.uniforms.uMix.value = 0;
       },
+      setIslandFoam(on) {
+        const list = mat.uniforms.uIslands.value;
+        for (let i = 0; i < islands.length; i++) {
+          list[i].set(islands[i].cx, islands[i].cz, on ? islands[i].rockR * 0.92 : -1);
+        }
+      },
     };
   }
 
@@ -1116,6 +1124,8 @@ let ArchipelagoWorld;
   function create(scene, renderer, camera, opts) {
     const coarse = !!opts.coarse;
     const DT = window.DeepTime;
+    let longWalk = null;
+    let longWalkOn = false;
     const sFile = (OVERRIDES && OVERRIDES.stations) || {};
     const gFile = (OVERRIDES && OVERRIDES.globals) || {};
     const liveStation = {};
@@ -1375,13 +1385,13 @@ let ArchipelagoWorld;
         o.userData.inspectExhibit = spec.id;
       });
     }
-    function registerEarlyCivStation(event, marker) {
+    function registerEarlyCivStation(event, marker, bucket) {
       const spec = EARLY_CIV_STATIONS[event.n];
       if (!spec) return;
       rememberModel(event.n, spec);
       const tune = modelTune(event.n, spec);
       marker.userData.mountedSize = tune.targetSize;
-      IslandModels.registerIslandModel("Early Civilizations", {
+      IslandModels.registerIslandModel(bucket || "Early Civilizations", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
@@ -1394,13 +1404,13 @@ let ArchipelagoWorld;
         },
       });
     }
-    function registerHominidStation(event, marker) {
+    function registerHominidStation(event, marker, bucket) {
       const spec = HOMINID_STATIONS[event.n];
       if (!spec) return;
       rememberModel(event.n, spec);
       const tune = modelTune(event.n, spec);
       marker.userData.mountedSize = tune.targetSize;
-      IslandModels.registerIslandModel("Hominid Era", {
+      IslandModels.registerIslandModel(bucket || "Hominid Era", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
@@ -1675,13 +1685,13 @@ let ArchipelagoWorld;
         if (/^arc/.test(o.name)) o.scale.multiplyScalar(1.28);
       });
     }
-    function registerEarthStation(event, marker) {
+    function registerEarthStation(event, marker, bucket) {
       const spec = EARTH_STATIONS[event.n];
       if (!spec) return;
       rememberModel(event.n, spec);
       const tune = modelTune(event.n, spec);
       marker.userData.mountedSize = tune.targetSize;
-      IslandModels.registerIslandModel("Earth", {
+      IslandModels.registerIslandModel(bucket || "Earth", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
@@ -1696,13 +1706,13 @@ let ArchipelagoWorld;
         },
       });
     }
-    function registerModernStation(event, marker) {
+    function registerModernStation(event, marker, bucket) {
       const spec = MODERN_STATIONS[event.n];
       if (!spec) return;
       rememberModel(event.n, spec);
       const tune = modelTune(event.n, spec);
       marker.userData.mountedSize = tune.targetSize;
-      IslandModels.registerIslandModel("Modern", {
+      IslandModels.registerIslandModel(bucket || "Modern", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
@@ -1715,7 +1725,7 @@ let ArchipelagoWorld;
         },
       });
     }
-    function registerLifeCreature(event, marker) {
+    function registerLifeCreature(event, marker, bucket) {
       if (event.n === "First tetrapods") {
         // Tiktaalik keeps its exact look and terracotta flower-pot pedestal; only its loading is deferred.
         let fallback = null;
@@ -1723,7 +1733,7 @@ let ArchipelagoWorld;
         if (!fallback) return;
         rememberModel(event.n, { targetSize: 1.75, rotationY: Math.PI / 2, tiltX: 0 });
         marker.userData.mountedSize = modelTune(event.n, { targetSize: 1.75 }).targetSize;
-        IslandModels.registerIslandModel("Life", {
+        IslandModels.registerIslandModel(bucket || "Life", {
           url: new URL("tiktaalik.glb", MODEL_DIR).href,
           name: "tiktaalik",
           marker,
@@ -1737,7 +1747,7 @@ let ArchipelagoWorld;
       const tune = modelTune(event.n, spec);
       marker.userData.mountedSize = tune.targetSize;
       tagInspectable(marker, marker.children.find((c) => c.userData && c.userData.placeholderVisual));
-      IslandModels.registerIslandModel("Life", {
+      IslandModels.registerIslandModel(bucket || "Life", {
         url: new URL(spec.file, MODEL_DIR).href,
         name: spec.name,
         marker,
@@ -1759,6 +1769,15 @@ let ArchipelagoWorld;
           }
         },
       });
+    }
+
+    function attachStationModel(event, marker, bucket) {
+      if (!event || !marker) return;
+      if (event.era === "Life") registerLifeCreature(event, marker, bucket);
+      if (event.era === "Early Civilizations") registerEarlyCivStation(event, marker, bucket);
+      if (event.era === "Hominid Era") registerHominidStation(event, marker, bucket);
+      if (event.era === "Earth") registerEarthStation(event, marker, bucket);
+      if (event.era === "Modern") registerModernStation(event, marker, bucket);
     }
 
     const stops = [];
@@ -2286,6 +2305,7 @@ let ArchipelagoWorld;
         opacity: 0.95,
       })
     );
+    stars.name = "stars";
     scene.add(stars);
 
     const center = new THREE.Vector3();
@@ -2448,6 +2468,7 @@ let ArchipelagoWorld;
       return best;
     }
     function terrainY(isl, x, z) {
+      if (longWalkOn) return SURFACE + 0.12;
       if (!isl) return SURFACE;
       const lx = x - isl.cx;
       const lz = z - isl.cz;
@@ -2461,6 +2482,7 @@ let ArchipelagoWorld;
     }
 
     function islandAt(x, z) {
+      if (longWalkOn && longWalk && longWalk.contains(x, z)) return longWalk.eraAt(x);
       let best = null;
       for (const isl of islands) {
         const dx = x - isl.cx;
@@ -2894,6 +2916,7 @@ let ArchipelagoWorld;
       }
     }
     function railGroundY(x, z) {
+      if (longWalkOn && longWalk && longWalk.contains(x, z)) return SURFACE + 0.14;
       const isl = islandAt(x, z);
       if (isl) return terrainY(isl, x, z);
       const b = bridgeHit(x, z, 3);
@@ -3538,10 +3561,10 @@ let ArchipelagoWorld;
       }
       restoreMovedStationViews();
       const out = [];
-      const add = (x, z, y, bridge, stop) => {
+      const add = (x, z, y, bridge, stop, era) => {
         const last = out[out.length - 1];
         if (last && Math.hypot(last.x - x, last.z - z) < 0.05 && (stop == null || stop < 0) && last.stop < 0) return;
-        out.push({ x, z, y, bridge: !!bridge, stop: stop == null ? -1 : stop });
+        out.push({ x, z, y, bridge: !!bridge, stop: stop == null ? -1 : stop, era: era || null });
       };
       for (let ei = 0; ei < islands.length; ei++) {
         const isl = islands[ei];
@@ -3551,7 +3574,7 @@ let ArchipelagoWorld;
         const outAp = isl.outGate ? safeApproach(isl, bridgeApproach(isl.outGate.bridge, true)) : null;
         if (isl.hominidTrail && isl.hominidTrail.length > 1) {
           // Follow the lazy S itself so the bends stay curved and Indy never cuts a chord.
-          if (inAp) add(inAp.x, inAp.z, terrainY(isl, inAp.x, inAp.z), false, -1);
+          if (inAp) add(inAp.x, inAp.z, terrainY(isl, inAp.x, inAp.z), false, -1, isl.name);
           const worldTrail = isl.hominidTrail.map((p) => ({ x: isl.cx + p.x, z: isl.cz + p.z }));
           const tags = worldTrail.map(() => -1);
           for (const st of islStops) {
@@ -3568,9 +3591,9 @@ let ArchipelagoWorld;
             st.marker.rotation.y = Math.atan2(st.walkPos.x - st.position.x, st.walkPos.z - st.position.z);
           }
           for (let i = 0; i < worldTrail.length; i++) {
-            add(worldTrail[i].x, worldTrail[i].z, terrainY(isl, worldTrail[i].x, worldTrail[i].z), false, tags[i]);
+            add(worldTrail[i].x, worldTrail[i].z, terrainY(isl, worldTrail[i].x, worldTrail[i].z), false, tags[i], isl.name);
           }
-          if (outAp) add(outAp.x, outAp.z, terrainY(isl, outAp.x, outAp.z), false, -1);
+          if (outAp) add(outAp.x, outAp.z, terrainY(isl, outAp.x, outAp.z), false, -1, isl.name);
         } else {
           const nodes = [];
           if (inAp) nodes.push({ x: inAp.x, z: inAp.z, stop: -1 });
@@ -3587,7 +3610,7 @@ let ArchipelagoWorld;
           const dense = nodes.length === 1 ? [{ x: nodes[0].x, z: nodes[0].z, node: nodes[0] }] : samplePolyline(isl, routed, RAIL_STEP);
           for (const p of dense) {
             const stIdx = p.node && p.node.stop != null ? p.node.stop : -1;
-            add(p.x, p.z, terrainY(isl, p.x, p.z), false, stIdx);
+            add(p.x, p.z, terrainY(isl, p.x, p.z), false, stIdx, isl.name);
           }
         }
         if (outAp && ei < islands.length - 1) {
@@ -3598,9 +3621,9 @@ let ArchipelagoWorld;
             const t = k / steps;
             const x = outAp.x + (smp[0].x - outAp.x) * t, z = outAp.z + (smp[0].z - outAp.z) * t;
             const islY = terrainY(islandAt(x, z) || isl, x, z);
-            add(x, z, Math.max(islY, smp[0].y + 0.02), k === steps, -1);
+            add(x, z, Math.max(islY, smp[0].y + 0.02), k === steps, -1, k === steps ? null : isl.name);
           }
-          for (let k = 1; k < smp.length; k++) add(smp[k].x, smp[k].z, smp[k].y + 0.02, true, -1);
+          for (let k = 1; k < smp.length; k++) add(smp[k].x, smp[k].z, smp[k].y + 0.02, true, -1, null);
           const next = islands[ei + 1];
           const nAp = bridgeApproach(br, false);
           const last = smp[smp.length - 1];
@@ -3608,7 +3631,7 @@ let ArchipelagoWorld;
             const t = k / steps;
             const x = last.x + (nAp.x - last.x) * t, z = last.z + (nAp.z - last.z) * t;
             const islY = terrainY(islandAt(x, z) || next, x, z);
-            add(x, z, k === steps ? islY : Math.max(islY, last.y + 0.02), k === 1, -1);
+            add(x, z, k === steps ? islY : Math.max(islY, last.y + 0.02), k === 1, -1, k === steps ? next.name : null);
           }
         }
       }
@@ -3749,73 +3772,25 @@ let ArchipelagoWorld;
     }
 
     rail.rebuild = function () {
+      if (longWalkOn) return;
       buildRail();
       rebuildTimeTrack();
     };
     buildRail();
     rememberEarthCurrentView();
 
-    /* Faint glowing chronological track, so the story route stays visible while walking. */
+    /* Era-matched natural path along the same chronological rail. */
     const timeTrack = new THREE.Group();
     timeTrack.name = "time-track";
     scene.add(timeTrack);
-    function ribbonFromRail(half, yLift) {
-      const pts = rail.pts;
-      const n = pts.length;
-      const pos = new Float32Array(n * 2 * 3);
-      const idx = [];
-      for (let i = 0; i < n; i++) {
-        const prev = pts[Math.max(0, i - 1)];
-        const next = pts[Math.min(n - 1, i + 1)];
-        let tx = next.x - prev.x, tz = next.z - prev.z;
-        const len = Math.hypot(tx, tz) || 1;
-        tx /= len; tz /= len;
-        const sx = -tz, sz = tx;
-        const y = (pts[i].y != null ? pts[i].y : railGroundY(pts[i].x, pts[i].z)) + yLift;
-        pos[i * 6] = pts[i].x + sx * half;
-        pos[i * 6 + 1] = y;
-        pos[i * 6 + 2] = pts[i].z + sz * half;
-        pos[i * 6 + 3] = pts[i].x - sx * half;
-        pos[i * 6 + 4] = y;
-        pos[i * 6 + 5] = pts[i].z - sz * half;
-        if (i < n - 1) {
-          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-          idx.push(a, b, c, b, d, c);
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      return geo;
-    }
     function rebuildTimeTrack() {
-      while (timeTrack.children.length) {
-        const child = timeTrack.children[0];
-        timeTrack.remove(child);
-        if (child.geometry) child.geometry.dispose();
-      }
-      if (!rail.pts || rail.pts.length < 2) return;
-      const glow = new THREE.Mesh(
-        ribbonFromRail(0.42, 0.045),
-        new THREE.MeshBasicMaterial({
-          color: 0xffd79a, transparent: true, opacity: 0.22, depthWrite: false,
-          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-          blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-        })
-      );
-      const core = new THREE.Mesh(
-        ribbonFromRail(0.13, 0.055),
-        new THREE.MeshBasicMaterial({
-          color: 0xffe6b8, transparent: true, opacity: 0.48, depthWrite: false,
-          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-          blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-        })
-      );
-      glow.renderOrder = 2;
-      core.renderOrder = 3;
-      timeTrack.add(glow, core);
+      if (longWalkOn) return;
+      rebuildEraPath(timeTrack, rail.pts, {
+        tier: opts.tier || (coarse ? "phone" : "high"),
+        groundY: (x, z, p) => (p && p.y != null ? p.y : railGroundY(x, z)),
+      });
     }
+    loadPathSurfaces(opts.tier || (coarse ? "phone" : "high")).then(() => rebuildTimeTrack());
     rebuildTimeTrack();
 
     function capturePoseDefaults() {
@@ -3828,6 +3803,20 @@ let ArchipelagoWorld;
       }
     }
     function applyStationPose(stop, force) {
+      if (stop.longWalk) {
+        const o = liveStation[stop.event.n] || {};
+        if (!force && o.x == null && o.y == null && o.z == null) return;
+        if (o.x != null) {
+          stop.marker.position.x = o.x;
+          stop.position.x = o.x;
+        }
+        if (o.y != null) stop.marker.position.y = o.y;
+        if (o.z != null) {
+          stop.marker.position.z = o.z;
+          stop.position.z = o.z;
+        }
+        return;
+      }
       const base = poseDefaults[stop.event.n];
       if (!base) return;
       const o = liveStation[stop.event.n] || {};
@@ -3974,9 +3963,123 @@ let ArchipelagoWorld;
       if (spec && spec.marker && spec.marker.userData.stop) applyLiveModel(spec.marker.userData.stop);
     };
 
+    const islandStops = stops.slice();
+    const islandRail = {
+      pts: null, cum: null, len: 0, stopS: null,
+      at: rail.at, tangent: rail.tangent, nearestS: rail.nearestS,
+    };
+    function snapshotIslandRail() {
+      islandRail.pts = rail.pts;
+      islandRail.cum = rail.cum;
+      islandRail.len = rail.len;
+      islandRail.stopS = rail.stopS;
+      islandRail.at = rail.at;
+      islandRail.tangent = rail.tangent;
+      islandRail.nearestS = rail.nearestS;
+    }
+    snapshotIslandRail();
+
+    const sceneryHidden = [];
+    function setArchipelagoVisible(on) {
+      islands.forEach((isl) => { if (isl.group) isl.group.visible = on; });
+      gateways.forEach((gate) => { if (gate.object) gate.object.visible = on; });
+      scene.traverse((obj) => {
+        if (!obj.name) return;
+        if (obj.name.indexOf("nature-") === 0 || obj.name === "bridge-deck") obj.visible = on;
+      });
+      if (!on) {
+        sceneryHidden.length = 0;
+        scene.children.forEach((obj) => {
+          if (obj === ocean.mesh || obj.name === "long-walk" || obj.name === "time-track" || obj.name === "traveler" || obj.name === "mountain-ring") return;
+          if (obj.isLight || obj.isCamera) return;
+          if (islands.some((isl) => isl.group === obj)) return;
+          if (obj.visible) {
+            // Bridge rails, posts, lamps, undersides, gateways, and islets sit directly on the scene.
+            if (obj.name === "ocean" || obj.name === "stars") return;
+            const islandGroup = islands.some((isl) => isl.group === obj);
+            if (!islandGroup && obj !== traveler && obj.type !== "HemisphereLight") {
+              // Leave sky, fog helpers, and the sunset dome alone.
+            }
+          }
+        });
+      }
+      ocean.setIslandFoam(on);
+    }
+
+    function hideLooseArchipelago(on) {
+      scene.children.forEach((obj) => {
+        if (obj === stars || obj === sunsetDome || obj === sky || obj === traveler || obj === ocean.mesh) return;
+        if (obj.name === "long-walk" || obj.name === "time-track" || obj.name === "traveler" || obj.name === "ocean" || obj.name === "mountain-ring" || obj.name === "stars") return;
+        if (obj.isLight) return;
+        if (islands.some((isl) => isl.group === obj)) return;
+        if (!on) {
+          if (obj.visible) {
+            obj.userData.wasVisible = true;
+            obj.visible = false;
+            sceneryHidden.push(obj);
+          }
+        }
+      });
+      if (on) {
+        sceneryHidden.forEach((obj) => { obj.visible = true; });
+        sceneryHidden.length = 0;
+      }
+    }
+
+    function ensureLongWalk() {
+      if (longWalk) return longWalk;
+      longWalk = buildLongWalk({ SURFACE, islands, attachStationModel }, scene, opts.tier || (coarse ? "phone" : "high"));
+      return longWalk;
+    }
+
+    function enterLongWalk() {
+      const walk = ensureLongWalk();
+      if (longWalkOn) return walk;
+      snapshotIslandRail();
+      longWalkOn = true;
+      setArchipelagoVisible(false);
+      hideLooseArchipelago(false);
+      walk.setVisible(true);
+      stops.length = 0;
+      for (const stop of walk.stops) stops.push(stop);
+      rail.pts = walk.rail.pts;
+      rail.cum = walk.rail.cum;
+      rail.len = walk.rail.len;
+      rail.stopS = walk.rail.stopS;
+      rail.at = walk.rail.at;
+      rail.tangent = walk.rail.tangent;
+      rail.nearestS = walk.rail.nearestS;
+      timeTrack.visible = false;
+      return walk;
+    }
+
+    function leaveLongWalk() {
+      if (!longWalkOn) return;
+      longWalkOn = false;
+      if (longWalk) longWalk.setVisible(false);
+      hideLooseArchipelago(true);
+      setArchipelagoVisible(true);
+      stops.length = 0;
+      for (const stop of islandStops) stops.push(stop);
+      rail.pts = islandRail.pts;
+      rail.cum = islandRail.cum;
+      rail.len = islandRail.len;
+      rail.stopS = islandRail.stopS;
+      rail.at = islandRail.at;
+      rail.tangent = islandRail.tangent;
+      rail.nearestS = islandRail.nearestS;
+      rebuildTimeTrack();
+    }
+
     let reflectFailed = false;
     return {
       SURFACE,
+      attachStationModel,
+      enterLongWalk,
+      leaveLongWalk,
+      longWalkActive: () => longWalkOn,
+      longWalkState: () => longWalk,
+      ensureLongWalk,
       tweak: {
         stations() {
           return stops.map((stop) => stationState(stop));
@@ -4137,13 +4240,15 @@ let ArchipelagoWorld;
             obj.position.y = baseY + Math.sin(time * 0.9) * 0.018;
           }
         }
-        timeTrack.visible = traveler.visible;
+        timeTrack.visible = traveler.visible && !longWalkOn;
         pinLucyArticulated();
         pinSapiensCranium();
         applyLiveModels();
         pinSapiensCranium();
         // Lazy-load an island's GLB models only once the traveler is on it or crossing a bridge into it.
-        if (traveler.visible) {
+        if (traveler.visible && longWalkOn && longWalk) {
+          longWalk.syncModels(traveler.position.x, coarse || (opts.tier === "phone"));
+        } else if (traveler.visible) {
           const px = traveler.position.x, pz = traveler.position.z;
           const stoodOn = islandAt(px, pz);
           if (stoodOn) {

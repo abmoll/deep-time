@@ -59,6 +59,7 @@
       </div>
       <div id="plate-labels"></div>
       <div id="here-pin" hidden>you are here</div>
+      <button id="long-walk-btn" type="button">Long Walk</button>
     </div>
 
     <aside id="teaser" hidden>
@@ -79,6 +80,14 @@
       <button id="card-play" type="button" hidden>▶ Play episode</button>
       <button id="card-inspect" type="button" hidden>Inspect skeleton</button>
     </article>
+
+    <div id="long-walk-hud" hidden>
+      <div id="years-card">
+        <strong id="years-ago">13.8 billion years ago</strong>
+        <span id="years-step">1 step ≈ —</span>
+      </div>
+    </div>
+    <div id="walk-progress" hidden aria-hidden="true"><i id="walk-progress-fill"></i></div>
 
     <div id="bottom" class="bottom">
       <div id="era-jump" class="era-jump" hidden>
@@ -141,6 +150,7 @@
       <p>Ground, cliff, sand, and volcanic textures are CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: aerial_rocks_02, grass_ground, sand_01, volcanic_rock_tiles, cracked_red_ground, and rock_ground, by Poly Haven contributors.</p>
       <p>The Moon image is the public-domain NASA lunar map shipped with three.js examples.</p>
       <p>Realistic environment pass, CC0 from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: leafy_grass, mossy_rock, dark_rock, dry_ground_01, weathered_planks and bark_brown_02 surface textures, the kloofendal_43d_clear_puresky sky for lighting and reflections, and the fern_02, rock_07 and rock_09 models.</p>
+      <p>Walking paths use CC0 textures from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>: dark_rock, cobblestone_floor_08, and brick_pavement_02, plus the basalt, sand, and dry ground sets already credited above.</p>
       <p>The overview is an original painting made for this page. Each era opens the 3D walk.</p>
       <p>Islands, landmarks, water, and the era ambience in the 3D walk are original to this page.</p>
       <p>Cosmos station imagery, loaded only when you enter Cosmos: NASA SDO solar disk and corona (NASA/SDO and the AIA, EVE, and HMI science teams); Hubble Crab Nebula (NASA, ESA, J. Hester and A. Loll); Orion Nebula (NASA/JPL-Caltech/STScI); GALEX Andromeda (NASA/JPL-Caltech); Hubble barred spiral NGC 1300 (NASA, ESA, and the Hubble Heritage Team, STScI/AURA); Hubble Carina Nebula (NASA, ESA, M. Livio and the Hubble 20th Anniversary Team, STScI), used for Reionization and as haze at Peak star formation; Webb NIRCam Pillars of Creation (NASA, ESA, CSA, STScI); Hubble Pillars of Creation (NASA, ESA, and the Hubble Heritage Team, STScI/AURA).</p>

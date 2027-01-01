@@ -73,3 +73,30 @@ export function drawIslandMiniMap(canvas, opts) {
     ctx.stroke();
   }
 }
+
+/* Slim Long Walk timeline. Island walks do not mount this. */
+export function drawLongWalkStrip(canvas, opts) {
+  if (!canvas || !opts) return;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const stops = opts.stops || [];
+  const len = Math.max(1, opts.len || 1);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+  ctx.fillRect(8, h * 0.42, w - 16, 4);
+  for (const stop of stops) {
+    const s = opts.stopS ? opts.stopS[stop.index] : 0;
+    const x = 8 + (s / len) * (w - 16);
+    ctx.fillStyle = (stop.era && stop.era.color) || "#d7e4ff";
+    ctx.fillRect(x - 1, h * 0.28, 2, h * 0.44);
+  }
+  const you = 8 + ((opts.s || 0) / len) * (w - 16);
+  ctx.beginPath();
+  ctx.arc(you, h * 0.5, 4, 0, Math.PI * 2);
+  ctx.fillStyle = "#7eb6ff";
+  ctx.fill();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+}

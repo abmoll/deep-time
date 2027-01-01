@@ -883,6 +883,25 @@
     goal.y = dest.y;
   }
 
+  async function enterLongWalk() {
+    if (busy) return;
+    busy = true;
+    hideTeaser();
+    const threePromise = import("./main.js");
+    try {
+      if (threePromise) await threePromise;
+      await window.ARCH.ready;
+      if (window.ARCH.wake) window.ARCH.wake();
+      window.ARCH.enterLongWalk();
+      plate.hidden = true;
+      showEraDock();
+      running = false;
+      cancelAnimationFrame(raf);
+    } finally {
+      busy = false;
+    }
+  }
+
   async function enterEra(name) {
     if (busy) return;
     busy = true;
@@ -1621,7 +1640,10 @@
       focusIsland(name, false);
     },
     enter: enterEra,
+    enterLongWalk,
   };
+  const longWalkBtn = document.getElementById("long-walk-btn");
+  if (longWalkBtn) longWalkBtn.addEventListener("click", () => enterLongWalk());
   window.PlateMap = PlateMap;
 
   if (!new URLSearchParams(location.search).has("audit")) {
