@@ -6,7 +6,7 @@ const TEX = new URL("../textures/", import.meta.url);
 const OLD = new URL("../assets/textures/", import.meta.url);
 
 const STYLES = {
-  Cosmos: { file: "dark_rock", base: TEX, color: 0xf0ebe4, lift: 0.1, repeat: 0.85, grit: 0xb0aaa2, tuft: false, wear: 0.08, bits: "chips", ground: [0.20, 0.20, 0.26], margin: [0.42, 0.40, 0.38] },
+  Cosmos: { file: "dark_rock", base: TEX, color: 0xf4f0ea, lift: 0.34, repeat: 0.85, grit: 0xd4cdc4, tuft: false, wear: 0.06, bits: "chips", ground: [0.20, 0.20, 0.26], margin: [0.58, 0.56, 0.52], sheen: 0.12 },
   Earth: { file: "basalt", base: TEX, color: 0xc8c2ba, lift: 0.12, repeat: 0.7, grit: 0x8d8680, tuft: true, slabs: true, wear: 0.07, bits: "basalt", ground: [0.34, 0.25, 0.20], margin: [0.52, 0.42, 0.34] },
   Life: { file: "sand_diff.webp", base: OLD, color: 0xfff6e8, lift: 0.02, repeat: 0.7, grit: 0xe6d3ae, tuft: true, single: true, wear: 0.12, bits: "sand", ground: [0.42, 0.38, 0.22], margin: [0.78, 0.70, 0.48] },
   "Hominid Era": { file: "dry", base: TEX, color: 0xfff1d2, lift: 0.18, repeat: 0.55, grit: 0xe8d2a4, tuft: true, wear: 0.22, bits: "gravel", ground: [0.65, 0.52, 0.31], margin: [0.86, 0.74, 0.50] },
@@ -74,11 +74,17 @@ function pathMaterial(era, tier) {
   if (pack.nor) mat.normalScale = new THREE.Vector2(0.7, 0.7);
   const lift = style.lift || 0;
   const wear = style.wear || 0;
+  const sheen = style.sheen || 0;
   const ground = style.ground || [0.45, 0.4, 0.3];
   const marginTint = style.margin || ground;
+  if (sheen > 0) {
+    mat.emissive = new THREE.Color(0xb7b1a8);
+    mat.emissiveIntensity = 0.1;
+  }
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.pathLift = { value: lift };
     shader.uniforms.pathWear = { value: wear };
+    shader.uniforms.pathSheen = { value: sheen };
     shader.uniforms.pathGround = { value: new THREE.Vector3(ground[0], ground[1], ground[2]) };
     shader.uniforms.pathMargin = { value: new THREE.Vector3(marginTint[0], marginTint[1], marginTint[2]) };
     shader.vertexShader = shader.vertexShader
@@ -90,6 +96,7 @@ varying float vPathSide;
 varying vec2 vPathXZ;
 uniform float pathLift;
 uniform float pathWear;
+uniform float pathSheen;
 uniform vec3 pathGround;
 uniform vec3 pathMargin;
 float pathHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -119,12 +126,14 @@ float rut = exp(-pow((side - 0.2) * 8.4, 2.0));
 float center = 1.0 - smoothstep(0.0, 0.3, side);
 gl_FragColor.rgb *= 1.0 - pathWear * (rut * 0.95 + center * 0.42);
 gl_FragColor.rgb = gl_FragColor.rgb + (vec3(1.0) - gl_FragColor.rgb) * pathLift;
+float dust = 0.55 + 0.45 * n2;
+gl_FragColor.rgb += vec3(0.16, 0.15, 0.13) * pathSheen * dust * (1.0 - margin * 0.35);
 float dissolve = smoothstep(0.5, 0.96, broken);
 gl_FragColor.rgb = mix(gl_FragColor.rgb, pathGround, dissolve * 0.78);
 gl_FragColor.a *= alpha;
 #include <dithering_fragment>`);
   };
-  mat.customProgramCacheKey = () => "era-path-worn-v2-" + era + "-" + (tier || "") + "-" + lift + "-" + wear;
+  mat.customProgramCacheKey = () => "era-path-worn-v3-" + era + "-" + (tier || "") + "-" + lift + "-" + wear + "-" + sheen;
   return mat;
 }
 

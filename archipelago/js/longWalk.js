@@ -8,7 +8,7 @@ import { rebuildEraPath, loadPathSurfaces } from "./path.js";
 const ZOOM_YEARS = 10e6;
 const MIN_ALONG = 5.6;
 const SIDE = 3.35;
-const HALF_W = 11.6;
+const HALF_W = 12.8;
 const PAD = 16;
 const BLEND = 14;
 
@@ -113,31 +113,85 @@ function signTexture(text, seed) {
   return tex;
 }
 
+function postTexture(seed) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#8d7d6c";
+  ctx.fillRect(0, 0, 128, 512);
+  for (let i = 0; i < 46; i++) {
+    const x = hash(seed + i * 1.7) * 128;
+    const shade = 70 + hash(seed + i * 2.3) * 50;
+    ctx.strokeStyle = "rgba(" + shade + "," + (shade - 8) + "," + (shade - 18) + "," + (0.18 + hash(i + seed) * 0.28) + ")";
+    ctx.lineWidth = 1 + hash(i * 3.1) * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + 4, 160, x - 5, 340, x + 2, 512);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = "rgba(168, 156, 140," + (0.08 + hash(seed + i) * 0.12) + ")";
+    ctx.fillRect(hash(seed + i * 4.2) * 110, hash(seed + i * 5.5) * 480, 10 + hash(i) * 16, 18 + hash(i + 2) * 40);
+  }
+  ctx.strokeStyle = "rgba(48, 40, 34, 0.72)";
+  ctx.lineWidth = 1.3;
+  for (let i = 0; i < 7; i++) {
+    const x0 = 12 + hash(seed + i * 8.1) * 100;
+    ctx.beginPath();
+    ctx.moveTo(x0, 20 + hash(i) * 40);
+    ctx.lineTo(x0 + (hash(i + 3) - 0.5) * 10, 180 + hash(i + 1) * 80);
+    ctx.lineTo(x0 + (hash(i + 5) - 0.5) * 14, 360 + hash(i + 2) * 90);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.2, 1.6);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function roughPostGeometry(seed) {
+  const geo = new THREE.CylinderGeometry(0.1, 0.145, 1.78, 9, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    const r = Math.hypot(x, z);
+    if (r < 0.02) continue;
+    const bark = 1 + 0.06 * Math.sin(ang * 5 + seed) + 0.035 * Math.sin(ang * 9 - y * 3 + seed);
+    pos.setX(i, x * bark);
+    pos.setZ(i, z * bark);
+    if (y > 0.72) {
+      const cut = 0.05 * Math.sin(ang * 3 + seed * 2) + 0.035 * Math.sin(ang * 7 - seed);
+      pos.setY(i, y + cut);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function makeSign(text, arrow, seed) {
   const group = new THREE.Group();
   group.name = "date-sign";
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.92, metalness: 0.02 });
-  const bark = new THREE.MeshStandardMaterial({ color: 0x6e4a2c, roughness: 0.96 });
-  new THREE.TextureLoader().load(new URL("../textures/bark_diff.webp", import.meta.url).href, (tex) => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1.4, 2.2);
-    bark.map = tex;
-    bark.needsUpdate = true;
-  });
-  new THREE.TextureLoader().load(new URL("../textures/planks_diff.webp", import.meta.url).href, (tex) => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    wood.map = tex;
-    wood.color = new THREE.Color(0xc4a078);
-    wood.needsUpdate = true;
+  const wood = new THREE.MeshStandardMaterial({
+    map: postTexture(seed),
+    color: 0xe4d8c8,
+    roughness: 0.94,
+    metalness: 0.02,
+    emissive: 0x6a5e52,
+    emissiveIntensity: 0.16,
   });
 
-  const lean = (hash(seed) - 0.5) * 0.16;
-  const tilt = (hash(seed + 2) - 0.5) * 0.12;
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 1.78, 7), bark);
+  const lean = 0.07 + (hash(seed) - 0.5) * 0.1;
+  const tilt = (hash(seed + 2) - 0.5) * 0.1;
+  const post = new THREE.Mesh(roughPostGeometry(seed), wood);
   post.position.y = 0.86;
-  post.rotation.z = lean;
-  post.rotation.x = tilt * 0.4;
+  post.rotation.z = lean * (hash(seed + 6) > 0.5 ? 1 : -1);
+  post.rotation.x = tilt;
   group.add(post);
 
   const face = new THREE.Mesh(
@@ -159,7 +213,6 @@ function makeSign(text, arrow, seed) {
     nail.position.set(arrow * 0.18, ny, 0.05);
     group.add(nail);
   }
-  group.rotation.z = lean * 0.35;
   group.rotation.y = (hash(seed + 8) - 0.5) * 0.18;
   return group;
 }
@@ -169,24 +222,33 @@ function groundFile(era) {
   return new URL("../textures/" + name + "_ground_diff.webp", import.meta.url).href;
 }
 
+function cliffNoise(x, r, side) {
+  return Math.sin(x * 0.37 + r * 1.9 + side * 1.4) * 0.55
+    + Math.sin(x * 0.91 + r * 2.7 - side) * 0.32
+    + Math.sin(x * 1.85 + r * 0.8 + side * 2.2) * 0.18
+    + (hash(x * 0.73 + r * 3.1 + side * 5.5) - 0.5) * 0.42;
+}
+
 function buildCliff(startX, endX, shoreHalf, surface, rockMat, tier) {
-  const steps = tier === "phone" ? 180 : 260;
+  const steps = tier === "phone" ? 320 : 460;
   const rows = [
-    { y: surface - 0.02, inset: 0.05 },
-    { y: surface - 1.6, inset: 0.42 },
-    { y: surface - 3.4, inset: 0.78 },
-    { y: 5.4, inset: 1.05 },
-    { y: 1.6, inset: 1.28 },
-    { y: -1.8, inset: 1.48 },
+    { y: surface + 0.12, inset: -0.18, jag: 1.05, lip: 0.42 },
+    { y: surface - 0.85, inset: 0.22, jag: 1.15, lip: 0.2 },
+    { y: surface - 1.9, inset: -0.62, jag: 1.35, lip: 0.12 },
+    { y: surface - 3.15, inset: 0.55, jag: 0.88, lip: 0.08 },
+    { y: 6.4, inset: 0.12, jag: 1.05, lip: 0.06 },
+    { y: 3.3, inset: 0.78, jag: 0.82, lip: 0.04 },
+    { y: 0.7, inset: 1.22, jag: 0.62, lip: 0.02 },
+    { y: -1.9, inset: 1.55, jag: 0.4, lip: 0 },
   ];
   const positions = [];
   const colors = [];
   const uvs = [];
   const indices = [];
-  const pushVert = (x, y, z, shade) => {
+  const pushVert = (x, y, z, cr, cg, cb) => {
     positions.push(x, y, z);
-    colors.push(shade, shade * 0.96, shade * 0.9);
-    uvs.push(x * 0.07, y * 0.09);
+    colors.push(cr, cg, cb);
+    uvs.push(x * 0.28, y * 0.22);
     return positions.length / 3 - 1;
   };
   for (const side of [-1, 1]) {
@@ -196,11 +258,23 @@ function buildCliff(startX, endX, shoreHalf, surface, rockMat, tier) {
       const half = shoreHalf(x);
       for (let r = 0; r < rows.length; r++) {
         const row = rows[r];
-        const jag = Math.sin(x * 0.55 + r * 1.7 + side) * 0.22 + Math.sin(x * 1.3 + r) * 0.1;
-        const z = side * (half + row.inset + jag);
-        const y = row.y + Math.sin(x * 0.9 + r) * 0.08;
-        const shade = y < 1 ? 0.78 : y < 6 ? 0.92 : 1.08;
-        pushVert(x, y, z, shade);
+        const n = cliffNoise(x, r, side);
+        const z = side * (half + row.inset + n * row.jag);
+        const y = row.y + n * row.lip + Math.sin(x * 1.15 + r * 1.4 + side) * 0.12;
+        const band = y < 0.6 ? 0.48 : y < 3.4 ? 0.7 : y < surface - 2.4 ? 0.92 : 1.12;
+        const grit = 0.9 + 0.14 * Math.sin(x * 1.7 + y * 0.8 + side);
+        let wet = 0;
+        if (y < 0.2) wet = 1;
+        else if (y < 2.2) wet = (2.2 - y) / 2.0;
+        const dark = 1 - 0.38 * wet;
+        pushVert(
+          x,
+          y,
+          z,
+          Math.min(1.25, (0.58 + band * 0.3) * grit * dark),
+          Math.min(1.18, (0.55 + band * 0.28) * grit * dark),
+          Math.min(1.12, (0.5 + band * 0.24) * grit * dark)
+        );
       }
     }
     for (let i = 0; i < steps; i++) {
@@ -209,7 +283,6 @@ function buildCliff(startX, endX, shoreHalf, surface, rockMat, tier) {
         const b = a + rows.length;
         const c = a + 1;
         const d = b + 1;
-        // Outward faces: right side (+z) and left side (-z).
         if (side > 0) indices.push(a, c, b, b, c, d);
         else indices.push(a, b, c, b, d, c);
       }
@@ -225,6 +298,51 @@ function buildCliff(startX, endX, shoreHalf, surface, rockMat, tier) {
   mesh.name = "long-walk-cliff";
   rockMat.vertexColors = true;
   return mesh;
+}
+
+function scatterCliffRocks(group, startX, endX, shoreHalf, surface, tier) {
+  const phone = tier === "phone";
+  const step = phone ? 5.4 : 3.6;
+  const rocks = [];
+  for (let x = startX + 4; x < endX - 4; x += step) {
+    for (const side of [-1, 1]) {
+      if (hash(x * 1.9 + side * 4) < 0.28) continue;
+      const half = shoreHalf(x);
+      const drop = 0.4 + hash(x * 2.7 + side) * 2.6;
+      rocks.push({
+        x: x + (hash(x * 3.3 + side) - 0.5) * 1.4,
+        y: surface - drop,
+        z: side * (half + 0.15 + hash(x * 4.1 + side) * 0.7),
+        sx: 0.55 + hash(x * 5.2 + side) * 0.7,
+        sy: 0.38 + hash(x * 6.4 + side) * 0.55,
+        sz: 0.42 + hash(x * 2.2 + side) * 0.5,
+        rx: hash(x + side) * 1.2,
+        ry: hash(x * 1.4) * Math.PI,
+      });
+    }
+  }
+  if (!rocks.length) return;
+  const geo = new THREE.DodecahedronGeometry(1, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x9a9084, roughness: 0.96, metalness: 0.03 });
+  new THREE.TextureLoader().load(new URL("../assets/textures/rock_diff.webp", import.meta.url).href, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1.6, 1.6);
+    mat.map = tex;
+    mat.needsUpdate = true;
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, rocks.length);
+  mesh.name = "long-walk-cliff-rocks";
+  const dummy = new THREE.Object3D();
+  rocks.forEach((p, i) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(p.rx, p.ry, p.rx * 0.4);
+    dummy.scale.set(p.sx, p.sy, p.sz);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  group.add(mesh);
 }
 
 function buildGroundStrip(startX, endX, shoreHalf, surface, tier) {
@@ -438,15 +556,18 @@ function scatterSides(group, startX, endX, shoreHalf, strips, surface, tier) {
 }
 
 function lateralAt(s) {
-  return Math.sin(s * 0.041) * 3.15
-    + Math.sin(s * 0.016 + 0.8) * 1.05
-    + Math.sin(s * 0.097 + 1.6) * 0.32;
+  // Soft irregular S: a little wider than the earlier nearly straight line,
+  // with slow changes in swing and wavelength so the bends stay gentle.
+  const longAmp = 4.15 + 0.55 * Math.sin(s * 0.011 + 0.4);
+  const midAmp = 1.35 + 0.4 * Math.sin(s * 0.019 + 1.5);
+  return Math.sin(s * 0.036 + 0.2) * longAmp
+    + Math.sin(s * 0.021 + 1.1) * midAmp
+    + Math.sin(s * 0.068 + 0.7) * 0.38;
 }
 
 function lateralSlope(s) {
-  return Math.cos(s * 0.041) * 3.15 * 0.041
-    + Math.cos(s * 0.016 + 0.8) * 1.05 * 0.016
-    + Math.cos(s * 0.097 + 1.6) * 0.32 * 0.097;
+  const e = 0.35;
+  return (lateralAt(s + e) - lateralAt(s - e)) / (2 * e);
 }
 
 export function buildLongWalk(world, scene, tier) {
@@ -554,20 +675,22 @@ export function buildLongWalk(world, scene, tier) {
   }
 
   const rockMat = new THREE.MeshStandardMaterial({
-    color: 0xe6d8c8,
-    roughness: 0.94,
-    metalness: 0.02,
-    emissive: 0x6a5c4e,
-    emissiveIntensity: 0.18,
+    color: 0xffffff,
+    roughness: 0.93,
+    metalness: 0.04,
+    emissive: 0x4a453e,
+    emissiveIntensity: 0.1,
+    vertexColors: true,
   });
   new THREE.TextureLoader().load(new URL("../assets/textures/rock_diff.webp", import.meta.url).href, (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(10, 3);
+    tex.repeat.set(1, 1);
     rockMat.map = tex;
     rockMat.needsUpdate = true;
   });
   group.add(buildCliff(startX, endX, shoreHalf, SURFACE, rockMat, tier));
+  scatterCliffRocks(group, startX, endX, shoreHalf, SURFACE, tier);
 
   const ground = buildGroundStrip(startX, endX, shoreHalf, SURFACE, tier);
   group.add(ground);
