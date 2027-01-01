@@ -342,6 +342,67 @@ function scatterEdges(group, run, groundY, tier) {
     mesh.instanceMatrix.needsUpdate = true;
     group.add(mesh);
   }
+  if (run.era === "Earth") scatterSlabs(group, run, groundY, tier);
+}
+
+function scatterSlabs(group, run, groundY, tier) {
+  const slabs = [];
+  let dist = 0;
+  const step = tier === "phone" ? 1.15 : 0.95;
+  let next = 0.2;
+  const pathLift = 0.038;
+  const slabHalf = 0.04;
+  const seat = 0.004;
+  for (let i = 1; i < run.pts.length; i++) {
+    const a = run.pts[i - 1];
+    const b = run.pts[i];
+    const seg = Math.hypot(b.x - a.x, b.z - a.z);
+    while (next <= dist + seg) {
+      const t = seg < 1e-4 ? 0 : (next - dist) / seg;
+      const x = a.x + (b.x - a.x) * t;
+      const z = a.z + (b.z - a.z) * t;
+      const side = sideAt(run.pts, i);
+      const y = pointY({ x, z, y: a.y != null && b.y != null ? a.y + (b.y - a.y) * t : a.y }, groundY);
+      const wobble = (hash(next * 9.1) - 0.5) * 0.18;
+      slabs.push({
+        x: x + side.sx * wobble,
+        y: y + pathLift + slabHalf + seat,
+        z: z + side.sz * wobble,
+        r: Math.atan2(side.tx, side.tz),
+      });
+      next += step;
+    }
+    dist += seg;
+  }
+  if (!slabs.length) return;
+  const geo = new THREE.CylinderGeometry(0.5, 0.54, 0.08, 7);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xcfc8be,
+    roughness: 0.86,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const pack = maps.Earth;
+  if (pack && pack.diff) {
+    mat.map = pack.diff;
+    mat.color = new THREE.Color(0xf0e8de);
+    mat.emissive = new THREE.Color(0x3a342e);
+    mat.emissiveIntensity = 0.18;
+  }
+  const mesh = new THREE.InstancedMesh(geo, mat, slabs.length);
+  const dummy = new THREE.Object3D();
+  slabs.forEach((p, i) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.r, 0);
+    dummy.scale.set(1, 1, 0.82 + hash(i * 3.3) * 0.28);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.renderOrder = 3;
+  group.add(mesh);
 }
 
 export function rebuildEraPath(group, pts, opts) {
