@@ -311,7 +311,9 @@ window.THREE = THREE;
     const tx = world.traveler.position.x;
     const tz = world.traveler.position.z;
     const cardRect = !card.hidden ? card.getBoundingClientRect() : null;
-    const onBridge = !world.islandAt(tx, tz);
+    const onLongWalk = !!(world.longWalkActive && world.longWalkActive());
+    const onBridge = !onLongWalk && !world.islandAt(tx, tz);
+    if (onLongWalk) gateTags.forEach((el) => { el.hidden = true; });
     const ranked = world.stops
       .filter((st) => st.era === currentEra || onBridge)
       .map((st) => ({ st, d: Math.hypot(st.position.x - tx, st.position.z - tz) }))
@@ -345,7 +347,7 @@ window.THREE = THREE;
     const gateBoxes = [];
     for (const gate of world.gateways) {
       const d = Math.hypot(gate.position.x - tx, gate.position.z - tz);
-      if ((gate.island !== currentEra && !onBridge) || d > 42) {
+      if (onLongWalk || (gate.island !== currentEra && !onBridge) || d > 42) {
         gate.tag.hidden = true;
         continue;
       }
@@ -766,6 +768,10 @@ window.THREE = THREE;
   function frameHominidPhone(stop, face) {
     if (!(tier === "phone" && (canvas.clientHeight || innerHeight) > (canvas.clientWidth || innerWidth))) return;
     if (!stop || !stop.era || stop.era.name !== "Hominid Era") return;
+    if (world.longWalkActive && world.longWalkActive()) {
+      if (riseLevel <= 0) followDist = 9.6;
+      return;
+    }
     if (face) {
       const w = world.traveler.position;
       yaw = Math.atan2(stop.position.x - w.x, stop.position.z - w.z);
@@ -1443,6 +1449,11 @@ window.THREE = THREE;
         if (selected && selected.era !== stood) selectStop(world.stops[nearestRailStop()], { quiet: true });
       }
       const looking = !!(drag || (performance.now() / 1000 - lastLookAt) < 0.28);
+      if (world.longWalkActive && world.longWalkActive() && !looking) {
+        const tg = rail.tangent(railS);
+        const dir = railMoving && dirSign < 0 ? -1 : 1;
+        yaw = Math.atan2(tg.x * dir, tg.z * dir);
+      }
       camYaw = dampAngle(camYaw, yaw, looking ? 18 : 4.5, dt);
       camPitch = THREE.MathUtils.damp(camPitch, pitchAngle, looking ? 18 : (riseLevel > 0 ? 10 : 5.5), dt);
       camDist = THREE.MathUtils.damp(camDist, followDist, looking ? 16 : (riseLevel > 0 ? 9 : 4), dt);
@@ -2025,11 +2036,10 @@ window.THREE = THREE;
     }
     const walk = world.longWalkState && world.longWalkState();
     if (!walk) return;
-    const x = world.traveler.position.x;
-    const years = walk.yearsAtX(x);
+    const years = walk.yearsAtS ? walk.yearsAtS(railS) : walk.yearsAtX(world.traveler.position.x);
     if (yearsAgoEl) yearsAgoEl.textContent = walk.formatYears(years);
     if (yearsStepEl) {
-      const stepYears = walk.yearsPerStep(x);
+      const stepYears = walk.yearsPerStep ? walk.yearsPerStep(railS) : 0;
       yearsStepEl.textContent = "1 step ≈ " + walk.formatYears(stepYears).replace(" ago", "");
     }
     if (walkProgressFill && rail.len) walkProgressFill.style.width = Math.max(0, Math.min(100, (railS / rail.len) * 100)).toFixed(2) + "%";

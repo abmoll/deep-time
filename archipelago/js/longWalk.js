@@ -1,4 +1,4 @@
-/* Long Walk: one straight island carrying all 103 stations in date order. */
+/* Long Walk: one long island carrying all 103 stations in date order. */
 import * as THREE from "three";
 import { ArchipelagoMarkers } from "./markers.js";
 import { IslandModels } from "./modelLoader.js";
@@ -7,9 +7,10 @@ import { rebuildEraPath, loadPathSurfaces } from "./path.js";
 
 const ZOOM_YEARS = 10e6;
 const MIN_ALONG = 5.6;
-const SIDE = 4.55;
-const HALF_W = 8.2;
-const PAD = 14;
+const SIDE = 3.35;
+const HALF_W = 11.6;
+const PAD = 16;
+const BLEND = 14;
 
 function formatYears(t) {
   const num = (v, d) => v.toLocaleString("en-US", { maximumFractionDigits: d });
@@ -20,74 +21,432 @@ function formatYears(t) {
   return "Today";
 }
 
-function signTexture(text) {
+function hash(n) {
+  const x = Math.sin(n * 127.1) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function signTexture(text, seed) {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 640;
+  canvas.height = 180;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#c4a06a";
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.strokeStyle = "#6a4524";
-  ctx.lineWidth = 10;
-  ctx.strokeRect(6, 6, 500, 116);
-  ctx.fillStyle = "#2a1a0c";
-  ctx.font = "bold 32px Georgia, serif";
+  ctx.clearRect(0, 0, 640, 180);
+
+  const plank = (x, y, w, h, tone) => {
+    ctx.fillStyle = tone;
+    ctx.fillRect(x, y, w, h);
+    for (let i = 0; i < 18; i++) {
+      const gy = y + 4 + hash(seed + i * 3.1) * (h - 8);
+      ctx.strokeStyle = "rgba(62, 38, 18," + (0.12 + hash(seed + i) * 0.18) + ")";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 4, gy);
+      ctx.bezierCurveTo(x + w * 0.3, gy + 2, x + w * 0.7, gy - 2, x + w - 4, gy + 1);
+      ctx.stroke();
+    }
+  };
+  plank(18, 22, 470, 136, "#8d6236");
+  plank(470, 48, 78, 84, "#7a542e");
+
+  ctx.fillStyle = "rgba(214, 186, 132, 0.55)";
+  ctx.fillRect(36, 40, 430, 100);
+  ctx.fillStyle = "rgba(90, 58, 28, 0.18)";
+  for (let i = 0; i < 40; i++) {
+    ctx.fillRect(40 + hash(seed + i * 5) * 410, 44 + hash(seed + i * 7) * 90, 8 + hash(i) * 18, 2);
+  }
+
+  ctx.strokeStyle = "rgba(48, 28, 12, 0.55)";
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 5; i++) {
+    const x0 = 50 + hash(seed + i * 11) * 400;
+    ctx.beginPath();
+    ctx.moveTo(x0, 28);
+    ctx.lineTo(x0 + 8, 70 + hash(i) * 40);
+    ctx.lineTo(x0 - 4, 140);
+    ctx.stroke();
+  }
+
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 16; i++) {
+    const edge = i % 2 === 0 ? 18 : 150;
+    ctx.beginPath();
+    ctx.ellipse(30 + hash(seed + i * 2.2) * 500, edge + (hash(i + seed) - 0.5) * 10, 7 + hash(i) * 10, 4 + hash(i + 2) * 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(548, 48);
+  ctx.lineTo(612, 90);
+  ctx.lineTo(548, 132);
+  ctx.closePath();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "#7a542e";
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(42, 26, 12, 0.82)";
+  ctx.font = "bold 34px Georgia, serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 256, 68, 480);
+  const chars = text.split("");
+  const width = Math.min(430, ctx.measureText(text).width);
+  let cursor = 250 - width / 2;
+  ctx.textAlign = "left";
+  chars.forEach((ch, i) => {
+    const wobble = (hash(seed + i * 1.7) - 0.5) * 2.2;
+    ctx.globalAlpha = 0.72 + hash(seed + i) * 0.22;
+    ctx.fillText(ch, cursor, 92 + wobble);
+    cursor += ctx.measureText(ch).width;
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = "#6a3a28";
+  [[48, 40], [430, 42], [52, 138], [426, 136]].forEach(([nx, ny], i) => {
+    ctx.beginPath();
+    ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = i % 2 ? "#8a4a30" : "#5a3020";
+  });
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
   return tex;
 }
 
-function makeSign(text, arrow) {
+function makeSign(text, arrow, seed) {
   const group = new THREE.Group();
   group.name = "date-sign";
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.86 });
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.7, 6), wood);
-  post.position.y = 0.85;
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.92, metalness: 0.02 });
+  const bark = new THREE.MeshStandardMaterial({ color: 0x6e4a2c, roughness: 0.96 });
+  new THREE.TextureLoader().load(new URL("../textures/bark_diff.webp", import.meta.url).href, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1.4, 2.2);
+    bark.map = tex;
+    bark.needsUpdate = true;
+  });
+  new THREE.TextureLoader().load(new URL("../textures/planks_diff.webp", import.meta.url).href, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    wood.map = tex;
+    wood.color = new THREE.Color(0xc4a078);
+    wood.needsUpdate = true;
+  });
+
+  const lean = (hash(seed) - 0.5) * 0.16;
+  const tilt = (hash(seed + 2) - 0.5) * 0.12;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 1.78, 7), bark);
+  post.position.y = 0.86;
+  post.rotation.z = lean;
+  post.rotation.x = tilt * 0.4;
   group.add(post);
-  const plank = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.46, 0.07), wood);
-  plank.position.set(arrow * 0.85, 1.48, 0);
-  group.add(plank);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 4), wood);
-  tip.rotation.z = arrow > 0 ? -Math.PI / 2 : Math.PI / 2;
-  tip.position.set(arrow * 2.12, 1.48, 0);
-  group.add(tip);
+
   const face = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.15, 0.38),
-    new THREE.MeshBasicMaterial({ map: signTexture(text), toneMapped: false })
+    new THREE.PlaneGeometry(2.45, 0.7),
+    new THREE.MeshBasicMaterial({ map: signTexture(text, seed), transparent: true, toneMapped: false, side: THREE.DoubleSide })
   );
-  face.position.set(arrow * 0.78, 1.48, 0.04);
+  face.position.set(0, 1.5, 0.06);
+  face.rotation.z = (hash(seed + 4) - 0.5) * 0.08;
   group.add(face);
   const back = face.clone();
-  back.position.z = -0.04;
+  back.position.z = -0.06;
   back.rotation.y = Math.PI;
   group.add(back);
+
+  const nailMat = new THREE.MeshStandardMaterial({ color: 0x6a4030, roughness: 0.55, metalness: 0.45 });
+  for (const ny of [1.62, 1.36]) {
+    const nail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.04, 6), nailMat);
+    nail.rotation.x = Math.PI / 2;
+    nail.position.set(arrow * 0.18, ny, 0.05);
+    group.add(nail);
+  }
+  group.rotation.z = lean * 0.35;
+  group.rotation.y = (hash(seed + 8) - 0.5) * 0.18;
   return group;
 }
 
-function groundMaterial(era, hex) {
-  return new THREE.MeshStandardMaterial({
+function groundFile(era) {
+  const name = era === "Hominid Era" ? "hominids" : era === "Early Civilizations" ? "earlycivs" : era.toLowerCase();
+  return new URL("../textures/" + name + "_ground_diff.webp", import.meta.url).href;
+}
+
+function buildCliff(startX, endX, shoreHalf, surface, rockMat, tier) {
+  const steps = tier === "phone" ? 180 : 260;
+  const rows = [
+    { y: surface - 0.02, inset: 0.05 },
+    { y: surface - 1.6, inset: 0.42 },
+    { y: surface - 3.4, inset: 0.78 },
+    { y: 5.4, inset: 1.05 },
+    { y: 1.6, inset: 1.28 },
+    { y: -1.8, inset: 1.48 },
+  ];
+  const positions = [];
+  const colors = [];
+  const uvs = [];
+  const indices = [];
+  const pushVert = (x, y, z, shade) => {
+    positions.push(x, y, z);
+    colors.push(shade, shade * 0.96, shade * 0.9);
+    uvs.push(x * 0.07, y * 0.09);
+    return positions.length / 3 - 1;
+  };
+  for (const side of [-1, 1]) {
+    const base = positions.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const x = startX + ((endX - startX) * i) / steps;
+      const half = shoreHalf(x);
+      for (let r = 0; r < rows.length; r++) {
+        const row = rows[r];
+        const jag = Math.sin(x * 0.55 + r * 1.7 + side) * 0.22 + Math.sin(x * 1.3 + r) * 0.1;
+        const z = side * (half + row.inset + jag);
+        const y = row.y + Math.sin(x * 0.9 + r) * 0.08;
+        const shade = y < 1 ? 0.78 : y < 6 ? 0.92 : 1.08;
+        pushVert(x, y, z, shade);
+      }
+    }
+    for (let i = 0; i < steps; i++) {
+      for (let r = 0; r < rows.length - 1; r++) {
+        const a = base + i * rows.length + r;
+        const b = a + rows.length;
+        const c = a + 1;
+        const d = b + 1;
+        // Outward faces: right side (+z) and left side (-z).
+        if (side > 0) indices.push(a, c, b, b, c, d);
+        else indices.push(a, b, c, b, d, c);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, rockMat);
+  mesh.name = "long-walk-cliff";
+  rockMat.vertexColors = true;
+  return mesh;
+}
+
+function buildGroundStrip(startX, endX, shoreHalf, surface, tier) {
+  const steps = tier === "phone" ? 200 : 300;
+  const across = 10;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = startX + (endX - startX) * t;
+    const half = Math.max(1.4, shoreHalf(x) - 0.08);
+    for (let j = 0; j <= across; j++) {
+      const v = j / across;
+      const z = -half + v * half * 2;
+      const edge = Math.abs(v - 0.5) * 2;
+      const y = surface + 0.12 - edge * edge * 0.16;
+      positions.push(x, y, z);
+      uvs.push(t, v);
+    }
+  }
+  const stride = across + 1;
+  for (let i = 0; i < steps; i++) {
+    for (let j = 0; j < across; j++) {
+      const a = i * stride + j;
+      const b = a + stride;
+      indices.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.94,
+    roughness: 0.92,
     metalness: 0,
-    emissive: era === "Cosmos" ? new THREE.Color("#4a44a0") : new THREE.Color(0x000000),
-    emissiveIntensity: era === "Cosmos" ? 0.12 : 0,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.22,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = "long-walk-ground";
+  mesh.userData.longWalkGround = true;
+  return mesh;
+}
+
+function loadImage(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
   });
 }
 
-function applyGroundMap(mat, era) {
-  const name = era === "Hominid Era" ? "hominids" : era === "Early Civilizations" ? "earlycivs" : era.toLowerCase();
-  const file = name + "_ground_diff.webp";
-  new THREE.TextureLoader().load(new URL("../textures/" + file, import.meta.url).href, (tex) => {
+function tilePixels(img) {
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return { w: img.width, h: img.height, data: ctx.getImageData(0, 0, img.width, img.height).data };
+}
+
+function sampleTile(tile, u, v) {
+  const x = ((Math.floor(u) % tile.w) + tile.w) % tile.w;
+  const y = ((Math.floor(v) % tile.h) + tile.h) % tile.h;
+  const i = (y * tile.w + x) * 4;
+  return [tile.data[i], tile.data[i + 1], tile.data[i + 2]];
+}
+
+function bakeEraGround(mat, strips, startX, endX, tier) {
+  const eras = [...new Set(strips.map((s) => s.era))];
+  Promise.all(eras.map((era) => loadImage(groundFile(era)).then((img) => [era, img]))).then((pairs) => {
+    const tiles = new Map();
+    for (const [era, img] of pairs) if (img) tiles.set(era, tilePixels(img));
+    const width = tier === "phone" ? 1536 : 2560;
+    const height = 192;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    const image = ctx.createImageData(width, height);
+    const span = endX - startX;
+    const eraAtX = (x) => {
+      let idx = 0;
+      for (let i = 0; i < strips.length; i++) if (x >= strips[i].left) idx = i;
+      return idx;
+    };
+    for (let px = 0; px < width; px++) {
+      const x = startX + (px / (width - 1)) * span;
+      const idx = eraAtX(x);
+      const strip = strips[idx];
+      for (let py = 0; py < height; py++) {
+        const v = py / (height - 1);
+        const noise = Math.sin(x * 0.55 + v * 4.2) * 2.4 + Math.sin(x * 1.7 + v * 7.1) * 1.2;
+        let eraA = strip.era;
+        let eraB = strip.era;
+        let mix = 0;
+        const next = strips[idx + 1];
+        const prev = strips[idx - 1];
+        const smooth = (t) => {
+          const u = Math.max(0, Math.min(1, t));
+          return u * u * (3 - 2 * u);
+        };
+        if (next && x > strip.right + noise - BLEND) {
+          eraB = next.era;
+          mix = smooth((x - (strip.right + noise - BLEND)) / (BLEND * 2));
+        } else if (prev && x < strip.left + noise + BLEND) {
+          eraA = prev.era;
+          eraB = strip.era;
+          mix = smooth((x - (strip.left + noise - BLEND)) / (BLEND * 2));
+        }
+        const tileA = tiles.get(eraA);
+        const tileB = tiles.get(eraB) || tileA;
+        const u = x * 22;
+        const vv = v * 180;
+        const a = tileA ? sampleTile(tileA, u, vv) : [90, 80, 70];
+        const b = tileB ? sampleTile(tileB, u, vv) : a;
+        const o = (py * width + px) * 4;
+        image.data[o] = a[0] + (b[0] - a[0]) * mix;
+        image.data[o + 1] = a[1] + (b[1] - a[1]) * mix;
+        image.data[o + 2] = a[2] + (b[2] - a[2]) * mix;
+        image.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.anisotropy = 2;
+    tex.needsUpdate = true;
     mat.map = tex;
+    mat.emissiveMap = tex;
     mat.needsUpdate = true;
   });
+}
+
+function scatterSides(group, startX, endX, shoreHalf, strips, surface, tier) {
+  const phone = tier === "phone";
+  const step = phone ? 4.6 : 3.1;
+  const rocks = [];
+  const tufts = [];
+  const eraAt = (x) => {
+    let era = strips[0].era;
+    for (const strip of strips) if (x >= strip.left) era = strip.era;
+    return era;
+  };
+  for (let x = startX + 5; x < endX - 5; x += step) {
+    const era = eraAt(x);
+    for (const side of [-1, 1]) {
+      const half = shoreHalf(x);
+      const z = side * (half - 1.05 - hash(x * 1.7 + side) * 0.85);
+      rocks.push({
+        x: x + (hash(x * 2.4 + side) - 0.5) * 0.8,
+        z,
+        s: 0.26 + hash(x * 3.1 + side) * 0.38,
+        era,
+      });
+      const plant = era === "Life" || era === "Early Civilizations" || era === "Hominid Era" || era === "Modern" || era === "Earth";
+      if (plant && hash(x * 4.4 + side) > 0.28) {
+        tufts.push({
+          x: x + 0.6,
+          z: side * (half - 1.85 - hash(x + side) * 0.4),
+          s: era === "Hominid Era" || era === "Earth" ? 0.8 : 1,
+          color: era === "Hominid Era" ? 0xc6b15a : era === "Earth" ? 0x8a7a48 : 0x4f9a45,
+        });
+      }
+    }
+  }
+  const dummy = new THREE.Object3D();
+  if (rocks.length) {
+    const geo = new THREE.DodecahedronGeometry(1, 0);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8d847a, roughness: 0.95 });
+    const mesh = new THREE.InstancedMesh(geo, mat, rocks.length);
+    rocks.forEach((p, i) => {
+      dummy.position.set(p.x, surface + 0.18, p.z);
+      dummy.rotation.set(p.s, p.x, p.z);
+      dummy.scale.set(p.s * 1.25, p.s * 0.62, p.s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+  }
+  if (tufts.length) {
+    const geo = new THREE.PlaneGeometry(0.24, 0.4);
+    geo.translate(0, 0.2, 0);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide });
+    const mesh = new THREE.InstancedMesh(geo, mat, tufts.length * 2);
+    const color = new THREE.Color();
+    tufts.forEach((p, i) => {
+      color.set(p.color);
+      dummy.position.set(p.x, surface + 0.1, p.z);
+      dummy.rotation.set(0, p.x, 0);
+      dummy.scale.setScalar(p.s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i * 2, dummy.matrix);
+      mesh.setColorAt(i * 2, color);
+      dummy.rotation.y = p.x + Math.PI / 2;
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i * 2 + 1, dummy.matrix);
+      mesh.setColorAt(i * 2 + 1, color);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+  }
+}
+
+function lateralAt(s) {
+  return Math.sin(s * 0.041) * 3.15
+    + Math.sin(s * 0.016 + 0.8) * 1.05
+    + Math.sin(s * 0.097 + 1.6) * 0.32;
+}
+
+function lateralSlope(s) {
+  return Math.cos(s * 0.041) * 3.15 * 0.041
+    + Math.cos(s * 0.016 + 0.8) * 1.05 * 0.016
+    + Math.cos(s * 0.097 + 1.6) * 0.32 * 0.097;
 }
 
 export function buildLongWalk(world, scene, tier) {
@@ -103,23 +462,73 @@ export function buildLongWalk(world, scene, tier) {
   const deepLen = 340;
   const zoomLen = 460;
 
-  function rawX(t) {
+  function rawS(t) {
     if (t >= ZOOM_YEARS) return ((oldest - t) / deepSpan) * deepLen;
     return deepLen + ((ZOOM_YEARS - t) / zoomSpan) * zoomLen;
   }
 
-  const placed = events.map((event, i) => ({ event, x: rawX(event.t), i }));
+  const placed = events.map((event, i) => ({ event, s: rawS(event.t), i }));
   for (let i = 1; i < placed.length; i++) {
-    if (placed[i].x < placed[i - 1].x + MIN_ALONG) placed[i].x = placed[i - 1].x + MIN_ALONG;
+    if (placed[i].s < placed[i - 1].s + MIN_ALONG) placed[i].s = placed[i - 1].s + MIN_ALONG;
   }
-  const x0 = -placed[placed.length - 1].x / 2;
-  for (const row of placed) row.x += x0;
-  const startX = placed[0].x - PAD;
-  const endX = placed[placed.length - 1].x + PAD;
-  const length = endX - startX;
+  const sPad = PAD;
+  const pathLen = placed[placed.length - 1].s + sPad * 2;
+  for (const row of placed) row.s += sPad;
+
+  const curve = [];
+  const step = tier === "phone" ? 1.7 : 1.15;
+  let cx = 0;
+  for (let s = 0; s <= pathLen + step; s += step) {
+    const slope = lateralSlope(s);
+    const tx = Math.sqrt(Math.max(0.2, 1 - slope * slope));
+    curve.push({ s, x: cx, z: lateralAt(s), tx, tz: slope });
+    cx += tx * step;
+  }
+  const xShift = -(curve[0].x + curve[curve.length - 1].x) / 2;
+  const zShift = -(curve.reduce((sum, p) => sum + p.z, 0) / curve.length);
+  for (const p of curve) {
+    p.x += xShift;
+    p.z += zShift;
+  }
+
+  function pointAtS(s) {
+    const clamped = Math.max(0, Math.min(pathLen, s));
+    let lo = 0;
+    let hi = curve.length - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (curve[mid].s <= clamped) lo = mid;
+      else hi = mid;
+    }
+    const a = curve[lo];
+    const b = curve[Math.min(curve.length - 1, lo + 1)];
+    const span = b.s - a.s || 1;
+    const t = Math.max(0, Math.min(1, (clamped - a.s) / span));
+    const tx = a.tx + (b.tx - a.tx) * t;
+    const tz = a.tz + (b.tz - a.tz) * t;
+    const len = Math.hypot(tx, tz) || 1;
+    return {
+      s: clamped,
+      x: a.x + (b.x - a.x) * t,
+      z: a.z + (b.z - a.z) * t,
+      tx: tx / len,
+      tz: tz / len,
+    };
+  }
+
+  for (const row of placed) {
+    const p = pointAtS(row.s);
+    row.x = p.x;
+    row.z = p.z;
+    row.tx = p.tx;
+    row.tz = p.tz;
+  }
+
+  const startX = Math.min(curve[0].x, curve[curve.length - 1].x) - 8;
+  const endX = Math.max(curve[0].x, curve[curve.length - 1].x) + 8;
   const zoomX = (() => {
     const hit = placed.find((row) => row.event.t <= ZOOM_YEARS);
-    return hit ? hit.x : deepLen + x0;
+    return hit ? hit.x : pointAtS(deepLen + sPad).x;
   })();
 
   const group = new THREE.Group();
@@ -127,12 +536,13 @@ export function buildLongWalk(world, scene, tier) {
   group.visible = false;
   scene.add(group);
 
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x6d6258, roughness: 0.95 });
-  const cliff = new THREE.Mesh(new THREE.BoxGeometry(length, SURFACE - 0.4, HALF_W * 2 + 1.6), rockMat);
-  cliff.position.set((startX + endX) / 2, (SURFACE - 0.4) / 2, 0);
-  group.add(cliff);
+  function shoreHalf(x) {
+    const wobble = Math.sin(x * 0.09) * 0.7 + Math.sin(x * 0.23 + 1.4) * 0.42 + Math.sin(x * 0.51) * 0.22;
+    const end = Math.min(1, Math.max(0, (x - startX) / 9), Math.max(0, (endX - x) / 9));
+    const round = 0.38 + 0.62 * Math.sin(Math.min(1, end) * Math.PI * 0.5);
+    return (HALF_W + wobble) * round;
+  }
 
-  // Ground strips follow the era of each stretch, including Earth/Life interleaves.
   const strips = [];
   for (let i = 0; i < placed.length; i++) {
     const era = placed[i].event.era;
@@ -142,44 +552,65 @@ export function buildLongWalk(world, scene, tier) {
     if (last && last.era === era) last.right = right;
     else strips.push({ era, left, right });
   }
-  for (const strip of strips) {
-    const w = Math.max(0.4, strip.right - strip.left);
-    const mat = groundMaterial(strip.era);
-    applyGroundMap(mat, strip.era);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w, HALF_W * 2), mat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set((strip.left + strip.right) / 2, SURFACE + 0.12, 0);
-    ground.userData.longWalkGround = true;
-    // Tile the era ground along the strip.
-    const mapWait = () => {
-      if (mat.map) {
-        mat.map = mat.map.clone();
-        mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
-        mat.map.repeat.set(Math.max(1, w / 10), 1.4);
-        mat.map.needsUpdate = true;
-        mat.needsUpdate = true;
-      } else setTimeout(mapWait, 80);
-    };
-    mapWait();
-    group.add(ground);
-  }
+
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: 0xe6d8c8,
+    roughness: 0.94,
+    metalness: 0.02,
+    emissive: 0x6a5c4e,
+    emissiveIntensity: 0.18,
+  });
+  new THREE.TextureLoader().load(new URL("../assets/textures/rock_diff.webp", import.meta.url).href, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(10, 3);
+    rockMat.map = tex;
+    rockMat.needsUpdate = true;
+  });
+  group.add(buildCliff(startX, endX, shoreHalf, SURFACE, rockMat, tier));
+
+  const ground = buildGroundStrip(startX, endX, shoreHalf, SURFACE, tier);
+  group.add(ground);
+  bakeEraGround(ground.material, strips, startX, endX, tier);
+  scatterSides(group, startX, endX, shoreHalf, strips, SURFACE, tier);
 
   const stops = [];
   const railPts = [];
-  const addRail = (x, era, stopIndex) => {
-    railPts.push({ x, z: 0, y: SURFACE + 0.14, bridge: false, stop: stopIndex == null ? -1 : stopIndex, era });
+  const addRail = (s, era, stopIndex) => {
+    const p = pointAtS(s);
+    railPts.push({ x: p.x, z: p.z, y: SURFACE + 0.14, bridge: false, stop: stopIndex == null ? -1 : stopIndex, era, s });
   };
-  addRail(startX + 2, placed[0].event.era, -1);
+
+  const sampleStep = tier === "phone" ? 1.7 : 1.15;
+  let nextStation = 0;
+  addRail(0, placed[0].event.era, -1);
+  for (let s = sampleStep; s < pathLen; s += sampleStep) {
+    while (nextStation < placed.length && placed[nextStation].s <= s) {
+      const row = placed[nextStation];
+      addRail(row.s, row.event.era, nextStation);
+      nextStation++;
+    }
+    const era = placed[Math.min(placed.length - 1, Math.max(0, nextStation - 1))].event.era;
+    addRail(s, era, -1);
+  }
+  while (nextStation < placed.length) {
+    const row = placed[nextStation];
+    addRail(row.s, row.event.era, nextStation);
+    nextStation++;
+  }
+  addRail(pathLen, placed[placed.length - 1].event.era, -1);
 
   placed.forEach((row, i) => {
     const event = row.event;
     const era = eraByName.get(event.era);
     const side = i % 2 === 0 ? 1 : -1;
+    const nx = -row.tz;
+    const nz = row.tx;
+    const sx = row.x + nx * side * SIDE;
+    const sz = row.z + nz * side * SIDE;
     const marker = ArchipelagoMarkers.buildMarker(event, era.color, DT.INV.has(event.n), !!DT.VIDEOS[event.n]);
-    const sx = row.x;
-    const sz = side * SIDE;
     marker.position.set(sx, event.era === "Modern" ? SURFACE + 0.12 : SURFACE + 0.22, sz);
-    marker.rotation.y = Math.atan2(sx - sx, 0 - sz);
+    marker.rotation.y = Math.atan2(row.x - sx, row.z - sz);
     group.add(marker);
     const position = new THREE.Vector3(sx, SURFACE, sz);
     const stop = {
@@ -191,7 +622,7 @@ export function buildLongWalk(world, scene, tier) {
       eraIndex: era.index,
       localIndex: i,
       longWalk: true,
-      walkPos: new THREE.Vector3(sx, SURFACE + 0.14, 0),
+      walkPos: new THREE.Vector3(row.x, SURFACE + 0.14, row.z),
       keep: 2.4,
       ringOuter: 1.38,
       footprint: 1.2,
@@ -200,9 +631,7 @@ export function buildLongWalk(world, scene, tier) {
     stops.push(stop);
     if (world.attachStationModel) world.attachStationModel(event, marker, "LongWalk");
     if (event.era === "Cosmos") CosmosStations.register(event, marker);
-    addRail(sx, event.era, i);
   });
-  addRail(endX - 2, placed[placed.length - 1].event.era, -1);
 
   const rail = { pts: railPts, cum: [0], len: 0, stopS: stops.map(() => 0) };
   for (let j = 1; j < railPts.length; j++) {
@@ -230,8 +659,8 @@ export function buildLongWalk(world, scene, tier) {
     return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: SURFACE + 0.14 };
   };
   rail.tangent = function (s) {
-    const a = rail.at(s - 0.4);
-    const b = rail.at(s + 0.4);
+    const a = rail.at(s - 0.45);
+    const b = rail.at(s + 0.45);
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const l = Math.hypot(dx, dz) || 1;
@@ -259,41 +688,57 @@ export function buildLongWalk(world, scene, tier) {
   });
   rebuildEraPath(pathGroup, railPts, { tier, groundY: () => SURFACE + 0.12 });
 
-  // Date signs along the path edge, plus the scale-change sign.
   const signs = new THREE.Group();
   group.add(signs);
-  const signEvery = Math.max(48, length / 14);
-  for (let x = startX + 18, n = 0; x < endX - 12; x += signEvery, n++) {
-    const s = rail.nearestS(x, 0);
-    const years = yearsAtX(rail.at(s).x);
-    const sign = makeSign(formatYears(years), n % 2 === 0 ? 1 : -1);
-    sign.position.set(x, SURFACE + 0.12, (n % 2 === 0 ? 1 : -1) * 2.7);
-    sign.rotation.y = n % 2 === 0 ? 0.15 : Math.PI - 0.15;
+  const signEvery = Math.max(52, rail.len / 14);
+  for (let s = 22, n = 0; s < rail.len - 16; s += signEvery, n++) {
+    const p = pointAtS(s);
+    const side = n % 2 === 0 ? 1 : -1;
+    const nx = -p.tz;
+    const nz = p.tx;
+    const sign = makeSign(formatYears(yearsAtS(s)), side, n + 1.3);
+    sign.position.set(p.x + nx * side * 2.85, SURFACE + 0.1, p.z + nz * side * 2.85);
+    sign.rotation.y = Math.atan2(p.x - sign.position.x, p.z - sign.position.z);
     signs.add(sign);
   }
-  const scaleSign = makeSign("Last 10 million years expanded", 1);
-  scaleSign.position.set(zoomX, SURFACE + 0.12, -2.85);
-  scaleSign.rotation.y = Math.PI;
+  const zoomS = (() => {
+    const hit = placed.find((row) => row.event.t <= ZOOM_YEARS);
+    return hit ? hit.s : deepLen + sPad;
+  })();
+  const zp = pointAtS(zoomS);
+  const scaleSign = makeSign("Last 10 million years expanded", -1, 9.1);
+  scaleSign.position.set(zp.x + zp.tz * 2.95, SURFACE + 0.1, zp.z - zp.tx * 2.95);
+  scaleSign.rotation.y = Math.atan2(zp.x - scaleSign.position.x, zp.z - scaleSign.position.z);
   signs.add(scaleSign);
 
-  function yearsAtX(x) {
+  function yearsAtS(s) {
     if (placed.length === 1) return placed[0].event.t;
-    if (x <= placed[0].x) return placed[0].event.t;
-    if (x >= placed[placed.length - 1].x) return placed[placed.length - 1].event.t;
+    if (s <= placed[0].s) return placed[0].event.t;
+    if (s >= placed[placed.length - 1].s) return placed[placed.length - 1].event.t;
     for (let i = 1; i < placed.length; i++) {
-      if (x <= placed[i].x) {
+      if (s <= placed[i].s) {
         const a = placed[i - 1];
         const b = placed[i];
-        const t = (x - a.x) / Math.max(1e-4, b.x - a.x);
+        const t = (s - a.s) / Math.max(1e-4, b.s - a.s);
         return a.event.t + (b.event.t - a.event.t) * t;
       }
     }
     return placed[placed.length - 1].event.t;
   }
 
-  function yearsPerStep(x) {
-    const a = yearsAtX(x);
-    const b = yearsAtX(x + 0.8);
+  function yearsAtX(x) {
+    let best = placed[0];
+    let bd = Infinity;
+    for (const row of placed) {
+      const d = Math.abs(row.x - x);
+      if (d < bd) { bd = d; best = row; }
+    }
+    return best.event.t;
+  }
+
+  function yearsPerStep(s) {
+    const a = yearsAtS(s);
+    const b = yearsAtS(s + 0.8);
     return Math.abs(a - b);
   }
 
@@ -320,20 +765,18 @@ export function buildLongWalk(world, scene, tier) {
   }
 
   function contains(x, z) {
-    return x >= startX - 1 && x <= endX + 1 && Math.abs(z) <= HALF_W + 0.6;
+    return x >= startX - 1 && x <= endX + 1 && Math.abs(z) <= shoreHalf(x) + 0.8;
   }
 
-  const loaded = new Set();
   function syncModels(px, phone) {
     const near = phone ? 42 : 70;
     const far = phone ? 78 : 140;
     for (const stop of stops) {
-      const d = Math.abs(stop.position.x - px);
+      const d = Math.abs(stop.walkPos.x - px);
       const spec = stop.modelSpec;
       if (d <= near) {
         if (stop.event.era === "Cosmos") CosmosStations.load();
         if (spec && spec.state !== "mounted" && spec.state !== "loading") IslandModels.loadStationModel(spec);
-        loaded.add(stop);
       } else if (phone && d > far && spec && spec.state === "mounted") {
         IslandModels.unloadStationModel(spec);
       }
@@ -348,10 +791,11 @@ export function buildLongWalk(world, scene, tier) {
     startX,
     endX,
     zoomX,
-    length,
+    length: rail.len,
     contains,
     eraAt,
     yearsAtX,
+    yearsAtS,
     yearsPerStep,
     formatYears,
     syncModels,
