@@ -52,9 +52,6 @@ a:focus:not(:focus-visible) {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
-.dot.vid:focus:not(:focus-visible) {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
-}
 button:focus-visible, a:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
@@ -362,7 +359,6 @@ button:focus-visible, a:focus-visible {
   padding: 0;
 }
 .dot.inv { border-radius: 2px; transform: rotate(45deg); }
-.dot.vid { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
 .dot[aria-current="true"] { outline: 2px solid #fff; outline-offset: 2px; }
 #hint {
   margin: 6px 0 0;
